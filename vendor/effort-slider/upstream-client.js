@@ -10,15 +10,16 @@ var STYLE_ELEMENT_ID = "ag-codex-effort-slider-styles", KNOB_RADIUS = 14, ENERGY
 var _MS = globalRoot?.__agPrismModelSync;
 if (!_MS && typeof require === "function") try { _MS = require("./model-sync-helper.js"); } catch {}
 var _A_HP = "data-ces-hide-panel", _A_EG = "data-ces-effort-group-item", _A_HI = "data-ces-has-icon", _A_L2 = "data-ag-cs-orch-l2", _A_L3 = "data-ag-cs-orch-l3", _A_SUB = "data-ag-cs-model-submenu", _A_OR = "data-ces-orch-row", _A_SEL = "data-ces-model-selected", _A_OT = "data-ces-orch-tunable", PANEL_SHELL_ATTR = "data-ces-panel-shell", _S_MP = '[data-testid="model-selector-panel"]', _S_EG = '[data-testid="model-selector-effort-group"]', _S_ER = '[data-testid="model-selector-effort-group-row"]', _S_EH = '[data-testid="model-selector-effort-header"]', _S_EOPT = '[data-testid="model-selector-effort-option"]', _S_MI = '[data-testid="model-selector-item"]', _S_MO = '[data-testid="model-selector-orchestrator"]';
-var AG_EFFORT_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-var AG_EFFORT_LABELS = { off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" };
-var AG_MODEL_LABEL_RE = /^(.*?)\s*[\(\uff08](off|minimal|low|medium|med|high|xhigh|extra(?:\s+high)?|max|超高|极高|極高|特高|很高|高|中|中等|低|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|关|關|不推理)(?:\s+thinking|(?:思考|推理|强度|強度))?[\)\uff09]\s*$/i;
-var _AG_BARE_EFF_RE = /^(.*?)\s+(extra\s+high|xhigh|extra|max|high|medium|med|low|minimal|off|超高思考|极高思考|極高思考|特高|超高|极高|極高|很高|高思考|高推理|高强度|高強度|高|中等思考|中思考|中等|中推理|中|低思考|低推理|低|极低思考|極低思考|最低思考|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|不推理)(?:\s+thinking)?$/i;
+var AG_EFFORT_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "ultra", "max"];
+var AG_EFFORT_LABELS = { off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", ultra: "Ultra", max: "Max" };
+var AG_MODEL_LABEL_RE = /^(.*?)\s*[\(\uff08](off|minimal|low|medium|med|high|xhigh|extra(?:\s+high)?|ultra|max|超高|极高|極高|特高|很高|极致|極致|高|中|中等|低|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|关|關|不推理)(?:\s+thinking|(?:思考|推理|强度|強度))?[\)\uff09]\s*$/i;
+var _AG_BARE_EFF_RE = /^(.*?)\s+(extra\s+high|xhigh|extra|ultra|max|high|medium|med|low|minimal|off|超高思考|极高思考|極高思考|极致思考|極致思考|特高|超高|极高|極高|很高|极致|極致|高思考|高推理|高强度|高強度|高|中等思考|中思考|中等|中推理|中|低思考|低推理|低|极低思考|極低思考|最低思考|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|不推理)(?:\s+thinking)?$/i;
+var _AG_PURE_BRAND_RE = /^(?:(?:google|gemini|v?\d+(?:\.\d+)*)(?:[\s-]+|$))+$/i;
 var _AG_LBL_PFX_RE = /^(?:(?:select\s+model|选择模型|選擇模型)\s*[,，]\s*(?:current|当前|目前)\s*[:：]|(?:select\s+model|current|选择模型|選擇模型|当前|目前)\s*[:：])\s*/i;
 var _AG_LBL_TAIL_RE = /\s*[.。·•]\s*(?:applies\s+to|适用于|適用於).*$/i;
 var _S_EDIT = 'button[aria-label="Edit Model"],button[aria-label="编辑模型"],button[aria-label="編輯模型"]';
 var _EFF_ALIAS = Object.create(null);
-"xhigh:xhigh|extra|extra high|超高|极高|極高|特高|很高;high:high|高;medium:medium|med|中|中等;low:low|低;minimal:minimal|极低|極低|最小|最低|极简|極簡;max:max|最高|最大|极限|極限;off:off|关闭|關閉|关|關|不推理|无|無|none|disabled;auto:auto|自动|自動;adaptive:adaptive|自适应|自適應;thinking:thinking|深度思考|思考中|思考;fixed:fixed|固定".split(";").forEach(function (g) {
+"ultra:ultra|极致|極致;xhigh:xhigh|extra|extra high|超高|极高|極高|特高|很高;high:high|高;medium:medium|med|中|中等;low:low|低;minimal:minimal|极低|極低|最小|最低|极简|極簡;max:max|最高|最大|极限|極限;off:off|关闭|關閉|关|關|不推理|无|無|none|disabled;auto:auto|自动|自動;adaptive:adaptive|自适应|自適應;thinking:thinking|深度思考|思考中|思考;fixed:fixed|固定".split(";").forEach(function (g) {
 var p = g.split(":"), k = p[0], vs = p[1].split("|");
 for (var i = 0; i < vs.length; i += 1) _EFF_ALIAS[vs[i]] = k;
 });
@@ -615,10 +616,11 @@ function _stripModelChrome(s) { return String(s || "").trim().replace(_AG_LBL_PF
 function parseModelLabel(label) {
 if (!label || typeof label !== "string") return null;
 var clean = _stripModelChrome(label);
-var match = AG_MODEL_LABEL_RE.exec(clean) || _AG_BARE_EFF_RE.exec(clean);
+var pm = AG_MODEL_LABEL_RE.exec(clean), match = pm || _AG_BARE_EFF_RE.exec(clean);
 if (!match) return null;
 var base = match[1].trim(), effort = _normEffTxt(match[2]);
 if (!base || AG_EFFORT_ORDER.indexOf(effort) === -1) return null;
+if (!pm && effort === "ultra" && _AG_PURE_BRAND_RE.test(base)) return null;
 return { base: base, effort: effort, effortLabel: AG_EFFORT_LABELS[effort] || match[2] };
 }
 var _AG_TRIG_SEL = '[data-testid="model-selector-trigger"],button[aria-label^="Select model"],button[aria-label^="选择模型"],button[aria-label^="選擇模型"]';
@@ -1479,7 +1481,7 @@ if (_isF(MO) && !(findAntigravityPanel(d) || findAntigravityTrigger(d))) {
 }
 return { stop: () => { obs?.disconnect(); obs = null; detach(); }, rescan: scan, getCurrent: () => cur };
 }
-var EFFORT_MEMORY_KEY = "ag.prism.effortMemory.v1", _EFF_V = Object.create(null), _EFF_CFG_RE = /^(?:low|medium|high|xhigh|max)$/, _BAD_EFF_KEY = /^(?:__proto__|constructor|prototype)$/, _CTRL_EFF_RE = /[\x00-\x1f\x7f]/, _EFF_CFG_CAP = 32;
+var EFFORT_MEMORY_KEY = "ag.prism.effortMemory.v1", _EFF_V = Object.create(null), _EFF_CFG_RE = /^(?:low|medium|high|xhigh|ultra|max)$/, _BAD_EFF_KEY = /^(?:__proto__|constructor|prototype)$/, _CTRL_EFF_RE = /[\x00-\x1f\x7f]/, _EFF_CFG_CAP = 32;
 AG_EFFORT_ORDER.forEach((k) => { _EFF_V[k] = 1; });
 function _okEffKey(k) { return Boolean(k && k.length <= 120 && !_BAD_EFF_KEY.test(k) && !_CTRL_EFF_RE.test(k)); }
 function _readCfgEffMem(w, explicitMap) {
@@ -1766,7 +1768,7 @@ var d = _orchDef(c) || c.orchPlanners[0];
 return _okOpt(d) ? { opt: d, base: (parseModelLabel(d.label) || {}).base || d.label, fam: true } : null;
 }
 var ps = c.orchPlanners, es = _slug(cl), bp = parseModelLabel(cl), bc = bp ? bp.base : cl, sp;
-if (!bp) while ((sp = bc.lastIndexOf(" ")) > 0 && AG_EFFORT_ORDER.indexOf(_normEffTxt(bc.slice(sp + 1))) !== -1) bc = bc.slice(0, sp).trim();
+if (!bp) while ((sp = bc.lastIndexOf(" ")) > 0) { var te = _normEffTxt(bc.slice(sp + 1)), nb = bc.slice(0, sp).trim(); if (AG_EFFORT_ORDER.indexOf(te) === -1 || (te === "ultra" && _AG_PURE_BRAND_RE.test(nb))) break; bc = nb; }
 var bs = _slug(bc);
 var mb = "", bl = 0, fb = null, i, p, ep;
 for (i = 0; i < ps.length; i += 1) {
@@ -1796,7 +1798,7 @@ return _okOpt(fb) ? { opt: fb, base: mb, fam: true } : null;
 var _SUB_BOX = '[role="menu"],[role="listbox"],[data-testid="context-menu-submenu-popup"],.agy-overlay,[data-side]';
 var _SUB_IT = '[role^="menuitem"],[role="option"],.agy-overlay-item';
 var _S_ML = '[role="menu"],[role="listbox"]', _S_OV = '.agy-overlay,[data-radix-popper-content-wrapper],[role="presentation"],[data-side]', _OP_R = "orchestrator-picker-row", _OP_E = "orchestrator-picker-effort", _S_OR = '[data-testid="' + _OP_R + '"]', _S_OE = '[data-testid="' + _OP_E + '"]';
-var _L3_RE = /^(?:off|minimal|low|medium|high|xhigh|extra(?:\s+high)?|max)(?:\s+thinking)?$|^(?:关闭|关|极低|最低|最小|低|中|中等|高|超高|极高|特高|最高|最大)(?:思考|推理|强度)?$/i;
+var _L3_RE = /^(?:off|minimal|low|medium|high|xhigh|extra(?:\s+high)?|ultra|max)(?:\s+thinking)?$|^(?:关闭|关|极低|最低|最小|低|中|中等|高|超高|极高|特高|极致|極致|最高|最大)(?:思考|推理|强度)?$/i;
 function _subIts(m) {
 if (!m?.querySelectorAll) return [];
 var raw = m.querySelectorAll(_SUB_IT);
@@ -1825,7 +1827,7 @@ var mt = m.getAttribute?.("data-testid");
 if (mt === _OP_R || m.querySelector?.(_S_OR) || m.getAttribute?.(_A_L2) === "1") return false;
 if (mt === _OP_E || (m.matches && m.matches('[data-testid="orchestrator-picker-effort"]')) || m.querySelector?.(_S_OE)) return true;
 var its = _subIts(m), i;
-if (its.length < 2 || its.length > 7) return false;
+if (its.length < 2 || its.length > 8) return false;
 for (i = 0; i < its.length; i += 1) if (!_L3_RE.test(String(its[i].textContent || "").replace(/[✓✔•·]/g, " ").replace(/\s+/g, " ").trim())) return false;
 return true;
 }
