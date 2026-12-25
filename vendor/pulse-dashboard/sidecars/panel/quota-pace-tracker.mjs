@@ -7,10 +7,15 @@ const WEEK_MS = 7 * 24 * 3600 * 1000;
 const MAX_SAMPLES = 24;
 const RESET_REM_RISE = 0.01;
 const RESET_TIME_JUMP_MS = 5 * 60 * 1000;
-const MIN_SLOPE_SPAN_MS = 60 * 1000;
-const MIN_SLOPE_DROP = 0.003;
 const SHORT_WIN_MIN_MS = 10 * 60 * 1000;
 const SHORT_WIN_MAX_MS = 90 * 60 * 1000;
+const FIVE_H_EXTREME_SPAN_MS = 3 * 60 * 1000;
+const WEEKLY_SLOPE_MIN_MS = 30 * 60 * 1000;
+const WEEKLY_EXTREME_SPAN_MS = 15 * 60 * 1000;
+const WEEKLY_DUTY_FULL_MS = 6 * 3600 * 1000;
+const NORMAL_DROP_MIN = 0.02;
+const EXTREME_DROP_MIN = 0.08;
+const DEPLETING_SOON_MS = 2 * 3600 * 1000;
 const IDLE_LOOKBACK_MS = 30 * 60 * 1000;
 const IDLE_DROP_EPS = 0.001;
 
@@ -129,14 +134,29 @@ export class QuotaPaceTracker {
     const isIdleDecayed = idleBase !== null && Math.max(0, idleBase.rem - rem) < IDLE_DROP_EPS;
 
     let etaMs = null;
+    const isWeekly = windowKey === 'weekly';
+    const cycleSpan =
+      entry.hasObservedReset && Number.isFinite(resetMs) && resetMs > entry.cycleStartMs
+        ? resetMs - entry.cycleStartMs
+        : stdSpanMs;
+    const elapsedMs = entry.hasObservedReset
+      ? Math.max(0, nowTs - entry.cycleStartMs)
+      : (Number.isFinite(leftMs) ? Math.max(0, cycleSpan - leftMs) : 0);
+    const startR = entry.hasObservedReset ? entry.startRem : 1;
+    const used = Math.max(0, startR - rem);
+    const cycleDenom = Math.max(elapsedMs, isWeekly ? 72e5 : 9e5);
+    const cycleBurn = used >= 0.005 && elapsedMs >= 60 * 1000 ? used / cycleDenom : 0;
+
     if (rem <= 0.005) {
       etaMs = 0;
     } else if (!isIdleDecayed) {
-      // Active sliding burn-rate slope over recent 10~90 min (fallback >= 60s span if shorter history).
+      // Differentiated sampling thresholds: suppress short 2~3 min micro-burst noise, especially on 168h weekly pools.
+      const normalMinSpan = isWeekly ? WEEKLY_SLOPE_MIN_MS : SHORT_WIN_MIN_MS;
+      const extremeMinSpan = isWeekly ? WEEKLY_EXTREME_SPAN_MS : FIVE_H_EXTREME_SPAN_MS;
       let ref = null;
       for (const s of entry.samples) {
         const age = nowTs - s.ts;
-        if (age >= SHORT_WIN_MIN_MS && age <= SHORT_WIN_MAX_MS) {
+        if (age >= normalMinSpan && age <= SHORT_WIN_MAX_MS && s.rem - rem >= NORMAL_DROP_MIN) {
           ref = s;
           break;
         }
@@ -144,7 +164,7 @@ export class QuotaPaceTracker {
       if (!ref) {
         for (const s of entry.samples) {
           const age = nowTs - s.ts;
-          if (age >= MIN_SLOPE_SPAN_MS && age <= SHORT_WIN_MAX_MS) {
+          if (age >= extremeMinSpan && age <= SHORT_WIN_MAX_MS && s.rem - rem >= EXTREME_DROP_MIN) {
             ref = s;
             break;
           }
@@ -153,38 +173,35 @@ export class QuotaPaceTracker {
       if (ref) {
         const dt = nowTs - ref.ts;
         const drop = ref.rem - rem;
-        if (dt >= MIN_SLOPE_SPAN_MS && drop >= MIN_SLOPE_DROP) {
-          const est = Math.round(rem / (drop / dt));
-          if (Number.isFinite(est) && est >= 0) etaMs = est;
-        }
+        const burstBurn = drop / dt;
+        // Weekly pools apply duty-cycle damping when the active observation window is shorter than 6h.
+        const effectiveBurn = isWeekly && dt < WEEKLY_DUTY_FULL_MS && cycleBurn > 0
+          ? burstBurn * (dt / WEEKLY_DUTY_FULL_MS) + cycleBurn * (1 - dt / WEEKLY_DUTY_FULL_MS)
+          : (isWeekly && dt < WEEKLY_DUTY_FULL_MS ? burstBurn * Math.min(1, 0.35 + 0.65 * (dt / WEEKLY_DUTY_FULL_MS)) : burstBurn);
+        const est = effectiveBurn > 0 ? Math.round(rem / effectiveBurn) : Infinity;
+        if (Number.isFinite(est) && est >= 0) etaMs = est;
       }
       // Smooth cold-start cycle fallback (no rigid 6% cliff).
-      if (etaMs === null && Number.isFinite(leftMs) && leftMs > 0) {
-        const cycleSpan =
-          entry.hasObservedReset && resetMs > entry.cycleStartMs ? resetMs - entry.cycleStartMs : stdSpanMs;
-        const elapsedMs = entry.hasObservedReset
-          ? Math.max(0, nowTs - entry.cycleStartMs)
-          : Math.max(0, cycleSpan - leftMs);
-        const startR = entry.hasObservedReset ? entry.startRem : 1;
-        const used = Math.max(0, startR - rem);
-        if (used >= 0.005 && elapsedMs >= MIN_SLOPE_SPAN_MS) {
-          const denom = Math.max(elapsedMs, windowKey === 'weekly' ? 72e5 : 9e5);
-          const burn = used / denom;
-          const est = burn > 0 ? Math.round(rem / burn) : Infinity;
-          if (Number.isFinite(est) && est >= 0) etaMs = est;
-        }
+      if (etaMs === null && Number.isFinite(leftMs) && leftMs > 0 && cycleBurn > 0) {
+        const est = Math.round(rem / cycleBurn);
+        if (Number.isFinite(est) && est >= 0) etaMs = est;
       }
     }
 
     const depletingEarly =
       rem <= 0.01 ||
       (!isIdleDecayed && etaMs !== null && Number.isFinite(leftMs) && leftMs > 0 && etaMs < leftMs * 0.95);
+    const depletingSoon = !isIdleDecayed && etaMs !== null && etaMs <= DEPLETING_SOON_MS;
+    const isBehindPace = paceTrend === 'fast';
     let pace = 'ok';
     if (untouchedFresh) {
       pace = 'idle';
-    } else if (rem <= 0.15 || (depletingEarly && etaMs !== null && Number.isFinite(leftMs) && etaMs <= Math.min(leftMs * 0.5, 3600_000))) {
+    } else if (
+      rem <= 0.15 ||
+      (depletingEarly && etaMs !== null && Number.isFinite(leftMs) && etaMs <= Math.min(leftMs * 0.5, 3600_000) && (isBehindPace || rem <= 0.35 || depletingSoon))
+    ) {
       pace = 'low';
-    } else if (rem <= 0.35 || depletingEarly || (!isIdleDecayed && paceTrend === 'fast' && rem < 0.85)) {
+    } else if (rem <= 0.35 || depletingSoon || (isBehindPace && depletingEarly)) {
       pace = 'tight';
     }
 

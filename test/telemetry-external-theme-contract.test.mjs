@@ -385,12 +385,13 @@ test('Contract 6 (PR #517 / #516): pulse-vial-bridge emits .pv-qmark[data-pace-t
   assert.equal(qPc(1.0, span5h * 0.99, '5h'), null);
 });
 
-test('Contract 9 (Q7): pulse-vial-bridge rQ consumes backend pace/expPct/paceTrend and renders compact ~ETA when depleting early', () => {
+test('Contract 9 (Q7): pulse-vial-bridge uses subgrid alignment, consumes backend pace/expPct/paceTrend, keeps .pv-qval clean and puts ~ETA in row title', () => {
   const pvbSrc = fs.readFileSync(path.join(ROOT, 'pulse-vial-bridge.js'), 'utf8');
   assert.ok(pvbSrc.includes("pK.indexOf(o?.pace)"), 'rQ must consume backend pace field');
   assert.ok(pvbSrc.includes("o?.expPct"), 'rQ must consume backend expPct field');
   assert.ok(pvbSrc.includes("o?.etaMs"), 'rQ must consume backend etaMs field');
-  assert.ok(pvbSrc.includes("em<m0*.95?' ~'"), 'rQ must show compact ~ETA when depleting before reset');
+  assert.ok(pvbSrc.includes("em<m0*.95?' ~'"), 'rQ must compute compact ~ETA when depleting before reset');
+  assert.ok(pvbSrc.includes('grid-template-columns:subgrid!important'), 'QP_CSS must align .pv-qbar tracks via subgrid');
   const pvbMod = require(path.join(ROOT, 'pulse-vial-bridge.js'));
   const { doc, win, body, mkNode } = createMiniDom('/c/99999999-9999-4999-8999-999999999999');
   const origCE = doc.createElement;
@@ -435,7 +436,10 @@ test('Contract 9 (Q7): pulse-vial-bridge rQ consumes backend pace/expPct/paceTre
     assert.equal(qmark?.getAttribute('data-pace-trend'), 'fast');
     assert.equal(qmark?.style?.left, '72.5%');
     const qval = sr?.querySelector('.pv-qval');
-    assert.match(qval?.textContent || '', /~1h30m/);
+    assert.doesNotMatch(qval?.textContent || '', /~/, '.pv-qval surface text must never append ~ETA tail');
+    assert.match(qval?.textContent || '', /^45% · \d+h\d*m$/);
+    const qrow = sr?.querySelector('.pv-qrow');
+    assert.match(qrow?.getAttribute('title') || '', / · ~1h30m$/, 'row title tooltip must preserve compact ~ETA');
   } finally {
     bridge?.destroy?.();
     ctl.destroy();

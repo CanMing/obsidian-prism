@@ -25,10 +25,32 @@ test('QuotaPaceTracker: cold-start single point uses smooth cycle fallback with 
   assert.equal(w.paceTrend, 'slow');
   assert.ok(Number.isFinite(w.etaMs) && w.etaMs > 0);
 
-  // Pure usage-core fallback also drops rigid 6% cliff (4% used on early weekly window -> 48h << 166h)
-  const fc = usageCore.quotaForecast({ remaining: 0.96, resetAt: t0 + 166.5 * HR }, 'weekly', t0);
+  // Pure usage-core fallback also drops rigid 6% cliff (5.5% used -> paceTrend='fast' on fresh weekly window -> ~34h << 167.8h)
+  const fc = usageCore.quotaForecast({ remaining: 0.945, resetAt: t0 + 167.8 * HR }, 'weekly', t0);
+  assert.equal(fc.paceTrend, 'fast');
   assert.equal(fc.willExhaust, true);
   assert.ok(Number.isFinite(fc.exhaustInMs) && fc.exhaustInMs > 0);
+});
+
+test('QuotaPaceTracker: weekly 80% remaining (ahead of 16% expected) ignores 3-min 0.4% micro-drop and stays ok', () => {
+  const tracker = new QuotaPaceTracker();
+  const t0 = Date.parse('2026-12-26T10:00:00Z');
+  const resetAt = t0 + 27 * HR; // 1d3h remaining -> expPct ~16.1%
+  tracker.annotate('acct-a', mkGroup('gemini', 'weekly', 0.804, resetAt), t0);
+  const [g] = tracker.annotate('acct-a', mkGroup('gemini', 'weekly', 0.80, resetAt), t0 + 3 * MIN);
+  const w = g.windows.weekly;
+  assert.equal(w.paceTrend, 'slow');
+  assert.equal(w.pace, 'ok', 'high weekly remaining ahead of expected mark must stay ok (never orange tight)');
+  assert.ok(w.etaMs === null || w.etaMs > 27 * HR, `3-min 0.4% weekly dip must never extrapolate early empty ETA, got ${w.etaMs}`);
+
+  // Even a 30-min 2% burst on a weekly pool gets duty-cycle damped and stays ok while far ahead of expected mark
+  const [g2] = tracker.annotate('acct-a', mkGroup('gemini', 'weekly', 0.78, resetAt), t0 + 33 * MIN);
+  assert.equal(g2.windows.weekly.pace, 'ok');
+  assert.ok(g2.windows.weekly.etaMs > 27 * HR);
+
+  // usage-core stays aligned with backend pace='ok'
+  const fc = usageCore.quotaForecast(w, 'weekly', t0 + 3 * MIN);
+  assert.equal(fc.status, 'ok');
 });
 
 test('QuotaPaceTracker: active 10~90 min sliding slope computes accurate etaMs and pace', () => {
@@ -48,6 +70,19 @@ test('QuotaPaceTracker: active 10~90 min sliding slope computes accurate etaMs a
   assert.equal(fc.willExhaust, true);
   assert.ok(Math.abs(fc.exhaustInMs - 90 * MIN) <= 2000);
   assert.equal(fc.expectedRemaining, w.expPct / 100);
+});
+
+test('QuotaPaceTracker: 5h pool rejects tiny 3-min 0.5% noise and accepts extreme 8% drop in 3 min', () => {
+  const tracker = new QuotaPaceTracker();
+  const t0 = Date.parse('2026-12-26T10:00:00Z');
+  const resetAt = t0 + 2.5 * HR;
+  tracker.annotate('acct-a', mkGroup('gemini', '5h', 0.80, resetAt), t0);
+  const [gSmall] = tracker.annotate('acct-a', mkGroup('gemini', '5h', 0.795, resetAt), t0 + 3 * MIN);
+  assert.equal(gSmall.windows['5h'].pace, 'ok', 'small 3-min 5h dip ahead of 50% mark must stay ok');
+
+  const [gBig] = tracker.annotate('acct-a', mkGroup('gemini', '5h', 0.71, resetAt), t0 + 3 * MIN + 5000);
+  assert.ok(gBig.windows['5h'].etaMs !== null && gBig.windows['5h'].etaMs < 60 * MIN);
+  assert.equal(gBig.windows['5h'].pace, 'low');
 });
 
 test('QuotaPaceTracker: mid-cycle +1% rise and holiday resetMs +5min reset cycleStartMs/startRem', () => {

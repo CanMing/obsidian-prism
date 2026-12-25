@@ -224,14 +224,14 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
       const pt=(bkT==='fast'||bkT==='on_track'||bkT==='slow')?bkT:(bkT==='idle'||ex===null)?'idle':((rem<=.01&&ex>.02)||pd<=-.05)?'fast':pd>=.05?'slow':'on_track';
       const em=isN(b.etaMs)&&fin(b.etaMs)&&b.etaMs>=0?rd(b.etaMs):null,we=rem<=.005||(em!==null&&lf>0&&em<lf*.95);
       const er=em>0&&lf>0?mx(0,mn(rem,rem-(rem/em)*lf)):rem<=.005?0:rem,pr=ex!==null&&ex<.98?+((1-rem)/mx(.02,1-ex)).toFixed(2):0;
-      const st=we?'exhaust':(bkP==='low'||bkP==='tight')?'tight':bkP==='idle'?'idle':'ok';
+      const st=(rem<=.005||(we&&(bkP==='low'||bkP==='tight')))?'exhaust':(bkP==='low'||bkP==='tight')?'tight':bkP==='idle'?'idle':'ok';
       return mk(er,mx(0,rem-er),we,we?(em??(rem<=.005?0:null)):null,pr,st,rMs,lf,ex,pd,pt);
     }
     const ex=(lf>0&&lf<sp&&(rem<.995||lf<sp*.98))?+mx(0,mn(1,lf/sp)).toFixed(4):null,pd=ex===null?null:+(rem-ex).toFixed(4);
     const pt=ex===null?'idle':((rem<=.01&&ex>.02)||pd<=-.05)?'fast':pd>=.05?'slow':'on_track';
     if(used<.005||el<6e4)return mk(rem,0,rem<=.005,rem<=.005?0:null,0,rem<=.005?'exhaust':'idle',rMs,lf,ex,pd,pt);
-    const burn=used/mx(el,wk==='weekly'?72e5:9e5),er=mx(0,mn(rem,rem-burn*lf)),id=el/sp,pr=id>.02?used/id:used/.02,tz=burn>0?rem/burn:Infinity,we=rem<=.01||tz<lf*.95;
-    return mk(er,mx(0,rem-er),we,fin(tz)&&we?mx(0,rd(tz)):null,+pr.toFixed(2),we?'exhaust':pr>1.18&&used>=.05?'tight':'ok',rMs,lf,ex,pd,pt);
+    const burn=used/mx(el,wk==='weekly'?72e5:9e5),er=mx(0,mn(rem,rem-burn*lf)),id=el/sp,pr=id>.02?used/id:used/.02,tz=burn>0?rem/burn:Infinity,we=rem<=.01||(tz<lf*.95&&(rem<=.35||pt==='fast'||tz<=72e5));
+    return mk(er,mx(0,rem-er),we,fin(tz)&&we?mx(0,rd(tz)):null,+pr.toFixed(2),we?'exhaust':pr>1.18&&used>=.05&&(rem<=.35||pt==='fast')?'tight':'ok',rMs,lf,ex,pd,pt);
   };
   const quotaPaceMeta = (fc, langOrZh) => {
     if (!isObj(fc) || !isN(fc.expectedRemaining) || !fin(fc.expectedRemaining)) return null;
