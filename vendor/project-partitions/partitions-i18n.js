@@ -26,7 +26,43 @@
     I18N[k] = obj;
   }
 
+  const ICON_PATHS = {
+    partition: ['M3 6.5A1.5 1.5 0 0 1 4.5 5H10l1.6 1.8H19.5A1.5 1.5 0 0 1 21 8.3V17.5A1.5 1.5 0 0 1 19.5 19H4.5A1.5 1.5 0 0 1 3 17.5Z', 'M3 10.5H21'],
+    partitionAdd: ['M3 6.5A1.5 1.5 0 0 1 4.5 5H10l1.6 1.8H19.5A1.5 1.5 0 0 1 21 8.3V11', 'M3 10.5H13', 'M3 6.5V17.5A1.5 1.5 0 0 0 4.5 19H12', 'M17.5 13.5V20.5', 'M14 17H21'],
+    folder: ['M3 7.5A2 2 0 0 1 5 5.5H9.6L11.4 7.5H19A2 2 0 0 1 21 9.5V17A2 2 0 0 1 19 19H5A2 2 0 0 1 3 17Z'],
+    folderOpen: ['M3 7.5A2 2 0 0 1 5 5.5H9.4L11.2 7.5H18.5A1.5 1.5 0 0 1 20 9V10.5H5.5L3 17.5Z', 'M5.5 10.5H21L18.8 18A1.5 1.5 0 0 1 17.4 19H4.2A1.2 1.2 0 0 1 3.1 17.4Z'],
+    cloudFolder: ['M6.5 17.5H17.5A4 4 0 0 0 18.2 9.6A5.2 5.2 0 0 0 8.1 8.1A3.7 3.7 0 0 0 6.5 17.5Z'],
+    cloudFolderOpen: ['M3.1 17.6V11.2C3.1 9.1 4.6 7.8 6.5 8.1C7.4 5.4 10.1 4.2 12.6 5C14.3 5.5 15.4 6.8 15.8 8.3C17.6 8.2 19.1 9.4 19.1 11.4', 'M5.4 11.4H21.2L18.9 18.2A1.4 1.4 0 0 1 17.5 19.2H4.2A1.2 1.2 0 0 1 3.1 17.7Z'],
+    remoteFolder: ['M3 7.5A2 2 0 0 1 5 5.5H9.6L11.4 7.5H19A2 2 0 0 1 21 9.5V17A2 2 0 0 1 19 19H5A2 2 0 0 1 3 17Z', 'M8.5 12.8A4.6 4.6 0 0 1 15.5 12.8', 'M10.4 14.8A2.3 2.3 0 0 1 13.6 14.8', 'M12 16.6H12.01'],
+    remoteFolderOpen: ['M3 7.5A2 2 0 0 1 5 5.5H9.4L11.2 7.5H18.5A1.5 1.5 0 0 1 20 9V10.5H5.5L3 17.5Z', 'M5.5 10.5H21L18.8 18A1.5 1.5 0 0 1 17.4 19H4.2A1.2 1.2 0 0 1 3.1 17.4Z', 'M9.3 14.4A3.8 3.8 0 0 1 15.3 14.4', 'M12.3 16.4H12.31'],
+    sshFolder: ['M3 7.5A2 2 0 0 1 5 5.5H9.6L11.4 7.5H19A2 2 0 0 1 21 9.5V17A2 2 0 0 1 19 19H5A2 2 0 0 1 3 17Z', 'M8 12L10.5 14L8 16', 'M12.5 16H16'],
+    sshFolderOpen: ['M3 7.5A2 2 0 0 1 5 5.5H9.4L11.2 7.5H18.5A1.5 1.5 0 0 1 20 9V10.5H5.5L3 17.5Z', 'M5.5 10.5H21L18.8 18A1.5 1.5 0 0 1 17.4 19H4.2A1.2 1.2 0 0 1 3.1 17.4Z', 'M9 13.4L11 15L9 16.6', 'M12.8 16.4H15.8'],
+    chevronRight: ['M9 6L15 12L9 18'],
+    check: ['M5 12.5L9.5 17L19 7.5'],
+    plus: ['M12 5V19', 'M5 12H19'],
+    moreVert: ['M12 5.5A1 1 0 1 0 12 7.5A1 1 0 1 0 12 5.5Z', 'M12 11A1 1 0 1 0 12 13A1 1 0 1 0 12 11Z', 'M12 16.5A1 1 0 1 0 12 18.5A1 1 0 1 0 12 16.5Z'],
+    copy: ['M9 9H19V19H9Z', 'M5 15H4A1.5 1.5 0 0 1 2.5 13.5V4.5A1.5 1.5 0 0 1 4 3H13A1.5 1.5 0 0 1 14.5 4.5V5.5'],
+    settings: ['M12 15A3 3 0 1 0 12 9A3 3 0 0 0 12 15Z', 'M12 7A5 5 0 1 0 12 17A5 5 0 0 0 12 7Z', 'M12 2V4M12 20V22M4.9 4.9L6.3 6.3M17.7 17.7L19.1 19.1M2 12H4M20 12H22M4.9 19.1L6.3 17.7M17.7 6.3L19.1 4.9'],
+    external: ['M14 4H20V10', 'M10 14L20 4', 'M20 14V18.5A1.5 1.5 0 0 1 18.5 20H5.5A1.5 1.5 0 0 1 4 18.5V5.5A1.5 1.5 0 0 1 5.5 4H10'],
+    trash: ['M3 6H21', 'M8 6V4H16V6', 'M6 6L7 20A1.5 1.5 0 0 0 8.5 21H15.5A1.5 1.5 0 0 0 17 20L18 6'],
+    edit: ['M12 20H21', 'M16.5 3.5A2.12 2.12 0 0 1 19.5 6.5L7 19L3 20L4 16Z'],
+    arrowUp: ['M12 19V5', 'M6 11L12 5L18 11'],
+    arrowDown: ['M12 5V19', 'M6 13L12 19L18 13'],
+    undo: ['M9 14L4 9L9 4', 'M20 20V13A4 4 0 0 0 16 9H4'],
+    pin: ['M12 17V22', 'M5 17H19V15L17 13V7L19 5V4H5V5L7 7V13L5 15Z'],
+    unpin: ['M12 17V22', 'M5 17H19V15L17 13V9', 'M9 4H17V5L15 7V10', 'M3 3L21 21'],
+    unread: ['M21 12A9 9 0 1 1 13 3.1', 'M19 5A2.5 2.5 0 1 1 14 5A2.5 2.5 0 1 1 19 5Z'],
+    archive: ['M3 6H21V9H3Z', 'M5 9V19A2 2 0 0 0 7 21H17A2 2 0 0 0 19 19V9', 'M10 13H14'],
+    split: ['M4 5H20V19H4Z', 'M12 5V19'],
+    splitDown: ['M4 5H20V19H4Z', 'M4 12H20'],
+    stop: ['M6 6H18V18H6Z'],
+  };
+
   G.__agPrismProjectPartitionsI18n = I18N;
-  if (typeof window !== 'undefined') window.__agPrismProjectPartitionsI18n = I18N;
+  G.__agPrismProjectPartitionsIcons = ICON_PATHS;
+  if (typeof window !== 'undefined') {
+    window.__agPrismProjectPartitionsI18n = I18N;
+    window.__agPrismProjectPartitionsIcons = ICON_PATHS;
+  }
   if (typeof module === 'object' && module.exports) module.exports = I18N;
 })(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);

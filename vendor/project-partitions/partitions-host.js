@@ -14,6 +14,8 @@
   const isArr = Array.isArray;
   const qs = (n, s) => n?.querySelector?.(s) || null;
   const ga = (n, k) => n?.getAttribute?.(k);
+  const hasId = (col, id) => Boolean(col && id && (isFn(col.has) ? col.has(id) : isArr(col) ? col.includes(id) : isFn(col.getState) ? (col.getState()?.has?.(id) || col.getState()?.includes?.(id)) : isObj(col) && col[id]));
+  const isRunStatus = (v) => /^(?:2|4|BUSY)$|RUNNING$/.test(String(v || ''));
   const readSummaries = (st) => st?.trajectorySummaries?.summaries || st?.conversation?.summaries || null;
   const findFiber = (node, prefix = '__reactFiber$') => {
     if (!node) return null;
@@ -78,7 +80,7 @@
   function resolveProjectRemoteMeta(proj, pms, doc) {
     const id = isStr(proj?.id) ? proj.id.trim() : '';
     const bt = Number(proj?.backendType);
-    const hasSet = (s) => Boolean(s && id && (isFn(s.has) ? s.has(id) : isArr(s) ? s.includes(id) : isFn(s.getState) && (s.getState()?.has?.(id) || s.getState()?.includes?.(id))));
+    const hasSet = (s) => hasId(s, id);
     const loc = isStr(proj?.locationId) ? proj.locationId.trim() : '';
     const resources = isArr(proj?.projectResources?.resources) ? proj.projectResources.resources : [];
     let provider = '', isSsh = false;
@@ -122,39 +124,47 @@
     return { projectIcon, locationId, remoteKind, remoteProvider: provider };
   }
 
+  function classifyWaitingStep(ws) {
+    const inter = ws?.requestedInteraction?.interaction || ws?.interaction || ws;
+    const k = String(inter?.case || ws?.interactionCase || ws?.kind || '').replace(/^requested_?interaction_?|_/gi, '').toLowerCase();
+    const tn = String(ws?.toolName || ws?.tool?.name || ws?.name || '');
+    const res = inter?.value?.resource || ws?.resource;
+    if (k === 'askquestion' || /^ask_(?:user_)?question$|^request_user_input$/i.test(tn)) return 'question';
+    if (/^(?:(?:open|execute|capture|click|confirm)browser|browseraction)/.test(k) || (k === 'permission' && /^custom$/i.test(res?.action || '') && /^computer_confirm:/i.test(res?.target || ''))) return 'takeover';
+    return 'approval';
+  }
+
   function isLiveAgentIdle(agentMgr, cid) {
-    if (!cid || !isFn(agentMgr?.peek)) return false;
-    const st = safe(() => agentMgr.peek(cid)?.getState?.());
-    if (!isObj(st)) return false;
-    const s = st.status;
-    if (s === 2 || s === 4 || s === 'RUNNING' || s === 'CASCADE_RUN_STATUS_RUNNING') return false;
-    return s === 1 || s === 'IDLE' || s === 'CASCADE_RUN_STATUS_IDLE' || st.fullyIdle === true || (typeof s === 'number' && s > 0 && s !== 2 && s !== 4);
+    const st = cid && isFn(agentMgr?.peek) ? safe(() => agentMgr.peek(cid)?.getState?.()) : null;
+    if (!isObj(st) || isRunStatus(st.status) || st.hasRunningSubagents || st.hasActiveChildren) return false;
+    return st.status === 1 || /IDLE$/.test(String(st.status || '')) || st.fullyIdle === true;
   }
 
   function isRunningConversation(s, agentMgr = null, cid = '') {
-    if (!isObj(s)) return false;
-    const st = s.status;
-    const rawRun = st === 2 || st === 'RUNNING' || st === 'CASCADE_RUN_STATUS_RUNNING' || Boolean(s.notFullyIdle || s.hasRunningSubagents || s.hasActiveChildren);
-    if (!rawRun) return false;
-    if (agentMgr && cid && !s.hasRunningSubagents && !s.hasActiveChildren && isLiveAgentIdle(agentMgr, cid)) return false;
-    return true;
+    if (!isObj(s) || s.killed) return false;
+    if (!(isRunStatus(s.status) || s.notFullyIdle || s.hasRunningSubagents || s.hasActiveChildren)) return false;
+    return !(agentMgr && cid && !s.hasRunningSubagents && !s.hasActiveChildren && isLiveAgentIdle(agentMgr, cid));
   }
 
-  function resolveWaitingState(s, nativeRow) {
-    let kind = '';
+  function resolveWaitingState(s, nativeRow, cid = '', idx = null, capErrs = null) {
+    let kind = '', isErr = false;
     if (isObj(s)) {
-      const st = s.status;
-      if (s.hasPendingQuestion || s.waitingForQuestion || st === 'WAITING_FOR_QUESTION') kind = 'question';
-      else if (s.hasPendingApproval || s.hasPendingConfirmation || s.waitingForApproval || st === 'WAITING_FOR_APPROVAL') kind = 'approval';
-      else if (st === 3 || st === 'WAITING' || st === 'WAITING_FOR_USER' || st === 'CASCADE_RUN_STATUS_WAITING_FOR_USER' || s.waitingForUser || s.awaitingUserInput) kind = 'approval';
+      if (isArr(s.waitingSteps)) for (const ws of s.waitingSteps) {
+        const wk = classifyWaitingStep(ws);
+        if (wk === 'takeover') { kind = 'takeover'; break; }
+        if (wk === 'question' || !kind) kind = wk;
+      }
+      if (!kind && (hasId(idx?.hasWaitingSteps, cid) || Number(s.openCardCount) > 0)) kind = 'approval';
+      const tr = s.latestExecutorTerminationReason;
+      isErr = Boolean(tr === 1 || /ERROR$/.test(String(tr || '')) || s.hasError || (cid && capErrs?.[cid]));
     }
-    if (!kind && nativeRow && typeof nativeRow.querySelector === 'function') {
-      const qHit = nativeRow.querySelector('[data-status="question"], [aria-label*="question" i], [title*="question" i], [aria-label*="回复"], [title*="回复"]');
-      const aHit = nativeRow.querySelector('[data-agent-state="waiting"], [data-status="approval"], [aria-label*="approval" i], [title*="approval" i], [aria-label*="批准"], [title*="批准"], [aria-label*="等待"]');
-      if (qHit) kind = 'question';
-      else if (aHit) kind = 'approval';
+    if (nativeRow && isFn(nativeRow.querySelector)) {
+      const hit = (sel) => { const n = qs(nativeRow, sel); return Boolean(n && !n.closest?.('.ag-cs-conv-state-badge')); };
+      if (!kind && hit('[data-status="question"],[aria-label*="question" i],[aria-label*="回复"]')) kind = 'question';
+      else if (!kind && hit('[data-testid="attention-dot"],[data-testid="attention-count"],[data-tone="amber"],[data-agent-state="waiting"],[data-status="approval"]')) kind = 'approval';
+      if (!kind && !isErr && hit('[data-tone="error"]')) isErr = true;
     }
-    return { waiting: Boolean(kind), waitingKind: kind };
+    return { waiting: Boolean(kind), waitingKind: kind, error: !kind && isErr };
   }
 
   function extractProjectCallbacksFromRow(rowEl) {
@@ -210,8 +220,7 @@
     let router = hostRouter;
     let client = hostClient;
     let agentMgr = hostAgentMgr;
-    let storeUnsub = null;
-    let pmsUnsub = null;
+    let storeUnsub = null, pmsUnsub = null, bridgeUnsub = null;
     let disposed = false;
     let snapInitialized = false;
     let lastSummariesRef = null;
@@ -290,6 +299,11 @@
         const disp = safe(() => pms.onDidAnyProjectChange(() => emitHostChangeThrottled(false)));
         if (isFn(disp?.dispose)) pmsUnsub = () => safe(() => disp.dispose());
         else if (isFn(disp)) pmsUnsub = disp;
+      }
+      if (!bridgeUnsub && isFn(win?.addEventListener)) {
+        const onConvBridge = () => emitHostChangeThrottled(true);
+        win.addEventListener('ag-prism:conv-state-change', onConvBridge);
+        bridgeUnsub = () => safe(() => win.removeEventListener('ag-prism:conv-state-change', onConvBridge));
       }
     }
 
@@ -413,6 +427,8 @@
       }
       const st = safe(() => store?.getState?.());
       const summaries = readSummaries(st) || {};
+      const indexes = st?.trajectorySummaries?.indexes || {}, capErrs = st?.remoteCapacityErrors?.byConversation || {};
+      const convBridge = win?.__agPrismConvStateBridge || G.__agPrismConvStateBridge;
       for (const [cid, s] of Object.entries(summaries)) {
         if (!cid || !isVisibleConversation(s)) continue;
         const matched = new Set(), tm = s.trajectoryMetadata, ann = s.annotations;
@@ -426,18 +442,18 @@
           }
         }
         if (matched.size === 0) continue;
-        const nativeRow = qs(doc, `[data-testid="conversation-row-sidebar"][data-cascade-id="${cssEsc(cid)}"]`);
-        const waitInfo = resolveWaitingState(s, nativeRow);
+        const nativeRow = findNativeRow(cid);
+        const br = isFn(convBridge?.resolve) ? safe(() => convBridge.resolve(cid, s, nativeRow)) : null;
+        const stInfo = br || resolveWaitingState(s, nativeRow, cid, indexes, capErrs);
+        const waiting = Boolean(stInfo.waiting), waitingKind = stInfo.waitingKind || '';
+        const running = !waiting && (br ? br.running : isRunningConversation(s, agentMgr, cid));
+        const error = !waiting && !running && Boolean(stInfo.error);
+        const unread = Boolean(ann?.markedAsUnread || (br ? br.unread : s.hasUnread || hasId(indexes?.serverUnread, cid)));
         const item = {
-          cascadeId: cid,
-          title: String(ann?.title || s.summary || s.title || '').trim() || untitledLabel,
+          cascadeId: cid, title: String(ann?.title || s.summary || s.title || '').trim() || untitledLabel,
           updatedAt: parseTsMs(s.lastModifiedTime) || parseTsMs(s.updatedAt) || parseTsMs(s.createdTime) || 0,
-          pinned: Boolean(ann?.pinned),
-          unread: Boolean(ann?.markedAsUnread),
-          conversationGroupId: String(ann?.conversationGroupId || ''),
-          running: isRunningConversation(s, agentMgr, cid),
-          waiting: waitInfo.waiting,
-          waitingKind: waitInfo.waitingKind,
+          pinned: Boolean(ann?.pinned), unread, conversationGroupId: String(ann?.conversationGroupId || ''),
+          running, waiting, waitingKind, error, task: Boolean(br?.task && !waiting), convState: br?.state || '',
         };
         for (const pid of matched) map.get(pid).push(item);
       }
@@ -487,8 +503,10 @@
       return (row ? captureCallbacksFromRow(projectId, row) : null) || nativeCallbacksByProject.get(projectId) || null;
     }
 
+    function findNativeRow(cid) { return cid ? qs(doc, `[data-testid="conversation-row-sidebar"][data-cascade-id="${cssEsc(cid)}"]`) : null; }
+
     function findNativeConvMenuItem(cid, id, subId) {
-      const row = cid && qs(doc, `[data-testid="conversation-row-sidebar"][data-cascade-id="${cssEsc(cid)}"]`);
+      const row = findNativeRow(cid);
       let f = findFiber(row);
       for (let d = 0; d < 12 && f; d++, f = f.return) {
         if (!isFn(f.memoizedProps?.items)) continue;
@@ -605,14 +623,14 @@
       virt.maybeNotify?.();
     });
 
+    const isBusGuarded = () => Boolean((win?.__agPrismDomBus || G.__agPrismDomBus)?.isTransitionGuarded?.());
     function clrPendingMargin() { if (pendingMarginTm) { clearTimeout(pendingMarginTm); pendingMarginTm = 0; } pendingMarginTries = 0; }
     function schedulePendingMargin() {
       if (disposed || pendingMarginTm || !observedMarginList || !observedMarginRoot) return;
       pendingMarginTm = setTimeout(() => {
         pendingMarginTm = 0;
         if (disposed || !observedMarginList || !observedMarginRoot || observedMarginRoot.isConnected === false) { pendingMarginTries = 0; return; }
-        const bus = win?.__agPrismDomBus || G.__agPrismDomBus;
-        if (bus?.isTransitionGuarded?.()) { if (++pendingMarginTries < 16) schedulePendingMargin(); else pendingMarginTries = 0; return; }
+        if (isBusGuarded()) { if (++pendingMarginTries < 16) schedulePendingMargin(); else pendingMarginTries = 0; return; }
         pendingMarginTries = 0; applyVirtualizerScrollMargin(observedMarginList, observedMarginRoot);
       }, 120);
       pendingMarginTm?.unref?.();
@@ -628,8 +646,7 @@
     function applyVirtualizerScrollMargin(listEl, rootEl) {
       if (disposed) return 0;
       if (!listEl || !rootEl || rootEl.isConnected === false) { restoreVirtualizerMargin(); return 0; }
-      const bus = win?.__agPrismDomBus || G.__agPrismDomBus;
-      if (bus?.isTransitionGuarded?.()) { observedMarginList = listEl; observedMarginRoot = rootEl; schedulePendingMargin(); return activeScrollMargin; }
+      if (isBusGuarded()) { observedMarginList = listEl; observedMarginRoot = rootEl; schedulePendingMargin(); return activeScrollMargin; }
       clrPendingMargin();
       const nextMargin = measurePartitionMarginOffset(listEl, rootEl), virt = findSidebarVirtualizer(listEl);
       if (!virt) { if (patchedVirt) restoreVirtualizerMargin(); return nextMargin; }
@@ -656,8 +673,7 @@
       if (isFn(RO)) {
         if (!marginResizeObs) marginResizeObs = new RO(() => {
           if (disposed) return;
-          const bus = win?.__agPrismDomBus || G.__agPrismDomBus;
-          if (bus?.isTransitionGuarded?.()) { schedulePendingMargin(); return; }
+          if (isBusGuarded()) { schedulePendingMargin(); return; }
           applyVirtualizerScrollMargin(observedMarginList, observedMarginRoot);
         });
         if (observedMarginRoot !== rootEl) { if (observedMarginRoot) safe(() => marginResizeObs.unobserve(observedMarginRoot)); observedMarginRoot = rootEl; safe(() => marginResizeObs.observe(rootEl)); }
@@ -673,6 +689,7 @@
       changePending = false;
       if (storeUnsub) { safe(storeUnsub); storeUnsub = null; }
       if (pmsUnsub) { safe(pmsUnsub); pmsUnsub = null; }
+      if (bridgeUnsub) { safe(bridgeUnsub); bridgeUnsub = null; }
       nativeCallbacksByProject.clear(); nativeExpandedByProject.clear();
     }
     return {
@@ -741,7 +758,7 @@
         parts.push(`N:${convs.length}`);
         for (let i = 0; i < lim; i++) {
           const c = convs[i];
-          parts.push(`C:${c.cascadeId}:${c.title}:${c.pinned ? 1 : 0}:${c.unread ? 1 : 0}:${c.running ? 1 : 0}:${c.running ? '' : formatRelativeTime(c.updatedAt, nowLabel)}`);
+          parts.push(`C:${c.cascadeId}:${c.title}:${c.pinned ? 1 : 0}:${c.unread ? 1 : 0}:${c.running ? 1 : 0}:${c.waiting ? (c.waitingKind || 1) : 0}:${c.error ? 1 : 0}:${c.running ? '' : formatRelativeTime(c.updatedAt, nowLabel)}`);
         }
       }
     }
@@ -750,19 +767,9 @@
   }
 
   const hostApi = {
-    CHANGE_THROTTLE_MS,
-    normalizeUriKey,
-    parseTsMs,
-    isVisibleConversation,
-    isRunningConversation,
-    isLiveAgentIdle,
-    resolveProjectRemoteMeta,
-    extractProjectCallbacksFromRow,
-    findSidebarVirtualizer,
-    measurePartitionMarginOffset,
-    normalizePartitionsState,
-    buildPartitionsRenderSig,
-    createHostBridge,
+    CHANGE_THROTTLE_MS, normalizeUriKey, parseTsMs, isVisibleConversation, isRunningConversation, isLiveAgentIdle,
+    resolveWaitingState, resolveProjectRemoteMeta, extractProjectCallbacksFromRow, findSidebarVirtualizer,
+    measurePartitionMarginOffset, normalizePartitionsState, buildPartitionsRenderSig, createHostBridge,
   };
   G.__agPrismProjectPartitionsHost = hostApi;
   if (typeof window !== 'undefined') window.__agPrismProjectPartitionsHost = hostApi;

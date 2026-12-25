@@ -414,7 +414,10 @@ const getLightweightActiveInfo = (card) => {
 if (!card) return null;
 const inputBox = cl(card, S_IB), cv = cl(card, S_CV), cid = cv ? resolveCascadeId(inputBox) : '';
 const sum = cid ? sumOf(stOf(), cid) : null;
-return { r: !!qs(card, S_ICB) || isSumRun(sum), e: !!(sum?.status === 3 || sum?.hasError) };
+const br = cid ? safe(() => gMod('__agPrismConvStateBridge')?.get?.(cid)) : null;
+const tr = sum?.latestExecutorTerminationReason;
+const isErr = !!(tr === 1 || tr === 'ERROR' || tr === 'EXECUTOR_TERMINATION_REASON_ERROR' || sum?.hasError || br?.state === 'error');
+return { r: br?.waiting ? false : (!!qs(card, S_ICB) || isSumRun(sum)), e: isErr };
 };
 
 let crabRmT = 0, queuedCrabAnchor = null, lastQueuedRoofH = 48, prevRoofKind = '', hasTt = false;
