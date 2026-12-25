@@ -196,11 +196,11 @@
     if (!listEl || !rootEl || rootEl.isConnected === false) return 0;
     const boxH = typeof rootEl.offsetHeight === 'number' ? rootEl.offsetHeight : (Number(rootEl.getBoundingClientRect?.().height) || 0);
     if (!(boxH > 0)) return 0;
+    if (ga(rootEl, 'data-ag-part-anchor') === 'virtual-after-projects' || (rootEl.parentNode && rootEl.parentNode !== listEl)) return Math.round(boxH);
     let canvas = rootEl.nextElementSibling || null;
-    while (canvas && ga(canvas, 'data-ag-owned') === '1') canvas = canvas.nextElementSibling || null;
-    if (canvas && typeof canvas.offsetTop === 'number' && typeof rootEl.offsetTop === 'number' && canvas.offsetTop > rootEl.offsetTop) {
-      return Math.round(canvas.offsetTop - rootEl.offsetTop);
-    }
+    while (canvas && (ga(canvas, 'data-ag-owned') === '1' || ga(canvas, 'data-ag-prism-theme-pack-owned') === '1')) canvas = canvas.nextElementSibling || null;
+    if (!canvas) return 0;
+    if (typeof canvas.offsetTop === 'number' && typeof rootEl.offsetTop === 'number' && canvas.offsetTop > rootEl.offsetTop) return Math.round(canvas.offsetTop - rootEl.offsetTop);
     return Math.round(boxH);
   }
 
@@ -220,14 +220,10 @@
     let changeTimer = 0;
     let changePending = false;
     let lastNotifyAt = 0;
-    let patchedVirt = null;
-    let origVirtSetOptions = null;
-    let virtBaseMargin = 0;
-    let activeScrollMargin = 0;
-    let observedMarginRoot = null;
-    let observedMarginList = null;
-    let marginResizeObs = null;
+    let patchedVirt = null, origVirtSetOptions = null, virtBaseMargin = 0, activeScrollMargin = 0;
+    let observedMarginRoot = null, observedMarginList = null, marginResizeObs = null, pendingMarginTm = 0, pendingMarginTries = 0;
     const nativeCallbacksByProject = new Map();
+    const nativeExpandedByProject = new Map();
 
     function readSnapshotRefs() {
       const st = safe(() => store?.getState?.());
@@ -339,12 +335,32 @@
           let idx = 0;
           for (let i = 0; i < items.length; i++) {
             const it = items[i];
-            if (it?.type === 'header' && isStr(it.id) && it.id.startsWith('header-')) order.set(it.id.slice(7), idx++);
+            if (it?.type === 'header' && isStr(it.id) && it.id.startsWith('header-')) {
+              const pid = it.id.slice(7);
+              order.set(pid, idx++);
+              if (typeof it.expanded === 'boolean') nativeExpandedByProject.set(pid, it.expanded);
+              else if (typeof it.collapsed === 'boolean') nativeExpandedByProject.set(pid, !it.collapsed);
+              else if (typeof it.isCollapsed === 'boolean') nativeExpandedByProject.set(pid, !it.isCollapsed);
+            }
           }
           return order;
         }
       }
       return order;
+    }
+    function isNativeProjectExpanded(pid) {
+      if (!pid) return null;
+      const nh = qs(doc, `${SIDEBAR_SEL} [data-sidebar-section-drop-id="${cssEsc(pid)}"] [data-testid="project-header"]`);
+      const ae = ga(nh, 'aria-expanded');
+      if (ae === 'true' || ae === 'false') { const v = ae === 'true'; nativeExpandedByProject.set(pid, v); return v; }
+      const st = safe(() => store?.getState?.()), sb = st?.sidebar || st?.conversation;
+      const hasK = (c) => (!c ? null : isFn(c.has) ? c.has(pid) : isArr(c) ? c.includes(pid) : isObj(c) && pid in c ? Boolean(c[pid]) : null);
+      for (const ck of ['collapsedSections', 'collapsedProjects', 'collapsedProjectIds']) {
+        const h = hasK(sb?.[ck]); if (typeof h === 'boolean') return !h;
+      }
+      const ex = hasK(sb?.expandedProjects); if (typeof ex === 'boolean') return ex;
+      readNativeProjectOrder();
+      return nativeExpandedByProject.has(pid) ? nativeExpandedByProject.get(pid) : null;
     }
 
     function readProjects() {
@@ -589,22 +605,32 @@
       virt.maybeNotify?.();
     });
 
+    function clrPendingMargin() { if (pendingMarginTm) { clearTimeout(pendingMarginTm); pendingMarginTm = 0; } pendingMarginTries = 0; }
+    function schedulePendingMargin() {
+      if (disposed || pendingMarginTm || !observedMarginList || !observedMarginRoot) return;
+      pendingMarginTm = setTimeout(() => {
+        pendingMarginTm = 0;
+        if (disposed || !observedMarginList || !observedMarginRoot || observedMarginRoot.isConnected === false) { pendingMarginTries = 0; return; }
+        const bus = win?.__agPrismDomBus || G.__agPrismDomBus;
+        if (bus?.isTransitionGuarded?.()) { if (++pendingMarginTries < 16) schedulePendingMargin(); else pendingMarginTries = 0; return; }
+        pendingMarginTries = 0; applyVirtualizerScrollMargin(observedMarginList, observedMarginRoot);
+      }, 120);
+      pendingMarginTm?.unref?.();
+    }
     function restoreVirtualizerMargin() {
+      clrPendingMargin();
       if (marginResizeObs) { safe(() => marginResizeObs.disconnect()); marginResizeObs = null; }
       observedMarginRoot = null; observedMarginList = null;
       const virt = patchedVirt, origSet = origVirtSetOptions, base = virtBaseMargin, hadOffset = activeScrollMargin !== 0;
       patchedVirt = null; origVirtSetOptions = null; virtBaseMargin = 0; activeScrollMargin = 0;
-      if (virt && origSet) {
-        if (virt.setOptions?._agPrismScrollMarginPatch) virt.setOptions = origSet;
-        if (hadOffset && isObj(virt.options)) notifyVirtMargin(virt, origSet, base);
-      }
+      if (virt && origSet) { if (virt.setOptions?._agPrismScrollMarginPatch) virt.setOptions = origSet; if (hadOffset && isObj(virt.options)) notifyVirtMargin(virt, origSet, base); }
     }
-
     function applyVirtualizerScrollMargin(listEl, rootEl) {
       if (disposed) return 0;
       if (!listEl || !rootEl || rootEl.isConnected === false) { restoreVirtualizerMargin(); return 0; }
       const bus = win?.__agPrismDomBus || G.__agPrismDomBus;
-      if (bus?.isTransitionGuarded?.()) return activeScrollMargin;
+      if (bus?.isTransitionGuarded?.()) { observedMarginList = listEl; observedMarginRoot = rootEl; schedulePendingMargin(); return activeScrollMargin; }
+      clrPendingMargin();
       const nextMargin = measurePartitionMarginOffset(listEl, rootEl), virt = findSidebarVirtualizer(listEl);
       if (!virt) { if (patchedVirt) restoreVirtualizerMargin(); return nextMargin; }
       if (patchedVirt && patchedVirt !== virt) restoreVirtualizerMargin();
@@ -612,28 +638,17 @@
       if (!patchedVirt) {
         const existingOrig = virt.setOptions?._agPrismOrigSetOptions;
         origVirtSetOptions = isFn(existingOrig) ? existingOrig : virt.setOptions;
-        virtBaseMargin = isFn(virt.setOptions?._agPrismGetBaseMargin)
-          ? virt.setOptions._agPrismGetBaseMargin()
-          : (Number(virt.options?.scrollMargin) || 0);
+        virtBaseMargin = isFn(virt.setOptions?._agPrismGetBaseMargin) ? virt.setOptions._agPrismGetBaseMargin() : (Number(virt.options?.scrollMargin) || 0);
         const wrappedSetOptions = function (nextOpts) {
-          const base = Number(nextOpts?.scrollMargin) || 0;
-          virtBaseMargin = base;
-          return origVirtSetOptions.call(this, isObj(nextOpts) ? Object.assign({}, nextOpts, { scrollMargin: base + activeScrollMargin }) : nextOpts);
+          virtBaseMargin = Number(nextOpts?.scrollMargin) || 0;
+          return origVirtSetOptions.call(this, isObj(nextOpts) ? Object.assign({}, nextOpts, { scrollMargin: virtBaseMargin + activeScrollMargin }) : nextOpts);
         };
-        wrappedSetOptions._agPrismScrollMarginPatch = true;
-        wrappedSetOptions._agPrismOrigSetOptions = origVirtSetOptions;
-        wrappedSetOptions._agPrismGetBaseMargin = () => virtBaseMargin;
-        virt.setOptions = wrappedSetOptions;
-        patchedVirt = virt;
-        newlyPatched = true;
+        wrappedSetOptions._agPrismScrollMarginPatch = true; wrappedSetOptions._agPrismOrigSetOptions = origVirtSetOptions; wrappedSetOptions._agPrismGetBaseMargin = () => virtBaseMargin;
+        virt.setOptions = wrappedSetOptions; patchedVirt = virt; newlyPatched = true;
       }
-      if (newlyPatched || nextMargin !== activeScrollMargin || (Number(virt.options?.scrollMargin) || 0) !== virtBaseMargin + nextMargin) {
-        activeScrollMargin = nextMargin;
-        notifyVirtMargin(virt, origVirtSetOptions, virtBaseMargin + activeScrollMargin);
-      }
+      if (newlyPatched || nextMargin !== activeScrollMargin || (Number(virt.options?.scrollMargin) || 0) !== virtBaseMargin + nextMargin) { activeScrollMargin = nextMargin; notifyVirtMargin(virt, origVirtSetOptions, virtBaseMargin + activeScrollMargin); }
       return activeScrollMargin;
     }
-
     function syncScrollMargin(listEl, rootEl) {
       if (disposed) return 0;
       if (!listEl || !rootEl || rootEl.isConnected === false) { restoreVirtualizerMargin(); return 0; }
@@ -642,17 +657,11 @@
         if (!marginResizeObs) marginResizeObs = new RO(() => {
           if (disposed) return;
           const bus = win?.__agPrismDomBus || G.__agPrismDomBus;
-          if (bus?.isTransitionGuarded?.()) return;
+          if (bus?.isTransitionGuarded?.()) { schedulePendingMargin(); return; }
           applyVirtualizerScrollMargin(observedMarginList, observedMarginRoot);
         });
-        if (observedMarginRoot !== rootEl) {
-          if (observedMarginRoot) safe(() => marginResizeObs.unobserve(observedMarginRoot));
-          observedMarginRoot = rootEl;
-          safe(() => marginResizeObs.observe(rootEl));
-        }
-      } else {
-        observedMarginRoot = rootEl;
-      }
+        if (observedMarginRoot !== rootEl) { if (observedMarginRoot) safe(() => marginResizeObs.unobserve(observedMarginRoot)); observedMarginRoot = rootEl; safe(() => marginResizeObs.observe(rootEl)); }
+      } else observedMarginRoot = rootEl;
       observedMarginList = listEl;
       return applyVirtualizerScrollMargin(listEl, rootEl);
     }
@@ -664,38 +673,14 @@
       changePending = false;
       if (storeUnsub) { safe(storeUnsub); storeUnsub = null; }
       if (pmsUnsub) { safe(pmsUnsub); pmsUnsub = null; }
-      nativeCallbacksByProject.clear();
+      nativeCallbacksByProject.clear(); nativeExpandedByProject.clear();
     }
-
     return {
-      probe,
-      readProjects,
-      readConversationsByProject,
-      getActiveCascadeId,
-      navigateToConversation: (cascadeId) => {
-        if (!cascadeId) return;
-        const href = `/c/${encodeURIComponent(cascadeId)}`;
-        navigateViaHost([{ to: '/c/$cascadeId', params: { cascadeId } }, { to: href }], href);
-      },
-      navigateToNewConversation: (projectId) => {
-        if (!projectId) return;
-        navigateViaHost([{ to: '/', search: { project: projectId } }], `/?project=${encodeURIComponent(projectId)}`);
-      },
-      captureCallbacksFromRow,
-      captureAllNativeProjectCallbacks,
-      getNativeProjectCallbacks,
-      isConversationOpenInPane,
-      archiveConversation,
-      unarchiveConversation,
-      togglePinConversation,
-      setConversationUnread,
-      renameConversation,
-      stopConversation,
-      deleteConversation,
-      splitConversation,
-      copyText,
-      syncScrollMargin,
-      dispose,
+      probe, readProjects, readConversationsByProject, getActiveCascadeId, isNativeProjectExpanded,
+      navigateToConversation: (cascadeId) => { if (!cascadeId) return; const href = `/c/${encodeURIComponent(cascadeId)}`; navigateViaHost([{ to: '/c/$cascadeId', params: { cascadeId } }, { to: href }], href); },
+      navigateToNewConversation: (projectId) => { if (!projectId) return; navigateViaHost([{ to: '/', search: { project: projectId } }], `/?project=${encodeURIComponent(projectId)}`); },
+      captureCallbacksFromRow, captureAllNativeProjectCallbacks, getNativeProjectCallbacks, isConversationOpenInPane,
+      archiveConversation, unarchiveConversation, togglePinConversation, setConversationUnread, renameConversation, stopConversation, deleteConversation, splitConversation, copyText, syncScrollMargin, dispose,
     };
   }
 

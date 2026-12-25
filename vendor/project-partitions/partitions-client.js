@@ -15,11 +15,7 @@
     (typeof require === 'function' ? require('./partitions-host.js') : null);
   if (!UI || !HOST) return;
 
-  const {
-    STORAGE_KEY, STYLE_ID, HIDE_STYLE_ID, ROOT_ATTR, MAX_VISIBLE_CONVS,
-    PARTITIONS_CSS, I18N, safe, fmt, cssEsc, isFn, qs, ga, rectOf, resolveAnchorRect, on, stopEv, onClk, ap,
-    resolveLang, markOwned, el, makeIcon, makeIconBtn, formatRelativeTime, positionPopup, buildPopupMenu, openNameDialog, openConfirmDialog, buildProjectBranch, syncProjectsHeaderPeer,
-  } = UI;
+  const { STORAGE_KEY, STYLE_ID, HIDE_STYLE_ID, ROOT_ATTR, MAX_VISIBLE_CONVS, PARTITIONS_CSS, I18N, safe, fmt, cssEsc, isFn, qs, ga, rectOf, resolveAnchorRect, on, stopEv, onClk, ap, resolveLang, markOwned, el, makeIcon, makeIconBtn, formatRelativeTime, positionPopup, buildPopupMenu, openNameDialog, openConfirmDialog, buildProjectBranch, syncProjectsHeaderPeer } = UI;
   const { normalizeUriKey, parseTsMs, normalizePartitionsState, buildPartitionsRenderSig, createHostBridge } = HOST;
   const makeId = () => 'part-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
   const ROOT_SEL = '.ag-prism-partitions-root';
@@ -90,36 +86,10 @@
     }
 
     const loadState = () => normalizePartitionsState(ls ? safe(() => JSON.parse(ls.getItem(STORAGE_KEY) || '')) : null);
-    function callPersist(obj) {
-      const fn = win?.[PB] || G?.[PB];
-      if (!isFn(fn)) return false;
-      safe(() => fn(JSON.stringify(obj)));
-      return true;
-    }
+    function callPersist(obj) { const fn = win?.[PB] || G?.[PB]; if (!isFn(fn)) return false; safe(() => fn(JSON.stringify(obj))); return true; }
     const persistDisk = () => callPersist({ action: 'save', data: state });
-
-    function requestDiskLoad() {
-      if (destroyed) return;
-      if (callPersist({ action: 'load' })) { diskTm = clrTm(diskTm); return; }
-      if (!diskDone && diskTries < 8) {
-        diskTries += 1;
-        clrTm(diskTm);
-        diskTm = setTimeout(() => { diskTm = 0; if (!destroyed && !diskDone) requestDiskLoad(); }, 450);
-        diskTm?.unref?.();
-      }
-    }
-
-    function applyPersistedState(rawData, exists = true) {
-      if (destroyed) return;
-      diskDone = true;
-      diskTm = clrTm(diskTm);
-      if (exists) {
-        const next = normalizePartitionsState(rawData), same = JSON.stringify(next) === JSON.stringify(state);
-        state = next;
-        saveLs();
-        if (!same || !qs(doc, '.ag-prism-partitions-root')) scheduleRender(true);
-      } else if (state.partitions.length > 0) { persistDisk(); }
-    }
+    function requestDiskLoad() { if (destroyed) return; if (callPersist({ action: 'load' })) { diskTm = clrTm(diskTm); return; } if (!diskDone && diskTries < 8) { diskTries += 1; clrTm(diskTm); diskTm = setTimeout(() => { diskTm = 0; if (!destroyed && !diskDone) requestDiskLoad(); }, 450); diskTm?.unref?.(); } }
+    function applyPersistedState(rawData, exists = true) { if (destroyed) return; diskDone = true; diskTm = clrTm(diskTm); if (exists) { const next = normalizePartitionsState(rawData), same = JSON.stringify(next) === JSON.stringify(state); state = next; saveLs(); if (!same || !qs(doc, ROOT_SEL)) scheduleRender(true); } else if (state.partitions.length > 0) persistDisk(); }
 
     const saveState = () => { saveLs(); persistDisk(); };
     const clrToastTms = () => { toastTm = clrTm(toastTm); toastOutTm = clrTm(toastOutTm); };
@@ -205,14 +175,11 @@
     function assignProjectToPartition(projectId, partId) {
       const pid = normKey(projectId), p2p = state.projectToPartition;
       if (!pid) return;
-      if (!partId) {
-        if (hasOwn.call(p2p, pid) && p2p[pid]) { delete p2p[pid]; commitState(true, L().removedToast); }
-        return;
-      }
+      if (!partId) { if (hasOwn.call(p2p, pid) && p2p[pid]) { delete p2p[pid]; commitState(true, L().removedToast); } return; }
       const part = byId(partId);
       if (!part) return;
-      const nh = qs(doc, `[data-sidebar-section-drop-id="${cssEsc(pid)}"] [data-testid="project-header"]`);
-      if (ga(nh, 'aria-expanded') === 'true') state.expandedProjects[pid] = true;
+      const hostExp = host.isNativeProjectExpanded?.(pid);
+      if (hostExp === true || (hostExp === null && ga(qs(doc, `[data-sidebar-section-drop-id="${cssEsc(pid)}"] [data-testid="project-header"]`), 'aria-expanded') === 'true')) state.expandedProjects[pid] = true;
       p2p[pid] = partId; part.collapsed = false;
       commitState(true, fmt(L().movedTo, part.name));
     }
@@ -295,7 +262,7 @@
     }
 
     function isProjMenuEl(m) {
-      if (!m || ga(m, 'data-ag-part-submenu') === '1' || ga(m, 'data-ag-owned') === '1') return false;
+      if (!m || ga(m, 'data-ag-part-submenu') === '1' || ga(m, 'data-ag-owned') === '1' || ga(m, 'data-ag-prism-theme-pack-owned') === '1') return false;
       if (trig && Date.now() - trig.ts < 1200 && trig.triggerId) {
         const lid = ga(m, 'aria-labelledby') || ga(qs(m, '[role="menu"]'), 'aria-labelledby') || '';
         if (lid && lid === trig.triggerId) return true;
@@ -586,7 +553,7 @@
     function scanAddedNodes(added, wantMenu, inject) {
       let needSidebar = false;
       for (const n of added || []) {
-        if (!n || n.nodeType !== 1 || ga(n, 'data-ag-owned') === '1') continue;
+        if (!n || n.nodeType !== 1 || ga(n, 'data-ag-owned') === '1' || ga(n, 'data-ag-prism-theme-pack-owned') === '1') continue;
         if (wantMenu && (n.matches?.('[role="menu"], .agy-overlay') || qs(n, '[role="menu"], .agy-overlay'))) {
           if (!inject) return true;
           tryInjectIntoNativeMenu(n);
@@ -654,18 +621,7 @@
         if (!pollTm) { startPoll(); runPartitionPollTick(); }
       };
 
-      for (const [t, ev, fn, cap] of [
-        [doc, 'pointerdown', onPointerDown, true],
-        [doc, 'keydown', onKeyDown, true],
-        [doc, 'visibilitychange', onVisOrFocus],
-        [win, 'storage', onStorage],
-        [win, 'popstate', onPopState],
-        [win, 'focus', onVisOrFocus],
-        [win, 'blur', onVisOrFocus],
-      ]) {
-        on(t, ev, fn, cap);
-        cleanups.push(() => t.removeEventListener?.(ev, fn, cap));
-      }
+      for (const [t, ev, fn, cap] of [[doc,'pointerdown',onPointerDown,true],[doc,'keydown',onKeyDown,true],[doc,'visibilitychange',onVisOrFocus],[win,'storage',onStorage],[win,'popstate',onPopState],[win,'focus',onVisOrFocus],[win,'blur',onVisOrFocus]]) { on(t, ev, fn, cap); cleanups.push(() => t.removeEventListener?.(ev, fn, cap)); }
 
       const domBus = win?.__agPrismDomBus || G.__agPrismDomBus || win?.__agDomBus || G.__agDomBus;
       if (domBus && isFn(domBus.subscribe)) {
@@ -712,7 +668,7 @@
       safe(() => doc?.documentElement?.removeAttribute?.(ROOT_ATTR));
       for (const id of [STYLE_ID, HIDE_STYLE_ID]) rmNode(doc?.getElementById?.(id));
       doc?.querySelectorAll?.('[data-ag-pp-peer-header]').forEach((n) => n.removeAttribute?.('data-ag-pp-peer-header'));
-      doc?.querySelectorAll?.('.ag-prism-partitions-root,.ag-prism-part-add-btn,.ag-pp-nat-icon,.ag-pp-nat-count,.ag-prism-part-menu-item,.ag-prism-part-menu-sep,.ag-prism-part-popup,.ag-prism-part-dialog-backdrop,.ag-prism-part-toast').forEach((n) => rmNode(n));
+      doc?.querySelectorAll?.('.ag-prism-partitions-root,.ag-prism-part-add-btn,.ag-pp-nat-icon,.ag-pp-nat-count,.ag-prism-part-menu-item,.ag-prism-part-menu-sep,.ag-prism-part-popup,.ag-prism-part-dialog-backdrop,.ag-prism-part-toast').forEach(rmNode);
     }
 
     init();

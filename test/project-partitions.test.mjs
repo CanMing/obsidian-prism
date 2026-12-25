@@ -2170,3 +2170,82 @@ test('[TH-001][TH-003] project-partitions extracts cloud/remote_control/ssh meta
     globalThis.document = origD;
   }
 });
+
+test('Battle A PR #539: scrollMargin handles below-pinned/virtual/external-pill offsets, guarded trailing sync & off-screen expand inheritance', async () => {
+  const dom = createPartitionsMiniDom({ projects: [{ id: 'proj-off', name: 'OffscreenProj', path: '/off' }], summaries: {} });
+  const { doc, win, sidebar } = dom;
+  const rootEl = doc.createElement('div');
+  rootEl.className = 'ag-prism-partitions-root';
+  rootEl.offsetHeight = 120;
+  rootEl.offsetTop = 20;
+
+  // 1) below-pinned trailing mount (!canvas) -> 0
+  sidebar.appendChild(rootEl);
+  assert.equal(partitionsHost.measurePartitionMarginOffset(sidebar, rootEl), 0, 'below-pinned trailing mount with no canvas returns 0');
+
+  // 2) virtual-after-projects mount -> Math.round(boxH)
+  rootEl.setAttribute('data-ag-part-anchor', 'virtual-after-projects');
+  assert.equal(partitionsHost.measurePartitionMarginOffset(sidebar, rootEl), 120, 'virtual-after-projects returns rounded boxH');
+
+  // 3) before-canvas skips external theme-pack owned pill sibling and returns canvas.offsetTop - rootEl.offsetTop
+  rootEl.removeAttribute('data-ag-part-anchor');
+  const extPill = doc.createElement('div');
+  extPill.setAttribute('data-ag-prism-theme-pack-owned', '1');
+  extPill.offsetTop = 140;
+  const canvas = doc.createElement('div');
+  canvas.offsetTop = 176;
+  sidebar.appendChild(extPill);
+  sidebar.appendChild(canvas);
+  assert.equal(partitionsHost.measurePartitionMarginOffset(sidebar, rootEl), 156, 'must skip external theme-pack pill sibling to measure true canvas offset');
+
+  // 4) isTransitionGuarded() schedules trailing pendingMarginTm resync once guard clears
+  let guarded = true, marginSets = 0;
+  const virt = {
+    options: { scrollMargin: 10 },
+    setOptions(next) { this.options = next; marginSets += 1; },
+    getMeasurements() {},
+    maybeNotify() {},
+  };
+  sidebar.__reactFiber$t = {
+    return: {
+      memoizedProps: { items: [], scrollMargin: 10 },
+      memoizedState: { memoizedState: { current: virt }, next: null },
+    },
+  };
+  const origW = globalThis.window, origD = globalThis.document;
+  globalThis.window = win;
+  globalThis.document = doc;
+  win.__agPrismDomBus = { isTransitionGuarded: () => guarded };
+  const store = {
+    getState: () => ({ sidebar: { collapsedProjects: new Set(['other-proj']), expandedProjects: { 'proj-off': true } }, trajectorySummaries: { summaries: {} } }),
+    subscribe: () => () => {},
+  };
+  const services = { core: { projectManagementService: { projectsStateProvider: { getState: () => [{ id: 'proj-off', name: 'OffscreenProj', path: '/off' }] } } } };
+  const bridge = partitionsHost.createHostBridge({ win, doc, hostStore: store, hostServices: services });
+  let ctrl = null;
+  try {
+    assert.equal(bridge.syncScrollMargin(sidebar, rootEl), 0, 'guarded call defers immediately');
+    assert.equal(marginSets, 0);
+    guarded = false;
+    await new Promise((r) => setTimeout(r, 170));
+    assert.ok(marginSets >= 1, 'trailing pendingMarginTm must resync scrollMargin after transition guard clears');
+    assert.equal(virt.options.scrollMargin, 166, 'base(10) + measured offset(156) applied after guard ends');
+
+    // 5) Off-screen virtualized project (no DOM project-header) inherits expanded state from Redux via isNativeProjectExpanded
+    const sbRow = sidebar.querySelector('[data-sidebar-section-drop-id="proj-off"]');
+    if (sbRow) sbRow.remove();
+    assert.equal(bridge.isNativeProjectExpanded('proj-off'), true, 'collapsedProjects Set without proj-off means expanded');
+    ctrl = partitionsFactory.mountProjectPartitions({ root: win, doc, hostStore: store, hostServices: services, config: { projectPartitions: 'on', language: 'en' } });
+    const partId = ctrl.createPartition('Work').partition.id;
+    ctrl.assignProjectToPartition('proj-off', partId);
+    ctrl.renderPartitions();
+    const projBox = sidebar.querySelector('.ag-prism-part-project[data-project-id="proj-off"] .ag-prism-part-proj-icon');
+    assert.equal(projBox?.getAttribute('data-ag-icon-state'), 'open', 'assignProjectToPartition must inherit off-screen expanded state');
+  } finally {
+    ctrl?.destroy?.();
+    bridge.dispose();
+    delete win.__agPrismDomBus;
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
+});
