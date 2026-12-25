@@ -294,6 +294,20 @@ if((needDomMarkerOnReady||!doc.documentElement)&&doc.addEventListener){doc.addEv
     }
     if (selected.length > 0) {
       selected.sort((a, b) => (a.strVal < b.strVal ? -1 : a.strVal > b.strVal ? 1 : 0));
+      const usedIds = new Set();
+      for (const tk of reTokens) if (tk.type === 'id') usedIds.add(tk.val);
+      const nullAlias = ['_0', '_1', '_N', '__'].find((cand) => !usedIds.has(cand)) || '';
+      const nullIdxs = [];
+      if (nullAlias) {
+        for (let i = 0; i < reTokens.length; i++) {
+          const tk = reTokens[i], p = prev2[i], nx = next2[i];
+          if (tk.type === 'id' && tk.val === 'null' && (!p || (p.val !== '.' && p.val !== '?.' && p.val !== 'function' && p.val !== 'class')) && (!nx || nx.val !== ':')) {
+            nullIdxs.push(i);
+          }
+        }
+        if (nullIdxs.length >= 6) for (const idx of nullIdxs) reTokens[idx].val = nullAlias;
+      }
+      const nullCount = nullIdxs.length;
       const packedRaw = applyModulePoolReplacements(reTokens, selected, (activeItems, bodyCode) => {
         const varNames = activeItems.map((x) => x.varName);
         const joined = activeItems.map((x) => x.strVal).join('\x7f');
@@ -302,9 +316,11 @@ if((needDomMarkerOnReady||!doc.documentElement)&&doc.addEventListener){doc.addEv
         const safeBody = iStrict > 0
           ? bodyCode.slice(0, iStrict).replace(/=(setTimeout|clearTimeout|setInterval|clearInterval|performance)(?=[,;])/g, (_, gn) => `=(typeof ${gn}<'u'?${gn}:void 0)`) + bodyCode.slice(iStrict)
           : bodyCode;
-        return '(bC,tH)=>{\'use strict\';const[__VARS__]=__POOL__.split("\\x7f");__BODY__}'
+        const nullDecl = nullCount >= 6 ? `,${nullAlias}=null` : '';
+        return '(bC,tH)=>{\'use strict\';const[__VARS__]=__POOL__.split("\\x7f")__NULL__;__BODY__}'
           .replace('__VARS__', () => varNames.join(','))
           .replace('__POOL__', () => poolExpr)
+          .replace('__NULL__', () => nullDecl)
           .replace('__BODY__', () => safeBody);
       });
       const packed = packedRaw ? minifyJs(packedRaw) : '';

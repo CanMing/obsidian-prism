@@ -195,43 +195,43 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
 应余 {p}%|應餘 {p}%|Exp {p}%|目安 {p}%|예상 {p}%|Esp. {p}%|Att. {p}%|Soll {p}%|Bekl. %{p}|Dự kiến {p}%|Esp. {p}%`.split('\n').map((s) => s.split('|'));
   const t8 = (i, l) => pick8(L8_T[i], l);
 
-  // ── v0.9.1 Unified Quota Pools (Gemini + Claude / GPT) & Linear Depletion Forecast ──
-  const Q_CL = /claude|anthropic|gpt|openai/i, Q_GM = /gemini|google|neon|carbon|hydrogen|argon|helium|orchestrator|wtu/i;
-  const qKindOf = (s) => (Q_CL.test(s) ? 'claude' : Q_GM.test(s) ? 'gemini' : '');
-  const quotaGroupKind = (g) => (!isObj(g) ? 'other' : qKindOf([g.id, g.groupId, g.name, g.label, g.displayName, g.windows?.['5h']?.id || g.fiveHour?.id, g.windows?.weekly?.id || g.weekly?.id].join(' ')) || (g.description && qKindOf(g.description)) || 'other');
-  const Q_KIND_LBL = { claude: 'Claude / GPT', gemini: 'Gemini' };
-  const quotaRemaining = (b, nowMs = Date.now()) => {
-    if (!isObj(b) || b.available === false || b.disabled === true) return null;
-    const nowV = numOr(nowMs), now = fin(nowV) ? nowV : Date.now(), t = b.resetAt ?? b.resetTime, r0 = numOr(t);
-    const rMs = isN(r0) ? (r0 > 1e11 ? r0 : r0 * 1000) : isS(t) && t.trim() ? (/^\d+(?:\.\d+)?$/.test(t.trim()) ? (+t > 1e11 ? +t : +t * 1000) : Date.parse(t)) : isObj(t) && t.seconds != null ? Number(t.seconds) * 1000 : NaN;
-    if (b.expired === true || (fin(rMs) && rMs <= now)) return 1;
-    const r = numOr(b.remaining ?? b.remainingFraction), n = isN(r) ? r : isS(r) && r.trim() ? Number(r) : NaN;
-    return fin(n) ? mx(0, mn(1, n)) : null;
+  // ── v0.9.1 Unified Quota Pools & Sliding-Window Forecast ──
+  const E90='hydro3|hel1|lith1|b6yll1|bor4|carb4|nitro3|oxy3|fluor2|ne4|sod1|magnes1|al5in1|al5in5|silic4|phosphorus|sulfur|chlor2|arg4|potass1|calc1|scand1|titan1|vanad1|chrom1|manganese|ir4|cobalt|nickel|copp6|zinc|gall1|g6man1|arsenic|selen1|brom2|krypt4|rubid1|str4t1|yttr1|zirc41|niob1|molybden5|technet1|ruthen1|rhod1|pallad1|silv6|cadm1|ind1|tin|antim4y|tellur1|iod2|xen4|caes1|ces1|bar1|lanthan5|hafn1|tantal5|tungsten|rhen1|osm1|irid1|platin5|gold|m6cury|thall1|lead|bismuth|pol41|astat2|rad4|franc1|rad1|actin1|ruth6ford1|dubn1|seaborg1|bohr1|hass1|meitn61|darmstadt1|roent31|cop6nic1|nih41|fl6ov1|moscov1|liv6mor1|tenness2|oganess4'.replace(/6/g,'er').replace(/5/g,'um').replace(/4/g,'on').replace(/3/g,'gen').replace(/2/g,'ine').replace(/1/g,'ium'),E90S=new Set(E90.split('|')),Q_CL=/claude|anthropic|gpt|openai/i,Q_GM=new RegExp(`gemini|google|orchestrator|wtu|(?:^|[^a-z])(?:${E90})(?:$|[^a-z])`,'i');
+  const qKindOf=s=>Q_CL.test(s)?'claude':Q_GM.test(s)?'gemini':'';
+  const quotaGroupKind=g=>!isObj(g)?'other':qKindOf([g.id,g.groupId,g.name,g.label,g.displayName,g.windows?.['5h']?.id||g.fiveHour?.id,g.windows?.weekly?.id||g.weekly?.id].join(' '))||(g.description&&qKindOf(g.description))||'other';
+  const Q_KIND_LBL={claude:'Claude / GPT',gemini:'Gemini'};
+  const quotaRemaining=(b,nowMs=Date.now())=>{
+    if(!isObj(b)||b.available===false||b.disabled===true)return null;
+    const nowV=numOr(nowMs),now=fin(nowV)?nowV:Date.now(),t=b.resetAt??b.resetTime,r0=numOr(t);
+    const rMs=isN(r0)?(r0>1e11?r0:r0*1e3):isS(t)&&t.trim()?(/^\d+(?:\.\d+)?$/.test(t.trim())?(+t>1e11?+t:+t*1e3):Date.parse(t)):isObj(t)&&t.seconds!=null?Number(t.seconds)*1e3:NaN;
+    if(b.expired===true||(fin(rMs)&&rMs<=now))return 1;
+    const r=numOr(b.remaining??b.remainingFraction),n=isN(r)?r:isS(r)&&r.trim()?Number(r):NaN;
+    return fin(n)?mx(0,mn(1,n)):null;
   };
-  const quotaWindows = (g) => (isObj(g) ? [['5h', g.windows?.['5h'] || g.fiveHour], ['weekly', g.windows?.weekly || g.weekly]].filter(([, b]) => b && quotaRemaining(b) !== null) : []);
-  const ETA_U = '天|小时|分|分钟|,天|小時|分|分鐘|,d|h|m|m| ,日|時間|分|分|,일|시간|분|분| ,d|h|m|m| ,j|h|m|m| ,T|Std|m|m| ,g|sa|dk|dk| , ngày| giờ| phút| phút| ,d|h|m|min| '.split(',');
-  const fmtEtaSec = (s, l) => {
-    const d = fl(s / 86400), h = fl((s % 86400) / 3600), m = fl((s % 3600) / 60), u = pick8(ETA_U, l).split('|');
-    return d > 0 ? `${d}${u[0]}${u[4]}${h}${u[1]}` : h > 0 ? `${h}${u[1]}${u[4]}${m}${u[2]}` : `${mx(1, m)}${u[3]}`;
-  };
-  const shortEta = (ms, l) => { l = resolveLang(l); const v = numOr(ms); return v > 0 && fin(v) ? fmtEtaSec(mx(1, rd(v / 1000)), l) : t8(4, l); };
-  const quotaForecast = (bucket, windowKey, nowMs = Date.now()) => {
-    const rem = quotaRemaining(bucket, nowMs);
-    if (rem === null) return null;
-    const now = numOr(nowMs), spanMs = windowKey === 'weekly' ? 6048e5 : 18e6, r0 = numOr(bucket?.resetAt ?? bucket?.resetTime);
-    const resetMs = isN(r0) ? (r0 > 1e11 ? r0 : r0 * 1000) : (tsToMs(r0) || NaN);
-    const mk = (endRemaining, forecastDrop, willExhaust, exhaustInMs, paceRatio, status, resetAtMs, resetInMs, expectedRemaining = null, paceDelta = null, paceTrend = 'idle') => ({ window: windowKey, remaining: rem, endRemaining, forecastDrop, willExhaust, exhaustInMs, paceRatio, status, resetAtMs, resetInMs, expectedRemaining, paceDelta, paceTrend });
-    if (!fin(resetMs) || resetMs <= now) return mk(rem, 0, false, null, 0, rem < 1 ? 'ok' : 'idle', fin(resetMs) ? resetMs : null, 0);
-    const leftMs = mx(0, mn(spanMs, resetMs - now)), elapsedMs = mx(0, spanMs - leftMs), used = mx(0, 1 - rem);
-    const hasExp = leftMs > 0 && leftMs < spanMs && (rem < 0.995 || leftMs < spanMs * 0.98);
-    const expRem = hasExp ? +mx(0, mn(1, leftMs / spanMs)).toFixed(4) : null;
-    const paceDelta = expRem === null ? null : +(rem - expRem).toFixed(4);
-    const paceTrend = expRem === null ? 'idle' : ((rem <= 0.01 && expRem > 0.02) || paceDelta <= -0.05) ? 'fast' : paceDelta >= 0.05 ? 'slow' : 'on_track';
-    if (used < 0.005 || elapsedMs < 18e4) return mk(rem, 0, rem <= 0.005, rem <= 0.005 ? 0 : null, 0, rem <= 0.005 ? 'exhaust' : 'idle', resetMs, leftMs, expRem, paceDelta, paceTrend);
-    const burn = used / mx(elapsedMs, windowKey === 'weekly' ? 72e5 : 9e5), endRem = mx(0, mn(rem, rem - burn * leftMs));
-    const ideal = spanMs > 0 ? elapsedMs / spanMs : 0, pace = ideal > 0.02 ? used / ideal : used / 0.02, toZero = burn > 0 ? rem / burn : Infinity;
-    const exh = rem <= 0.01 || (toZero < leftMs * 0.95 && used >= 0.06);
-    return mk(endRem, mx(0, rem - endRem), exh, fin(toZero) && exh ? mx(0, rd(toZero)) : null, +pace.toFixed(2), exh ? 'exhaust' : pace > 1.18 && used >= 0.05 ? 'tight' : used < 0.01 ? 'idle' : 'ok', resetMs, leftMs, expRem, paceDelta, paceTrend);
+  const quotaWindows=g=>isObj(g)?[['5h',g.windows?.['5h']||g.fiveHour],['weekly',g.windows?.weekly||g.weekly]].filter(([,b])=>b&&quotaRemaining(b)!==null):[];
+  const ETA_U='天|小时|分|分钟|,天|小時|分|分鐘|,d|h|m|m| ,日|時間|分|分|,일|시간|분|분| ,d|h|m|m| ,j|h|m|m| ,T|Std|m|m| ,g|sa|dk|dk| , ngày| giờ| phút| phút| ,d|h|m|min| '.split(',');
+  const fmtEtaSec=(s,l)=>{const d=fl(s/86400),h=fl((s%86400)/3600),m=fl((s%3600)/60),u=pick8(ETA_U,l).split('|');return d>0?`${d}${u[0]}${u[4]}${h}${u[1]}`:h>0?`${h}${u[1]}${u[4]}${m}${u[2]}`:`${mx(1,m)}${u[3]}`;};
+  const shortEta=(ms,l)=>{l=resolveLang(l);const v=numOr(ms);return v>0&&fin(v)?fmtEtaSec(mx(1,rd(v/1e3)),l):t8(4,l);};
+  const quotaForecast=(b,wk,nowMs=Date.now())=>{
+    const rem=quotaRemaining(b,nowMs);if(rem===null)return null;
+    const now=numOr(nowMs),sp=wk==='weekly'?6048e5:18e6,r0=numOr(b?.resetAt??b?.resetTime),rMs=isN(r0)?(r0>1e11?r0:r0*1e3):(tsToMs(r0)||NaN);
+    const mk=(er,fd,we,ei,pr,st,ra,ri,ex=null,pd=null,pt='idle')=>({window:wk,remaining:rem,endRemaining:er,forecastDrop:fd,willExhaust:we,exhaustInMs:ei,paceRatio:pr,status:st,resetAtMs:ra,resetInMs:ri,expectedRemaining:ex,paceDelta:pd,paceTrend:pt});
+    if(!fin(rMs)||rMs<=now)return mk(rem,0,false,null,0,rem<1?'ok':'idle',fin(rMs)?rMs:null,0);
+    const lf=mx(0,mn(sp,rMs-now)),el=mx(0,sp-lf),used=mx(0,1-rem);
+    const bkP=b?.pace,bkT=b?.paceTrend,hasBk=isObj(b)&&(isN(b.expPct)||bkT==='fast'||bkT==='on_track'||bkT==='slow'||bkP==='low'||bkP==='tight'||bkP==='ok'||bkP==='idle');
+    if(hasBk){
+      const ex=isN(b.expPct)&&fin(b.expPct)?mx(0,mn(1,b.expPct/100)):null,pd=ex===null?null:+(rem-ex).toFixed(4);
+      const pt=(bkT==='fast'||bkT==='on_track'||bkT==='slow')?bkT:(bkT==='idle'||ex===null)?'idle':((rem<=.01&&ex>.02)||pd<=-.05)?'fast':pd>=.05?'slow':'on_track';
+      const em=isN(b.etaMs)&&fin(b.etaMs)&&b.etaMs>=0?rd(b.etaMs):null,we=rem<=.005||(em!==null&&lf>0&&em<lf*.95);
+      const er=em>0&&lf>0?mx(0,mn(rem,rem-(rem/em)*lf)):rem<=.005?0:rem,pr=ex!==null&&ex<.98?+((1-rem)/mx(.02,1-ex)).toFixed(2):0;
+      const st=we?'exhaust':(bkP==='low'||bkP==='tight')?'tight':bkP==='idle'?'idle':'ok';
+      return mk(er,mx(0,rem-er),we,we?(em??(rem<=.005?0:null)):null,pr,st,rMs,lf,ex,pd,pt);
+    }
+    const ex=(lf>0&&lf<sp&&(rem<.995||lf<sp*.98))?+mx(0,mn(1,lf/sp)).toFixed(4):null,pd=ex===null?null:+(rem-ex).toFixed(4);
+    const pt=ex===null?'idle':((rem<=.01&&ex>.02)||pd<=-.05)?'fast':pd>=.05?'slow':'on_track';
+    if(used<.005||el<6e4)return mk(rem,0,rem<=.005,rem<=.005?0:null,0,rem<=.005?'exhaust':'idle',rMs,lf,ex,pd,pt);
+    const burn=used/mx(el,wk==='weekly'?72e5:9e5),er=mx(0,mn(rem,rem-burn*lf)),id=el/sp,pr=id>.02?used/id:used/.02,tz=burn>0?rem/burn:Infinity,we=rem<=.01||tz<lf*.95;
+    return mk(er,mx(0,rem-er),we,fin(tz)&&we?mx(0,rd(tz)):null,+pr.toFixed(2),we?'exhaust':pr>1.18&&used>=.05?'tight':'ok',rMs,lf,ex,pd,pt);
   };
   const quotaPaceMeta = (fc, langOrZh) => {
     if (!isObj(fc) || !isN(fc.expectedRemaining) || !fin(fc.expectedRemaining)) return null;
@@ -251,25 +251,24 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
   const tsSec = (ts) => (!ts ? 0 : isS(ts) ? (fin(Date.parse(ts)) ? Date.parse(ts) / 1000 : toNum(ts)) : durSec(ts));
   const Q_IDX = { exhaust: 5, tight: 6, ok: 7, idle: 8 };
   const capW = (w) => (w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : '');
-  const fmtEff = (e) => (!e || e === 'n' || e === 'tiered' || e === 'default' ? '' : e === 'xhigh' ? 'XHigh' : e === 'extra-high' ? 'Extra High' : capW(e));
-  const normRollupModel = (raw) => {
-    if (!isS(raw) || !raw) return S(raw || 'Unknown');
-    const t = raw.trim();
-    if (!t) return 'Unknown';
-    const al = ROLLUP_ALIAS[t.toLowerCase()];
-    if (al) return al;
-    const cl = t.replace(/\s*\[\s*\d+(?:\.\d+)?\s*[km](?:-context)?\s*\]/ig, '').trim();
-    const n = cl.toLowerCase().replace(/^model[-_]+(?!placeholder)/, '').replace(/(\d)[._-](\d)/g, '$1.$2').replace(/[\s()_]+/g, '-').replace(/(?:^|-)tiered(?=-|$)/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
-    let m = n.match(/^gemini-(3(?:\.\d+)?|2\.5)-(flash-lite|flash|pro|ultra|lite)(?:-(n|xhigh|extra-high|extra|high|medium|low|thinking|default))?(?:-[a-z])?$/);
-    if (m) { const f = m[2].split('-').map(capW).join(' '), e = fmtEff(m[3]); return `Gemini ${m[1]} ${f}${e ? ` (${e})` : ''}`; }
-    m = n.match(/^gemini-(?:4-)?(neon|carbon|argon|hydrogen|helium|pro|flash(?:-next)?|ultra|lite)(?:-(?:[a-z]-)?(xhigh|extra-high|extra|high|medium|low|thinking|default|n)(?:-[a-z])?|-[a-z])?$/);
-    if (m) { const e = fmtEff(m[2]); return `Gemini ${m[1].split('-').map(capW).join(' ')}${e ? ` (${e})` : ''}`; }
-    m = n.match(/^gemini-4(?:\.\d+)?(?:-(n|xhigh|extra-high|extra|high|medium|low|thinking|default))?$/);
-    if (m) { const e = fmtEff(m[1]); return `Gemini 4${e ? ` (${e})` : ''}`; }
-    m = n.match(/^(?:gemini-pro-)?orchestrator(?:-(neon|carbon|argon|hydrogen|helium))?$/);
-    if (m) return `Orchestrator${m[1] ? ` (${capW(m[1])})` : ''}`;
-    m = n.match(/^claude-(sonnet|opus|haiku)-(\d+(?:\.\d+)?)(?:-(thinking|extra-high|xhigh|high|medium|low|max))?(?:-\d{8})?$/);
-    if (m) { const e = fmtEff(m[3]); return `Claude ${capW(m[1])} ${m[2]}${e ? ` (${e})` : ''}`; }
+  const fmtEff=e=>(!e||e==='n'||e==='tiered'||e==='default'?'':e==='xhigh'?'XHigh':e==='extra-high'||e==='extra'?'Extra High':e==='med'?'Medium':capW(e));
+  const EFF_S=new Set('off|minimal|low|medium|med|high|xhigh|extra|ultra|max|thinking|default'.split('|'));
+  const fmtSfx=w=>!w?'':(w.length<=2||/^v\d+[a-z0-9]*$/i.test(w))?w.toUpperCase():capW(w);
+  const peelT=(a,lg)=>{const sf=[];let ef='';for(let i=0;i<a.length;i++){const x=a[i];if(x==='extra'&&a[i+1]==='high'){ef='extra-high';i++;continue;}if(lg&&x==='n')continue;if(EFF_S.has(x)){ef=x;continue;}sf.push(x);}return[sf.length?'-'+sf.map(fmtSfx).join('-'):'',fmtEff(ef)];};
+  const normRollupModel=raw=>{
+    if(!isS(raw)||!raw)return S(raw||'Unknown');const t=raw.trim();if(!t)return'Unknown';const al=ROLLUP_ALIAS[t.toLowerCase()];if(al)return al;
+    const n=t.replace(/\s*\[\s*\d+(?:\.\d+)?\s*[km](?:-context)?\s*\]/ig,'').trim().toLowerCase().replace(/^model[-_]+(?!placeholder)/,'').replace(/(\d)[._-](\d)/g,'$1.$2').replace(/[\s()_]+/g,'-').replace(/(?:^|-)tiered(?=-|$)/g,'').replace(/-+/g,'-').replace(/^-|-$/g,'');
+    let m=n.match(/^(?:gemini-pro-)?orchestrator(?:-([a-z]+))?$/);
+    if(m){const s=m[1]&&E90S.has(m[1])?m[1]:'';if(!m[1]||s)return`Orchestrator${s?` (${capW(s)})`:''}`;}
+    m=n.match(/^gemini-(3(?:\.\d+)?|2\.5)-(flash-lite|flash|pro|ultra|lite)(?:-(.+))?$/);
+    if(m){const[sx,ef]=peelT(m[3]?m[3].split('-'):[],1);return`Gemini ${m[1]} ${m[2].split('-').map(capW).join(' ')}${sx}${ef?` (${ef})`:''}`;}
+    if(n.startsWith('gemini-')){
+      const p=n.split('-').slice(1),g=p[0]&&/^\d+(?:\.\d+)?$/.test(p[0])?p.shift():'';
+      if(p.length){const two=p[0]==='flash'&&(p[1]==='next'||p[1]==='lite'),b=two?`${p[0]}-${p[1]}`:(E90S.has(p[0])||/^(?:pro|flash|ultra|lite)$/.test(p[0]))?p[0]:'';if(b){const[sx,ef]=peelT(p.slice(two?2:1),0),kg=g&&g!=='4'?g+' ':'';return`Gemini ${kg}${b.split('-').map(capW).join(' ')}${sx}${ef?` (${ef})`:''}`;}}
+      if(g)return`Gemini ${g}`;
+    }
+    m=n.match(/^claude-(sonnet|opus|haiku)-(\d+(?:\.\d+)?)(?:-(thinking|extra-high|xhigh|high|medium|low|ultra|minimal|off|max))?(?:-\d{8})?$/);
+    if(m){const ef=fmtEff(m[3]);return`Claude ${capW(m[1])} ${m[2]}${ef?` (${ef})`:''}`;}
     return t;
   };
 
@@ -435,7 +434,7 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
       if (!list.length) return null;
       if (sid) { const hit = list.find((g) => g.id === sid || g.name === sid); if (hit) return hit; }
       const byK = (k) => list.find((g) => quotaGroupKind(g) === k), ms = (isA(models) ? models.join(' ') : S(models || '')).toLowerCase();
-      return (/claude|anthropic|sonnet|opus|haiku|gpt|openai|o1|o3|o4/.test(ms) ? byK('claude') : /gemini|carbon|hydrogen|neon|argon|helium|orchestrator|pro|flash/.test(ms) ? byK('gemini') : null) || list.find((g) => quotaWindows(g).length > 0) || list[0];
+      return (/claude|anthropic|sonnet|opus|haiku|gpt|openai|o1|o3|o4/.test(ms) ? byK('claude') : /gemini|orchestrator|pro|flash/.test(ms) || Q_GM.test(ms) ? byK('gemini') : null) || list.find((g) => quotaWindows(g).length > 0) || list[0];
     },
     groupQuotaPace: (group, langOrZh, nowMs = Date.now()) => {
       const l = resolveLang(langOrZh), forecasts = quotaWindows(group).map(([wk, b]) => quotaForecast(b, wk, nowMs)).filter(Boolean), rank = { exhaust: 3, tight: 2, ok: 1, idle: 0 };

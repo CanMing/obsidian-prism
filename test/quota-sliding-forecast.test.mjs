@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { QuotaPaceTracker } from '../vendor/pulse-dashboard/sidecars/panel/quota-pace-tracker.mjs';
+import { MetricsStore } from '../vendor/pulse-dashboard/sidecars/panel/store.mjs';
+import { fallbackQuotaFromUserStatus } from '../vendor/pulse-dashboard/sidecars/panel/quota-fallback.mjs';
+import { normalizeRendererUserStatus } from '../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-normalizers.mjs';
+
+const require = createRequire(import.meta.url);
+const usageCore = require('../usage-core.js');
+
+const MIN = 60 * 1000;
+const HR = 60 * MIN;
+
+const mkGroup = (id, wk, remaining, resetAt) => [
+  { id, name: id === 'gemini' ? 'Gemini' : 'Claude / GPT', windows: { [wk]: { available: true, remaining, resetAt: new Date(resetAt).toISOString() } } },
+];
+
+test('QuotaPaceTracker: cold-start single point uses smooth cycle fallback with no 6% cliff', () => {
+  const tracker = new QuotaPaceTracker();
+  const t0 = Date.parse('2026-12-26T10:00:00Z');
+  const [g] = tracker.annotate('acct-a', mkGroup('gemini', '5h', 0.96, t0 + 4.5 * HR), t0);
+  const w = g.windows['5h'];
+  assert.equal(w.expPct, 90);
+  assert.equal(w.paceTrend, 'slow');
+  assert.ok(Number.isFinite(w.etaMs) && w.etaMs > 0);
+
+  // Pure usage-core fallback also drops rigid 6% cliff (4% used on early weekly window -> 48h << 166h)
+  const fc = usageCore.quotaForecast({ remaining: 0.96, resetAt: t0 + 166.5 * HR }, 'weekly', t0);
+  assert.equal(fc.willExhaust, true);
+  assert.ok(Number.isFinite(fc.exhaustInMs) && fc.exhaustInMs > 0);
+});
+
+test('QuotaPaceTracker: active 10~90 min sliding slope computes accurate etaMs and pace', () => {
+  const tracker = new QuotaPaceTracker();
+  const t0 = Date.parse('2026-12-26T10:00:00Z');
+  const resetAt = t0 + 4 * HR;
+  tracker.annotate('acct-a', mkGroup('gemini', '5h', 0.80, resetAt), t0);
+  const [g] = tracker.annotate('acct-a', mkGroup('gemini', '5h', 0.60, resetAt), t0 + 30 * MIN);
+  const w = g.windows['5h'];
+  // 0.20 drop over 30 min -> 0.60 remaining empties in 90 min
+  assert.ok(Math.abs(w.etaMs - 90 * MIN) <= 2000, `expected ~90m ETA, got ${w.etaMs}`);
+  assert.equal(w.pace, 'tight');
+  assert.equal(w.paceTrend, 'fast');
+
+  // usage-core consumes precomputed backend fields directly
+  const fc = usageCore.quotaForecast(w, '5h', t0 + 30 * MIN);
+  assert.equal(fc.willExhaust, true);
+  assert.ok(Math.abs(fc.exhaustInMs - 90 * MIN) <= 2000);
+  assert.equal(fc.expectedRemaining, w.expPct / 100);
+});
+
+test('QuotaPaceTracker: mid-cycle +1% rise and holiday resetMs +5min reset cycleStartMs/startRem', () => {
+  const tracker = new QuotaPaceTracker();
+  const t0 = Date.parse('2026-12-26T10:00:00Z');
+  tracker.annotate('acct-a', mkGroup('gemini', '5h', 0.20, t0 + 4 * HR), t0);
+  // Holiday reset jumps rem to 0.90 and resetMs forward to +3h (from +4h -> wait: forward > +5min!)
+  const t1 = t0 + 10 * MIN;
+  tracker.annotate('acct-a', mkGroup('gemini', '5h', 0.90, t1 + 3 * HR), t1);
+  // 1h into observed 3h cycle -> expected remaining = 0.90 * (2/3) = 0.60 (60%)
+  const t2 = t1 + 1 * HR;
+  const [g] = tracker.annotate('acct-a', mkGroup('gemini', '5h', 0.60, t1 + 3 * HR), t2);
+  const w = g.windows['5h'];
+  assert.equal(w.expPct, 60);
+  assert.equal(w.paceTrend, 'on_track');
+
+  // Now simulate resetMs jumping forward > 5 min even with flat rem
+  const t3 = t2 + 10 * MIN;
+  const [g2] = tracker.annotate('acct-a', mkGroup('gemini', '5h', 0.60, t3 + 5 * HR), t3);
+  assert.equal(tracker.pools.get('acct-a|gemini|5h').samples.length, 1);
+  assert.equal(g2.windows['5h'].expPct, 60);
+});
+
+test('QuotaPaceTracker: 30-min idle decay suppresses burst depletion alarm back to gentle cycle pace', () => {
+  const tracker = new QuotaPaceTracker();
+  const t0 = Date.parse('2026-12-26T10:00:00Z');
+  const resetAt = t0 + 6 * 24 * HR;
+  tracker.annotate('acct-a', mkGroup('gemini', 'weekly', 1.0, resetAt), t0);
+  tracker.annotate('acct-a', mkGroup('gemini', 'weekly', 0.70, resetAt), t0 + 15 * MIN);
+  // Idle for 35 min (0 drop)
+  const [g] = tracker.annotate('acct-a', mkGroup('gemini', 'weekly', 0.70, resetAt), t0 + 50 * MIN);
+  const w = g.windows.weekly;
+  assert.equal(w.etaMs, null, 'idle decay must clear burst depletion etaMs');
+  assert.equal(w.pace, 'ok', 'idle decay must drop gentle cycle pace back to ok for 70% remaining');
+
+  const fc = usageCore.quotaForecast(w, 'weekly', t0 + 50 * MIN);
+  assert.equal(fc.willExhaust, false);
+  assert.equal(fc.status, 'ok');
+});
+
+test('MetricsStore preserves zero-risk GetUserStatus TTL/{} contract and clears paceTracker on account switch', async (t) => {
+  const calls = [];
+  let email = 'alice@example.com';
+  let rem = 0.80;
+  const resetAt = new Date(Date.now() + 4 * HR).toISOString();
+  const store = new MetricsStore({
+    async discover() { return { pid: 1, mode: 'renderer-proxy' }; },
+    async call(method, params) {
+      calls.push({ method, params });
+      return {
+        userStatus: {
+          email,
+          cascadeModelConfigData: {
+            clientModelConfigs: [
+              { label: 'Krypton (High)', modelId: 'krypton-high', quotaInfo: { remainingFraction: rem, resetTime: resetAt, window: '5h' } },
+            ],
+          },
+        },
+      };
+    },
+  }, { background: null, transcripts: null });
+  t.after(() => store.dispose());
+
+  await store.refreshQuota(false);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, 'GetUserStatus');
+  assert.deepEqual(calls[0].params, {});
+  assert.equal(store.quota[0].id, 'gemini');
+  assert.ok('pace' in store.quota[0].windows['5h']);
+  assert.ok('expPct' in store.quota[0].windows['5h']);
+
+  // Second non-forced refresh within 60s TTL MUST NOT hit RPC
+  await store.refreshQuota(false);
+  assert.equal(calls.length, 1);
+
+  // Account switch clears previous account's sliding samples
+  assert.ok(store.paceTracker.pools.size > 0);
+  const prevKeys = [...store.paceTracker.pools.keys()];
+  email = 'bob@example.com';
+  rem = 0.90;
+  await store.refreshQuota(true);
+  assert.equal(calls[1].method, 'GetUserStatus');
+  assert.deepEqual(calls[1].params, {});
+  const nextKeys = [...store.paceTracker.pools.keys()];
+  assert.equal(nextKeys.some((k) => prevKeys.includes(k)), false);
+});
+
+test('quota-fallback & usage-core route Google provider and 90-element codenames without gemini prefix into gemini pool', () => {
+  const now = Date.parse('2026-12-26T12:00:00Z');
+  const resetTime = new Date(now + 3 * HR).toISOString();
+  const normalized = normalizeRendererUserStatus({
+    userStatus: {
+      email: 'dev@example.com',
+      cascadeModelConfigData: {
+        clientModelConfigs: [
+          { label: 'Project Aurora', modelId: 'aurora-v1', apiProvider: 'API_PROVIDER_GOOGLE_GEMINI', quotaInfo: { remainingFraction: 0.72, resetTime, window: '5h' } },
+          { label: 'Xenon-S', modelId: 'xenon-s', quotaInfo: { remainingFraction: 0.65, resetTime, window: '5h' } },
+          { label: 'Claude Opus 5.5', modelId: 'claude-opus-5-5', apiProvider: 'API_PROVIDER_ANTHROPIC', quotaInfo: { remainingFraction: 0.90, resetTime, window: '5h' } },
+        ],
+      },
+    },
+  });
+  const pools = fallbackQuotaFromUserStatus(normalized, now);
+  const ids = pools.map((g) => g.id).sort();
+  assert.deepEqual(ids, ['claude', 'gemini']);
+  const gem = pools.find((g) => g.id === 'gemini');
+  assert.equal(gem.windows['5h'].remaining, 0.65);
+
+  assert.equal(usageCore.quotaGroupKind({ id: 'xenon-s-pool', name: 'Xenon-S' }), 'gemini');
+  assert.equal(usageCore.quotaGroupKind({ id: 'krypton-weekly', name: 'Krypton' }), 'gemini');
+  assert.equal(usageCore.chooseQuotaGroup([gem, { id: 'claude', name: 'Claude / GPT', windows: { '5h': { available: true, remaining: 0.9, resetAt: resetTime } } }], 'Krypton (High)')?.id, 'gemini');
+});

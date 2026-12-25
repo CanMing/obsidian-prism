@@ -385,6 +385,63 @@ test('Contract 6 (PR #517 / #516): pulse-vial-bridge emits .pv-qmark[data-pace-t
   assert.equal(qPc(1.0, span5h * 0.99, '5h'), null);
 });
 
+test('Contract 9 (Q7): pulse-vial-bridge rQ consumes backend pace/expPct/paceTrend and renders compact ~ETA when depleting early', () => {
+  const pvbSrc = fs.readFileSync(path.join(ROOT, 'pulse-vial-bridge.js'), 'utf8');
+  assert.ok(pvbSrc.includes("pK.indexOf(o?.pace)"), 'rQ must consume backend pace field');
+  assert.ok(pvbSrc.includes("o?.expPct"), 'rQ must consume backend expPct field');
+  assert.ok(pvbSrc.includes("o?.etaMs"), 'rQ must consume backend etaMs field');
+  assert.ok(pvbSrc.includes("em<m0*.95?' ~'"), 'rQ must show compact ~ETA when depleting before reset');
+  const pvbMod = require(path.join(ROOT, 'pulse-vial-bridge.js'));
+  const { doc, win, body, mkNode } = createMiniDom('/c/99999999-9999-4999-8999-999999999999');
+  const origCE = doc.createElement;
+  doc.createElement = (tag) => {
+    const el = origCE(tag);
+    const origSA = el.setAttribute;
+    el.setAttribute = (k, v) => { if (k === 'class') el.className = String(v); return origSA(k, v); };
+    return el;
+  };
+  const conv = mkNode('div'); conv.setAttribute('data-testid', 'conversation-view');
+  const footer = mkNode('div'); footer.className = 'agy-composer-footer';
+  conv.appendChild(footer); body.appendChild(conv);
+  const ctl = telemetryMod.createTelemetryController({ window: win, document: doc });
+  let bridge = null;
+  try {
+    ctl.sync({ telemetryModule: 'on', telemetrySpeedCard: true, telemetryQuotaMode: 'both' });
+    const sr = ctl.getPrimaryBar()?.shadowRoot;
+    const ctxCard = sr?.getElementById('context-card');
+    if (ctxCard) ctxCard.hidden = false;
+    bridge = pvbMod.mountPulseVialBridge({ win, doc, autoPoll: false });
+    const now = Date.now();
+    const resetAt = new Date(now + 4 * 3600 * 1000).toISOString();
+    win.__agPulseExternalBridge?.({
+      event: 'render',
+      host: ctl.getPrimaryBar(),
+      conversationId: '99999999-9999-4999-8999-999999999999',
+      data: {
+        quotaContext: 'local:test',
+        groups: [{
+          id: 'gemini',
+          name: 'Gemini',
+          windows: {
+            '5h': { available: true, remaining: 0.45, resetAt, etaMs: 90 * 60 * 1000, expPct: 72.5, paceTrend: 'fast', pace: 'tight' },
+          },
+        }],
+        speed: { context: { usedFraction: 0.25, usedTokens: 12000, maxTokens: 512000, model: 'Gemini 4 Neon (High)' } },
+      },
+    });
+    const paceEl = sr?.querySelector('.pv-pace');
+    assert.equal(paceEl?.getAttribute('data-pace'), 'tight');
+    const qmark = sr?.querySelector('.pv-qmark');
+    assert.equal(qmark?.getAttribute('data-pace-trend'), 'fast');
+    assert.equal(qmark?.style?.left, '72.5%');
+    const qval = sr?.querySelector('.pv-qval');
+    assert.match(qval?.textContent || '', /~1h30m/);
+  } finally {
+    bridge?.destroy?.();
+    ctl.destroy();
+  }
+});
+
 test('Contract 7 (#511) & Contract 8 (#512): hover leave bridge guard & :host data-pv-open + z-index:9999!important', async () => {
   const { doc, win, body, mkNode } = createMiniDom('/c/11111111-1111-1111-1111-111111111111');
   // Patch mini DOM with event dispatch + priority tracking on style.setProperty

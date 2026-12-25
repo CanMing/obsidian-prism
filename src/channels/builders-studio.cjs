@@ -491,6 +491,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       })
       .replace(/\r?\n\s*const durSec = [^\n]+\r?\n\s*const tsSec = [^\n]+\r?\n\s*const Q_IDX = [^\n]+;/, '')
       .replace(/, durSec, tsSec,/g, ',')
+      .replace(/\r?\n\s*analyzeTrajectoryForUsage:\s*\([\s\S]*?\r?\n\s*aggregateUsageRollup:/, '\n    aggregateUsageRollup:')
       .replace(/\r?\n\s*chooseQuotaGroup:\s*\([\s\S]*?\r?\n\s*groupQuotaPace:\s*\([\s\S]*?return \{ status, label:[^\n]+\r?\n\s*\},/, '')
       .replace(/\r?\n\s*fmtSec:[^\n]+\r?\n\s*fmtResetTime:[^\n]+,/, '');
   }
