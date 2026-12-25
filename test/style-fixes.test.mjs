@@ -310,27 +310,23 @@ test('#392: style.css logoInk & sidebar spark target app-logo-menu-trigger>svg:f
   assert.ok(animSrc.includes("if (cl(btn, '[data-testid=\"app-logo-menu-trigger\"]')) return '';"), 'animated-icons.js must guard ancestor app-logo-menu-trigger');
 });
 
-test('Hotfix Bug 1: ::before-decoupled overlays never get body background/backdrop-filter, honor [data-ag-ext-plugin="1"], and crop ag-ov-br::after to 76px', () => {
+test('Hotfix Bug 1 & #535: overview-shell keeps ::before decoupling while scrollable popup overlays paint frosted glass directly on container', () => {
   const decoupledTokens = [
     '[data-ag-cs-overview-shell="1"]',
     '.animate-overview-panel',
-    '[data-testid="permissions-menu"]',
-    '[data-testid="context-menu-popup"]',
-    '[data-testid="context-menu-submenu-popup"]',
   ];
+  const isNotExcluded = (sel, tok) => {
+    const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return sel.includes(tok) && !new RegExp(`:not\\([^)]*${escaped}`).test(sel);
+  };
   for (const r of flatRules) {
     const isBeforeOrAfter = r.selector.includes('::before') || r.selector.includes('::after');
     if (isBeforeOrAfter) continue;
-    const targetsDecoupled =
-      decoupledTokens.some((tok) => r.selector.includes(tok) && !r.selector.includes(`:not(${tok})`)) ||
-      (r.selector.includes('.agy-overlay:not([data-hover-card-popup]):not([data-testid="model-selector-panel"])') &&
-        !r.selector.includes(':not(.agy-overlay)') &&
-        !r.selector.includes(' [role="menu"]'));
+    const targetsDecoupled = decoupledTokens.some((tok) => isNotExcluded(r.selector, tok));
     if (!targetsDecoupled) continue;
     // Ignore sub-rules targeting child elements inside those containers
     const tail = r.selector.split(',').find((part) =>
-      decoupledTokens.some((tok) => part.includes(tok) && !part.includes(`:not(${tok})`)) ||
-      (part.includes('.agy-overlay:not([data-hover-card-popup]):not([data-testid="model-selector-panel"])') && !part.includes(' [role="menu"]'))
+      decoupledTokens.some((tok) => isNotExcluded(part, tok))
     ) || '';
     if (/\s/.test(tail.replace(/^.*?:is\([^)]*\)\s*/, '').trim())) continue;
     // Only check container-level rules (not descendant selectors)
@@ -338,14 +334,41 @@ test('Hotfix Bug 1: ::before-decoupled overlays never get body background/backdr
     assert.equal(
       /backdrop-filter\s*:\s*blur\(/i.test(r.body),
       false,
-      `Decoupled overlay container rule must not apply backdrop-filter:blur on container itself: ${r.selector}`
+      `Decoupled overview container rule must not apply backdrop-filter:blur on container itself: ${r.selector}`
     );
     assert.equal(
       /background(?:-color|-image)?\s*:\s*(?!0\s+0|none|transparent)/i.test(r.body) &&
         !r.selector.includes('[data-ag-overview-running="1"]'),
       false,
-      `Decoupled overlay container rule must not paint opaque/translucent background on container itself: ${r.selector}`
+      `Decoupled overview container rule must not paint opaque/translucent background on container itself: ${r.selector}`
     );
+  }
+
+  // Issue #535: scrollable popup overlays (.agy-overlay / permissions-menu / context-menu-*) MUST paint
+  // background & backdrop-filter directly on container and NEVER host a scrolling ::before frosted glass backdrop.
+  const directOverlayTokens = [
+    '.agy-overlay:not([data-hover-card-popup]):not([data-testid="model-selector-panel"])',
+    '[data-testid="permissions-menu"]',
+    '[data-testid="context-menu-popup"]',
+    '[data-testid="context-menu-submenu-popup"]',
+  ];
+  for (const tok of directOverlayTokens) {
+    const directGlassRule = flatRules.find(
+      (r) =>
+        !r.selector.includes('::before') &&
+        !r.selector.includes('::after') &&
+        r.selector.includes(tok) &&
+        /backdrop-filter\s*:\s*blur\(16px\)/i.test(r.body) &&
+        /background-color\s*:\s*var\(--ag-cs-menu-bg/i.test(r.body)
+    );
+    assert.ok(directGlassRule, `Issue #535: ${tok} must paint background & backdrop-filter:blur(16px) directly on container`);
+    const badBeforeRule = flatRules.find(
+      (r) =>
+        r.selector.includes('::before') &&
+        r.selector.includes(tok) &&
+        (/backdrop-filter\s*:\s*blur\(/i.test(r.body) || /background-color\s*:\s*var\(--ag-cs-menu-bg/i.test(r.body))
+    );
+    assert.equal(badBeforeRule, undefined, `Issue #535: ${tok} must NOT attach a scrolling ::before frosted backdrop`);
   }
 
   const ovDecoupleDark = flatRules.find(

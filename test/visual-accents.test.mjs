@@ -642,14 +642,29 @@ test('style.css unified Module 2 classic warm/light polish & Module 4 ::before f
     css.includes(':is([data-testid="user-message-bubble"],.agy-user-bubble){background-image:linear-gradient(180deg,#FFFFFF52,#0F172A07)!important;'),
     'Light mode classic bubble must render subtle porcelain sheen instead of flat none'
   );
-  // Module 4: .agy-overlay glass extracted onto independent ::before composited layer with perf/motion-off guard
-  assert.ok(
-    css.includes(':is(.agy-overlay:not([data-hover-card-popup]):not([data-testid="model-selector-panel"]),[data-testid="permissions-menu"],[data-testid="context-menu-popup"],[data-testid="context-menu-submenu-popup"]){background:0 0!important;backdrop-filter:none!important;isolation:isolate;&::before{'),
-    'Native dropdown overlays must extract backdrop-filter onto independent ::before composited layer'
+  // Module 4 (#535): .agy-overlay / permissions-menu / context-menu-* paint frosted glass directly on the container
+  // (no scrolling ::before clipping on overflow-y:auto menus), while overview-shell keeps its decoupled ::before layer.
+  const baseOverlayLine = css
+    .split(/\r?\n/)
+    .find((l) => l.includes('var(--ag-cs-menu-bg,#0E1016F0)') && l.includes('backdrop-filter:blur(16px) saturate(140%)!important'));
+  assert.ok(baseOverlayLine, 'Native dropdown overlays must paint backdrop-filter:blur(16px) saturate(140%) directly on the container');
+  for (const tok of [
+    '.agy-overlay:not([data-hover-card-popup]):not([data-testid="model-selector-panel"])',
+    '[data-testid="permissions-menu"]',
+    '[data-testid="context-menu-popup"]',
+    '[data-testid="context-menu-submenu-popup"]',
+  ]) {
+    assert.ok(baseOverlayLine.includes(tok), `Direct frosted-glass overlay rule must include ${tok}`);
+  }
+  assert.equal(
+    css.includes(':is(.agy-overlay:not([data-hover-card-popup]):not([data-testid="model-selector-panel"]),[data-testid="permissions-menu"],[data-testid="context-menu-popup"],[data-testid="context-menu-submenu-popup"]){background:0 0!important;'),
+    false,
+    'Issue #535: scrollable popup overlays must NOT extract frosted glass onto scrolling ::before pseudo-element'
   );
   assert.ok(
-    css.includes('& :is(.agy-overlay,[data-testid="permissions-menu"],[data-testid="context-menu-popup"],[data-testid="context-menu-submenu-popup"])::before,& :is([data-ag-cs-overview-shell="1"],.animate-overview-panel)::before{backdrop-filter:none!important}'),
-    'performance / motion="off" guard must disable backdrop-filter on extracted ::before glass layers'
+    css.includes('[data-testid="permissions-menu"],[data-testid="context-menu-popup"],[data-testid="context-menu-submenu-popup"]') &&
+      css.includes('& :is([data-ag-cs-overview-shell="1"],.animate-overview-panel)::before{backdrop-filter:none!important}'),
+    'performance / motion="off" guard must disable backdrop-filter on overlay containers and overview ::before glass layers'
   );
 });
 
