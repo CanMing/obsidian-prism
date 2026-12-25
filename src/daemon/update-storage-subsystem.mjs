@@ -32,9 +32,9 @@ import {
   checkActiveHostIdleState,
   snapshotUsageBeforeArchive,
   resolveCdpQuitTarget,
-  isLocalWatcherAlive,
   handleStorageAction,
 } from './storage-guard-actions.mjs';
+import { dispatchDetachedExitArchive } from './exit-archive-runner.mjs';
 import {
   handleRestoreArchiveAction,
   handleStorageSnoozeAction,
@@ -563,7 +563,6 @@ export class UpdateStorageSubsystem {
         : this.getAutoArchiveOnExitSetting();
     const hasRecentManualArchive = this._archiveScheduledAt > 0 && Date.now() - this._archiveScheduledAt < 60000;
     if (
-      cleanPageDom ||
       _testOverrides?.skipAutoArchive ||
       this._isUninstalling ||
       !this._sawLiveHost ||
@@ -591,17 +590,18 @@ export class UpdateStorageSubsystem {
         settleMs: 4000,
         waitExitTimeoutMs: 30000,
       };
-      const targetPlatform = _testOverrides?.platform || process.platform;
-      if (targetPlatform === 'win32' && isLocalWatcherAlive(_testOverrides) && typeof mod.writePendingArchiveTask === 'function') {
-        mod.writePendingArchiveTask(archiveDir, { ...taskPayload, convDir, archiveDir });
-        return true;
+      const res = dispatchDetachedExitArchive(this, mod, taskPayload, _testOverrides);
+      if (!res?.spawned) {
+        mod.writeLastArchiveResult?.(archiveDir, {
+          ok: false,
+          action: 'auto-exit-archive',
+          mode: 'auto-exit',
+          code: res?.code || 'SPAWN_FAILED',
+          error: res?.error || 'Failed to dispatch detached exit archive worker',
+          relaunched: false,
+        });
+        return false;
       }
-      const scriptPath = path.join(this.rootDir, 'sidecars', 'daemon', 'conversation-archive.mjs');
-      mod.spawnDetachedArchiveTask(taskPayload, {
-        scriptPath,
-        spawnHook: _testOverrides?.spawnHook,
-        disableWmiBreakaway: Boolean(_testOverrides?.disableWmiBreakaway),
-      });
       return true;
     } catch {
       return false;

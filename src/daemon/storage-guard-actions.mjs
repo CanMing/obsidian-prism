@@ -282,7 +282,7 @@ export const resolveWatcherPidFilePath = (opts = {}) => resolveLocalPrismFile('.
 export const resolveWatcherExePath = (opts = {}) =>
   typeof opts?.watcherExePath === 'string' ? opts.watcherExePath.trim() : resolveLocalPrismFile('obsidian-prism-watcher.exe', opts);
 
-function resolveUsableOneShotWatcherExe(_testOverrides = null) {
+export function resolveUsableOneShotWatcherExe(_testOverrides = null) {
   const platform = _testOverrides?.platform || process.platform;
   if (platform !== 'win32') return '';
   const exePath = resolveWatcherExePath({ platform, env: _testOverrides?.env || process.env, homeDir: _testOverrides?.homeDir || os.homedir(), watcherExePath: _testOverrides?.watcherExePath });

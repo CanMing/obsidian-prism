@@ -1614,6 +1614,16 @@ async function installPlugin(opts = {}) {
 
   const effectivePlatform = opts.platformOverride || process.platform;
   const isDefaultTarget = pathsEqual(targetDir, getDefaultPluginTargetDir(), effectivePlatform);
+  let watcherSynced = false;
+  if (
+    effectivePlatform === "win32" &&
+    opts.syncWatcher !== false &&
+    (opts.watcherDir || (isDefaultTarget && !isAutomatedTestRuntime()))
+  ) {
+    try {
+      watcherSynced = syncStandaloneWatcherExe({ sourceDir, watcherDir: opts.watcherDir, platformOverride: effectivePlatform }).synced;
+    } catch {}
+  }
   const hasExplicitShortcutScope = Boolean(opts.shortcutSearchDirs || opts.shortcutAdapter);
   const shouldSyncShortcuts =
     opts.syncShortcuts !== undefined
@@ -1829,6 +1839,7 @@ async function installPlugin(opts = {}) {
     preservedConfig,
     restoredFromBackup,
     registrySynced,
+    watcherSynced,
     shortcuts,
     launcher,
     deferredRelaunchHost,
@@ -2081,6 +2092,11 @@ async function uninstallPlugin(opts = {}) {
     backedUpConfig,
     purgedPaths,
   };
+}
+
+const { syncStandaloneWatcherExe: syncWatcherExeCore } = require(path.join(ROOT_DIR, "src", "platform", "watcher-exe-sync.cjs"));
+function syncStandaloneWatcherExe(opts = {}) {
+  return syncWatcherExeCore(opts, { assertNotSymbolicLink, isProtectedUserDataPath, safeUnlinkNoSymlink, isTransientFsError });
 }
 
 function isStandaloneWatcherInstalled(opts = {}) {
@@ -2347,6 +2363,7 @@ module.exports = {
   uninstallPlugin,
   verifyLiveWindowAttach,
   getPluginInstallStatus,
+  syncStandaloneWatcherExe,
   isStandaloneWatcherInstalled,
   detectBareAntigravityRunningSync,
   formatInstallSelfCheckSummary,

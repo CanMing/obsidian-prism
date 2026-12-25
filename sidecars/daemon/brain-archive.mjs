@@ -37,7 +37,17 @@ export {
   probeOsMemoryStatusAsync,
 };
 
+import {
+  runWithWinLockRetrySync,
+  detectConservativeBrainSubagentsSync as detectBrainFallbackRaw,
+} from './brain-fallback-detect.mjs';
+export { runWithWinLockRetrySync };
+
 const GUID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+
+export function detectConservativeBrainSubagentsSync(opts = {}) {
+  return detectBrainFallbackRaw({ ...opts, statRootFn: safeBrainDirStat });
+}
 
 export function getDefaultBrainDir({ homeDir = os.homedir(), convDir = '', brainDir = '' } = {}) {
   if (typeof brainDir === 'string' && brainDir.trim()) return path.resolve(brainDir.trim());
@@ -289,7 +299,7 @@ function copyTreeVerifiedSync(srcDir, dstDir) {
   return { copied, count: copied.length, totalBytes };
 }
 
-export function safeMoveBrainDirSync(srcDir, dstDir, { fsImpl = fs, platform = process.platform } = {}) {
+export function safeMoveBrainDirSync(srcDir, dstDir, { fsImpl = fs, platform = process.platform, retryOpts = null } = {}) {
   const safeSrc = path.resolve(srcDir);
   const safeDst = path.resolve(dstDir);
   assertChainNoSymlinkSync(safeSrc, 'brain source', { fsImpl, platform });
@@ -299,7 +309,7 @@ export function safeMoveBrainDirSync(srcDir, dstDir, { fsImpl = fs, platform = p
   if (fsImpl.existsSync(safeDst)) throw new Error(`Destination already exists: ${safeDst}`);
   fsImpl.mkdirSync(path.dirname(safeDst), { recursive: true, mode: 0o700 });
   try {
-    fsImpl.renameSync(safeSrc, safeDst);
+    runWithWinLockRetrySync(() => fsImpl.renameSync(safeSrc, safeDst), retryOpts || undefined);
     return { method: 'rename' };
   } catch (err) {
     if (err?.code !== 'EXDEV') throw err;
@@ -344,6 +354,7 @@ export function archiveBrainForItems({
   activeAllowlist = [],
   fsImpl = fs,
   moveDirFn = safeMoveBrainDirSync,
+  retryOpts = null,
 } = {}) {
   const resolvedBrain = path.resolve(brainDir || getDefaultBrainDir());
   if (!fsImpl.existsSync(resolvedBrain)) {
@@ -379,7 +390,7 @@ export function archiveBrainForItems({
     const stats = measureDirTreeStatsSync(src);
     const dst = path.join(batchBrainDir, id);
     try {
-      moveDirFn(src, dst, { fsImpl });
+      moveDirFn(src, dst, { fsImpl, ...(retryOpts ? { retryOpts } : {}) });
       item.brainArchived = true;
       item.brainBytes = stats.bytes;
       item.brainRelPath = `brain/${id}`;
@@ -398,6 +409,7 @@ export function restoreBrainForItem({
   brainDir,
   fsImpl = fs,
   moveDirFn = safeMoveBrainDirSync,
+  retryOpts = null,
 } = {}) {
   const normId = String(id || '').trim().toLowerCase();
   if (!GUID_RE.test(normId)) return { moved: false };
@@ -408,7 +420,7 @@ export function restoreBrainForItem({
   if (fsImpl.existsSync(dst)) {
     return { moved: false, conflict: true, src, dst };
   }
-  moveDirFn(src, dst, { fsImpl });
+  moveDirFn(src, dst, { fsImpl, ...(retryOpts ? { retryOpts } : {}) });
   return { moved: true, src, dst };
 }
 

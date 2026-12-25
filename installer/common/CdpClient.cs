@@ -1362,6 +1362,7 @@ namespace AgyClaudeStyle
                     NormalizeChainPath(Path.Combine(geminiRoot, "config")),
                     NormalizeChainPath(Path.Combine(geminiRoot, "config", "plugins")),
                     NormalizeChainPath(Path.Combine(geminiRoot, "antigravity")),
+                    NormalizeChainPath(Path.Combine(geminiRoot, "antigravity", "conversations_archive")),
                     NormalizeChainPath(Path.Combine(geminiRoot, "antigravity-cli")),
                 };
                 bool isTrustedSlot = false;
@@ -1646,6 +1647,13 @@ namespace AgyClaudeStyle
                 return root;
             }
             return full.TrimEnd('\\', '/');
+        }
+
+        public static bool IsUnsafeDirectoryChain(string dirPath)
+        {
+            string unsafePath;
+            uint tag;
+            return HasUnsafeReparsePointInChain(dirPath, out unsafePath, out tag);
         }
 
         // 检查目录祖先链不安全重解析点（异常 Fail-Closed）

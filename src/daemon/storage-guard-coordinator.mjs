@@ -25,6 +25,7 @@ import {
   resolveValidatedArchiveBatch,
   handleStorageAction,
 } from './storage-guard-actions.mjs';
+import { dispatchDetachedExitArchive } from './exit-archive-runner.mjs';
 import serviceLocale from '../utils/service-locale.cjs';
 import storageMessages from '../utils/service-messages-storage.cjs';
 
@@ -493,7 +494,43 @@ export async function maybeRunAutoArchiveOnExit(upd, _testOverrides = null) {
 
   upd._autoArchiveInFlight = true;
   try {
-    const arch = conversationArchive;
+    const arch = _testOverrides?.arch || conversationArchive;
+    const convDir = _testOverrides?.convDir || arch.getDefaultConversationsDir();
+    const archiveDir = _testOverrides?.archiveDir || arch.getDefaultArchiveDir();
+    const useLegacyInProcess =
+      _testOverrides?.runInProcess === true || typeof _testOverrides?.checkRunning === 'function';
+    if (!useLegacyInProcess) {
+      flushCatalogIndexFromMemory(upd, arch, convDir, archiveDir);
+      const taskPayload = {
+        action: 'auto-exit-archive',
+        ...(_testOverrides?.convDir ? { convDir } : {}),
+        ...(_testOverrides?.archiveDir ? { archiveDir } : {}),
+        gracefulQuit: false,
+        relaunch: false,
+        mode: 'subagents',
+        subagentMaxAgeHours: arch.AUTO_ARCHIVE_SUBAGENT_MAX_AGE_HOURS,
+        settleMs: Number.isFinite(_testOverrides?.settleMs) ? _testOverrides.settleMs : 4000,
+        waitExitTimeoutMs: Number.isFinite(_testOverrides?.waitExitTimeoutMs) ? _testOverrides.waitExitTimeoutMs : 30000,
+      };
+      const dispatchRes = dispatchDetachedExitArchive(upd, arch, taskPayload, _testOverrides);
+      upd._autoArchiveExitRan = true;
+      upd._sawLiveHost = false;
+      if (!dispatchRes?.spawned) {
+        arch.writeLastArchiveResult?.(archiveDir, {
+          ok: false,
+          action: 'auto-exit-archive',
+          mode: 'auto-exit',
+          code: dispatchRes?.code || 'SPAWN_FAILED',
+          error: dispatchRes?.error || 'Failed to dispatch detached exit archive worker',
+          relaunched: false,
+        });
+        upd.log(`[storage-guard] Auto-archive on exit dispatch failed (code=${dispatchRes?.code || 'SPAWN_FAILED'})`);
+        return { ran: false, detached: true, reason: 'spawn-failed', result: dispatchRes };
+      }
+      upd.log(`[storage-guard] Auto-archive on exit dispatched (method=${dispatchRes.method || 'detached'})`);
+      return { ran: true, detached: true, method: dispatchRes.method || 'detached', result: dispatchRes };
+    }
+
     const sleepFn =
       typeof _testOverrides?.sleep === 'function' ? _testOverrides.sleep : (ms) => new Promise((r) => setTimeout(r, ms));
     const checkRunning =
@@ -515,8 +552,6 @@ export async function maybeRunAutoArchiveOnExit(upd, _testOverrides = null) {
       return { ran: false, reason: 'host-restarted' };
     }
 
-    const convDir = _testOverrides?.convDir || arch.getDefaultConversationsDir();
-    const archiveDir = _testOverrides?.archiveDir || arch.getDefaultArchiveDir();
     flushCatalogIndexFromMemory(upd, arch, convDir, archiveDir);
     const res = arch.archiveConversations({
       convDir,
@@ -525,7 +560,7 @@ export async function maybeRunAutoArchiveOnExit(upd, _testOverrides = null) {
       subagentMaxAgeHours: arch.AUTO_ARCHIVE_SUBAGENT_MAX_AGE_HOURS,
       checkRunning: safeRunning,
     });
-    arch.writeLastArchiveResult(archiveDir, { ...res, action: 'auto-exit-archive', relaunched: false });
+    arch.writeLastArchiveResult(archiveDir, { ...res, action: 'auto-exit-archive', mode: 'auto-exit', relaunched: false });
     upd._autoArchiveExitRan = true;
     upd._sawLiveHost = false;
     upd.invalidateStorageHealthCache();

@@ -24,7 +24,7 @@ export const WIN_AGY_ONLY_PROCESS_RE = /^agy\.exe$/i;
 export const POSIX_LS_RE = /(?:^|[/"'])language_server(?:[^\s/]*)?(?:\s|$)/i;
 export const POSIX_ANTIGRAVITY_APP_RE = /(?:^|[/"'])Antigravity(?:\s+Helper(?:\s+\([^)]+\))?)?\.app\/Contents\/MacOS\//i;
 export const POSIX_DESKTOP_MAIN_APP_RE = /(?:^|[/"'])Antigravity\.app\/Contents\/MacOS\/Antigravity["']?(?:\s|$)/i;
-export const POSIX_HOST_ARGV0_RE = /^(?:["']?)(?:\S*\/)?(?:antigravity(?:\.appimage)?|agy)(?:["']?)(?:\s|$)/i;
+export const POSIX_HOST_ARGV0_RE = /^(?:["']?)(?:\S*\/)?(?:antigravity(?:-app|\.appimage)?|agy)(?:["']?)(?:\s|$)/i;
 export const POSIX_ELECTRON_APP_RE = /(?:^|\/)antigravity\/resources\/app/i;
 export const POSIX_SELF_SCRIPT_RE = /(?:^|[\/\s"'])(?:conversation-archive\.mjs|archive-(?:subagents|old-main)\.(?:sh|command)|restore-(?:latest-archive|batch-[0-9T-]+(?:-[a-f0-9]{8})?)\.(?:sh|command))(?:["'\s]|$)/i;
 

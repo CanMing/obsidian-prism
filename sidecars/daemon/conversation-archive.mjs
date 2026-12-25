@@ -88,6 +88,8 @@ import {
   archiveBrainForItems,
   restoreBrainForItem,
   hasBrainRestoreConflictSync,
+  runWithWinLockRetrySync,
+  detectConservativeBrainSubagentsSync,
 } from './brain-archive.mjs';
 export {
   ARCHIVE_LOCK_TTL_MS,
@@ -205,14 +207,14 @@ function statCheckedFileSync(filePath, label, trustedParentDirs) {
   return st;
 }
 
-function safeMoveFileSync(src, dst, { trustedParentDirs = false, onBeforeCommit = null } = {}) {
+function safeMoveFileSync(src, dst, { trustedParentDirs = false, onBeforeCommit = null, retryOpts = null } = {}) {
   const srcStat = statCheckedFileSync(src, 'source file', trustedParentDirs);
   if (!srcStat || !srcStat.isFile()) throw new Error(`Source is not a regular file: ${src}`);
   const dstStat = statCheckedFileSync(dst, 'destination file', trustedParentDirs);
   if (dstStat) throw new Error(`Destination already exists: ${dst}`);
   if (!trustedParentDirs) ensureSafeDir(path.dirname(dst));
   try {
-    fs.renameSync(src, dst);
+    runWithWinLockRetrySync(() => fs.renameSync(src, dst), retryOpts || undefined);
   } catch (err) {
     if (err && err.code === 'EXDEV') {
       const tmp = `${dst}.copy.${crypto.randomBytes(8).toString('hex')}`;
@@ -223,7 +225,7 @@ function safeMoveFileSync(src, dst, { trustedParentDirs = false, onBeforeCommit 
           throw new Error(`Cross-device copy verification failed for ${path.basename(src)}`);
         }
         if (typeof onBeforeCommit === 'function') onBeforeCommit();
-        fs.renameSync(tmp, dst);
+        runWithWinLockRetrySync(() => fs.renameSync(tmp, dst), retryOpts || undefined);
         fs.unlinkSync(src);
       } catch (copyErr) {
         try { fs.unlinkSync(tmp); } catch {}
@@ -557,6 +559,7 @@ const TOP_CONSUMERS_LIMIT = 5;
 function buildStorageScanReport({
   safeConvDir, safeArchiveDir, catalogEntries, catalogUpdatedAt, groups, totalBytes, walBytes, fileCount,
   subagentMaxAgeHours, mainMaxAgeDays, keepRecentMain, excluded, lsMemoryMb = null, now,
+  hasConservativeFallback = false,
 }) {
   const items = [];
   for (const g of groups.values()) {
@@ -662,7 +665,10 @@ function buildStorageScanReport({
 
   return {
     ok: true, convDir: safeConvDir, archiveDir: safeArchiveDir,
-    hasCatalogIndex: Boolean(catalogEntries && Object.keys(catalogEntries).length > 0), catalogUpdatedAt,
+    hasCatalogIndex: Boolean(!hasConservativeFallback && catalogEntries && Object.keys(catalogEntries).length > 0),
+    hasConservativeFallback: Boolean(hasConservativeFallback),
+    catalogSource: hasConservativeFallback ? 'brain-fallback' : (catalogEntries && Object.keys(catalogEntries).length > 0 ? 'catalog' : 'none'),
+    catalogUpdatedAt,
     fileCount, conversationCount: items.length, totalBytes, totalMb, walMb: mb1(walBytes),
     mainCount, mainMb, subagentCount, subagentMb, unknownCount, unknownMb,
     archivableSubagentCount: archivableSubagents.length, archivableSubagentMb: mb1(archivableSubagentBytes),
@@ -693,6 +699,7 @@ function recordScannedDbFile(groups, name, id, suffix, st) {
 export function scanConversationStorage({
   convDir = getDefaultConversationsDir(),
   archiveDir = getDefaultArchiveDir(),
+  brainDir = '',
   summaries = null,
   extraSignals = null,
   subagentMaxAgeHours = DEFAULT_SUBAGENT_MAX_AGE_HOURS,
@@ -742,15 +749,35 @@ export function scanConversationStorage({
       recordScannedDbFile(groups, dirent.name, id, suffix, st);
     }
   }
+  let hasConservativeFallback = false;
+  if ((!catalogEntries || Object.keys(catalogEntries).length === 0) && groups.size > 0) {
+    const resolvedBrainDir = getDefaultBrainDir({ convDir: safeConvDir, brainDir });
+    const safeSubHours = normalizeNonNegativeThreshold(subagentMaxAgeHours, DEFAULT_SUBAGENT_MAX_AGE_HOURS);
+    const fbItems = [...groups.values()].map((g) => ({
+      id: g.id,
+      activityMs: Math.max(g.dbMtimeMs || 0, g.walNonEmptyMtimeMs || 0) || g.mtimeMs || 0,
+    }));
+    const fbEntries = detectConservativeBrainSubagentsSync({
+      brainDir: resolvedBrainDir,
+      items: fbItems,
+      now,
+      minAgeMs: safeSubHours * 3600000,
+    });
+    if (Object.keys(fbEntries).length > 0) {
+      catalogEntries = fbEntries;
+      hasConservativeFallback = true;
+    }
+  }
   return buildStorageScanReport({
     safeConvDir, safeArchiveDir, catalogEntries, catalogUpdatedAt, groups, totalBytes, walBytes, fileCount,
-    subagentMaxAgeHours, mainMaxAgeDays, keepRecentMain, excluded, lsMemoryMb, now,
+    subagentMaxAgeHours, mainMaxAgeDays, keepRecentMain, excluded, lsMemoryMb, now, hasConservativeFallback,
   });
 }
 
 export async function scanConversationStorageAsync({
   convDir = getDefaultConversationsDir(),
   archiveDir = getDefaultArchiveDir(),
+  brainDir = '',
   summaries = null,
   extraSignals = null,
   subagentMaxAgeHours = DEFAULT_SUBAGENT_MAX_AGE_HOURS,
@@ -820,9 +847,28 @@ export async function scanConversationStorageAsync({
       recordScannedDbFile(groups, name, id, suffix, st);
     }
   }
+  let hasConservativeFallback = false;
+  if ((!catalogEntries || Object.keys(catalogEntries).length === 0) && groups.size > 0) {
+    const resolvedBrainDir = getDefaultBrainDir({ convDir: safeConvDir, brainDir });
+    const safeSubHours = normalizeNonNegativeThreshold(subagentMaxAgeHours, DEFAULT_SUBAGENT_MAX_AGE_HOURS);
+    const fbItems = [...groups.values()].map((g) => ({
+      id: g.id,
+      activityMs: Math.max(g.dbMtimeMs || 0, g.walNonEmptyMtimeMs || 0) || g.mtimeMs || 0,
+    }));
+    const fbEntries = detectConservativeBrainSubagentsSync({
+      brainDir: resolvedBrainDir,
+      items: fbItems,
+      now,
+      minAgeMs: safeSubHours * 3600000,
+    });
+    if (Object.keys(fbEntries).length > 0) {
+      catalogEntries = fbEntries;
+      hasConservativeFallback = true;
+    }
+  }
   return buildStorageScanReport({
     safeConvDir, safeArchiveDir, catalogEntries, catalogUpdatedAt, groups, totalBytes, walBytes, fileCount,
-    subagentMaxAgeHours, mainMaxAgeDays, keepRecentMain, excluded, lsMemoryMb, now,
+    subagentMaxAgeHours, mainMaxAgeDays, keepRecentMain, excluded, lsMemoryMb, now, hasConservativeFallback,
   });
 }
 
@@ -848,13 +894,14 @@ function rollbackMovedFilesSync({
   partialSplits,
   itemId,
   originalError,
+  retryOpts = null,
 }) {
   const rollbackErrors = [];
   for (const fileName of [...fileNames].reverse()) {
     const stuckAt = path.join(fromDir, fileName);
     const expectedAt = path.join(toDir, fileName);
     try {
-      safeMoveFileSync(stuckAt, expectedAt, { trustedParentDirs: true });
+      safeMoveFileSync(stuckAt, expectedAt, { trustedParentDirs: true, retryOpts });
       if (typeof onRolledBack === 'function') {
         try { onRolledBack(fileName); } catch {}
       }
@@ -889,6 +936,8 @@ export function archiveConversations({
   checkRunning = isLanguageServerRunning,
   lang = 'en',
   lockOpts = {},
+  retryOpts = null,
+  moveBrainDirFn = undefined,
 } = {}) {
   const msgLang = resolveServiceLocale(lang, 'en');
   const normalizedAllowlist = Array.from(
@@ -901,6 +950,7 @@ export function archiveConversations({
   const scan = scanConversationStorage({
     convDir,
     archiveDir,
+    brainDir,
     summaries,
     subagentMaxAgeHours,
     mainMaxAgeDays,
@@ -909,7 +959,7 @@ export function archiveConversations({
     now,
   });
 
-  if (!scan.hasCatalogIndex) {
+  if (!scan.hasCatalogIndex && !scan.hasConservativeFallback) {
     return {
       ok: false,
       code: 'NO_CATALOG_INDEX',
@@ -917,9 +967,10 @@ export function archiveConversations({
       scan,
     };
   }
+  const effectiveMode = scan.hasConservativeFallback ? 'subagents' : mode;
 
   const targets =
-    mode === 'subagents+old-main'
+    effectiveMode === 'subagents+old-main'
       ? [...scan.archivableSubagents, ...scan.archivableOldMain]
       : [...scan.archivableSubagents];
 
@@ -928,7 +979,8 @@ export function archiveConversations({
     return {
       ok: true,
       dryRun: true,
-      mode,
+      mode: effectiveMode,
+      ...(scan.hasConservativeFallback ? { catalogFallbackUsed: true } : {}),
       candidateCount: targets.length,
       candidateMb: Number((targetBytes / 1048576).toFixed(1)),
       remainingEstimatedMb: Number(Math.max(0, (scan.totalBytes - targetBytes) / 1048576).toFixed(1)),
@@ -959,8 +1011,10 @@ export function archiveConversations({
     return {
       ok: true,
       dryRun: false,
-      mode,
+      mode: effectiveMode,
+      ...(scan.hasConservativeFallback ? { catalogFallbackUsed: true } : {}),
       movedCount: 0,
+      movedBytes: 0,
       movedMb: 0,
       batchDir: null,
       message: sMsg('noArchivableItems', msgLang),
@@ -985,7 +1039,8 @@ export function archiveConversations({
         batchName,
         createdAt: new Date(now).toISOString(),
         updatedAt: new Date().toISOString(),
-        mode,
+        mode: effectiveMode,
+        ...(scan.hasConservativeFallback ? { catalogFallbackUsed: true } : {}),
         sourceConvDir: scan.convDir,
         movedCount: movedItems.length,
         movedBytes,
@@ -1040,6 +1095,7 @@ export function archiveConversations({
           safeMoveFileSync(src, dst, {
             trustedParentDirs: true,
             onBeforeCommit: abortIfHostRestartedBeforeCommit,
+            retryOpts,
           });
           movedFiles.push(f.name);
         } catch (err) {
@@ -1052,6 +1108,7 @@ export function archiveConversations({
             partialSplits,
             itemId: item.id,
             originalError: itemFailed,
+            retryOpts,
           });
           break;
         }
@@ -1093,24 +1150,51 @@ export function archiveConversations({
           brainDir: resolvedBrainDir,
           batchDir,
           activeAllowlist: normalizedAllowlist,
+          retryOpts,
+          ...(typeof moveBrainDirFn === 'function' ? { moveDirFn: moveBrainDirFn } : {}),
         });
         movedBrainCount = brainRes.movedBrainCount || 0;
         movedBrainBytes = brainRes.movedBrainBytes || 0;
-        for (const fb of brainRes.failedBrain || []) failedItems.push(fb);
+        for (const fb of brainRes.failedBrain || []) {
+          const idx = movedItems.findIndex((x) => x.id === fb.id);
+          if (idx >= 0) {
+            const rolled = movedItems[idx];
+            rollbackMovedFilesSync({
+              fromDir: batchDir,
+              toDir: scan.convDir,
+              fileNames: rolled.files || [],
+              partialSplits,
+              itemId: rolled.id,
+              originalError: fb.error,
+              retryOpts,
+            });
+            movedBytes = Math.max(0, movedBytes - (Number(rolled.bytes) || 0));
+            movedItems.splice(idx, 1);
+          }
+          failedItems.push(fb);
+        }
       }
     }
 
-    const finalManifest = persistManifest(abortedByHostRestart ? 'aborted' : 'completed');
+    if (movedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart) {
+      cleanupEmptyBatchDirSync(batchDir, { markRestoredFallback: false });
+    }
+    const finalManifest =
+      movedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart
+        ? { movedMb: 0, movedBrainMb: 0 }
+        : persistManifest(abortedByHostRestart ? 'aborted' : 'completed');
 
     return {
       ok: failedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart,
       ...(partialSplits.length > 0 ? { code: 'ROLLBACK_FAILED', error: sMsg('rollbackFailed', msgLang) } : {}),
       ...(abortedByHostRestart ? { code: 'LANGUAGE_SERVER_RUNNING', error: sMsg('abortedHostRestart', msgLang) } : {}),
+      ...(scan.hasConservativeFallback ? { catalogFallbackUsed: true } : {}),
       dryRun: false,
-      mode,
-      batchName,
-      batchDir,
+      mode: effectiveMode,
+      batchName: movedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart ? null : batchName,
+      batchDir: movedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart ? null : batchDir,
       movedCount: movedItems.length,
+      movedBytes,
       movedMb: finalManifest.movedMb,
       movedBrainCount,
       movedBrainMb: finalManifest.movedBrainMb,
@@ -1132,8 +1216,57 @@ function addFallbackBatchFile(byId, name, size) {
   return size;
 }
 
+function hasRemainingBatchArtifactsSync(batchDir) {
+  try {
+    for (const dirent of fs.readdirSync(batchDir, { withFileTypes: true })) {
+      if (dirent.isFile() && DB_FILE_RE.test(dirent.name)) return true;
+      if (dirent.isDirectory() && dirent.name === 'brain') {
+        const bEntries = fs.readdirSync(path.join(batchDir, 'brain'), { withFileTypes: true });
+        if (bEntries.some((e) => GUID_RE.test(e.name))) return true;
+      }
+    }
+  } catch {
+    return true;
+  }
+  return false;
+}
+
+function cleanupEmptyBatchDirSync(batchDir, { markRestoredFallback = true } = {}) {
+  if (hasRemainingBatchArtifactsSync(batchDir)) return { cleaned: false, markedRestored: false };
+  const manifestPath = path.join(batchDir, 'manifest.json');
+  const brainSub = path.join(batchDir, 'brain');
+  try {
+    if (fs.existsSync(brainSub)) {
+      const bSt = fs.lstatSync(brainSub);
+      if (!bSt.isSymbolicLink() && bSt.isDirectory() && fs.readdirSync(brainSub).length === 0) {
+        fs.rmdirSync(brainSub);
+      }
+    }
+    if (fs.existsSync(manifestPath)) {
+      const mSt = fs.lstatSync(manifestPath);
+      if (!mSt.isSymbolicLink() && mSt.isFile()) fs.unlinkSync(manifestPath);
+    }
+    fs.rmdirSync(batchDir);
+    return { cleaned: true, markedRestored: false };
+  } catch {
+    if (markRestoredFallback) {
+      try {
+        let prev = { schema: 1, batchName: path.basename(batchDir), items: [] };
+        if (fs.existsSync(manifestPath)) {
+          const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          if (parsed && typeof parsed === 'object') prev = parsed;
+        }
+        atomicWriteJsonSync(manifestPath, { ...prev, status: 'restored', restoredAt: new Date().toISOString() });
+        return { cleaned: false, markedRestored: true };
+      } catch {}
+    }
+    return { cleaned: false, markedRestored: false };
+  }
+}
+
 function buildBatchRecord(name, batchDir, parsed, fb) {
   if (parsed) {
+    if (parsed.status === 'restored' || parsed.restoredAt) return null;
     return {
       batchName: name, batchDir, status: parsed.status || 'completed', createdAt: parsed.createdAt || '',
       mode: parsed.mode || 'subagents', movedCount: Number(parsed.movedCount || 0),
@@ -1229,6 +1362,8 @@ export function restoreArchiveBatch({
   onFileRestored = null,
   lang = 'en',
   lockOpts = {},
+  retryOpts = null,
+  moveBrainDirFn = undefined,
 } = {}) {
   const msgLang = resolveServiceLocale(lang, 'en');
   const isRunning = () => {
@@ -1322,6 +1457,7 @@ export function restoreArchiveBatch({
           safeMoveFileSync(src, dst, {
             trustedParentDirs: true,
             onBeforeCommit: abortIfHostRestartedBeforeCommit,
+            retryOpts,
           });
           doneFiles.push(fn);
           if (typeof onFileRestored === 'function') {
@@ -1338,6 +1474,7 @@ export function restoreArchiveBatch({
             partialSplits,
             itemId: item.id,
             originalError: errMsg,
+            retryOpts,
           });
           break;
         }
@@ -1345,7 +1482,13 @@ export function restoreArchiveBatch({
       let brainMoved = null;
       if (!errMsg && doneFiles.length > 0 && includeBrain !== false) {
         try {
-          const bRes = restoreBrainForItem({ id: item.id, batchDir: chosen.batchDir, brainDir: resolvedBrainDir });
+          const bRes = restoreBrainForItem({
+            id: item.id,
+            batchDir: chosen.batchDir,
+            brainDir: resolvedBrainDir,
+            retryOpts,
+            ...(typeof moveBrainDirFn === 'function' ? { moveDirFn: moveBrainDirFn } : {}),
+          });
           if (bRes?.moved) {
             brainMoved = bRes;
             restoredBrainCount += 1;
@@ -1360,6 +1503,7 @@ export function restoreArchiveBatch({
             partialSplits,
             itemId: item.id,
             originalError: errMsg,
+            retryOpts,
           });
         }
       }
@@ -1370,12 +1514,18 @@ export function restoreArchiveBatch({
       else if (doneFiles.length > 0 || brainMoved) restored.push(item.id);
     }
 
+    let batchCleaned = false;
+    if (failed.length === 0 && partialSplits.length === 0 && !abortedByHostRestart) {
+      batchCleaned = cleanupEmptyBatchDirSync(chosen.batchDir, { markRestoredFallback: true }).cleaned;
+    }
+
     return {
       ok: failed.length === 0 && partialSplits.length === 0,
       batchName: chosen.batchName,
       restoredCount: restored.length,
       restoredBrainCount,
       skippedCount: skipped.length,
+      ...(batchCleaned ? { batchCleaned: true } : {}),
       failed,
       partialSplits,
     };
@@ -1404,7 +1554,7 @@ export function writeHelperScripts({
 } = {}) {
   const safeArchive = ensureSafeDir(archiveDir);
   const absScript = assertSafeHelperPath(path.resolve(scriptPath), 'scriptPath');
-  const isElectronHost = /antigravity(?:\.exe)?$/i.test(path.basename(nodeExecPath || ''));
+  const isElectronHost = /^(?:antigravity|antigravity-app|agy)(?:\.exe)?$/i.test(path.basename(nodeExecPath || ''));
   const safeNodeExec = isElectronHost ? 'node' : assertSafeHelperPath(path.resolve(nodeExecPath), 'nodeExecPath');
   const safeMode = mode === 'subagents+old-main' ? 'subagents+old-main' : 'subagents';
   const safeSubHours = normalizeNonNegativeThreshold(subagentMaxAgeHours, AUTO_ARCHIVE_SUBAGENT_MAX_AGE_HOURS);
@@ -1471,22 +1621,42 @@ export function readLastArchiveResult(archiveDir = getDefaultArchiveDir()) {
   }
 }
 
+function redactArchiveResultError(raw) {
+  return String(raw || '')
+    .replace(/\b(?:Bearer\s+|sk-|AIza|ya29\.)[^\s,;'"<>]+/gi, '[redacted]')
+    .slice(0, 400);
+}
+
+function normalizeArchiveResultMode(result = {}) {
+  const m = String(result.mode || '').trim().toLowerCase();
+  if (m === 'auto-exit' || m === 'manual' || m === 'restore') return m;
+  const act = String(result.action || '').trim().toLowerCase();
+  if (act === 'auto-exit-archive') return 'auto-exit';
+  if (act === 'restore' || act === 'restore-and-restart') return 'restore';
+  return 'manual';
+}
+
 export function writeLastArchiveResult(archiveDir = getDefaultArchiveDir(), result = {}) {
   try {
     const safeArchive = ensureSafeDir(archiveDir);
     const filePath = path.join(safeArchive, LAST_ARCHIVE_RESULT_FILENAME);
+    const recordedAt = new Date().toISOString();
     const payload = {
       schema: 1,
-      recordedAt: new Date().toISOString(),
+      recordedAt,
+      timestamp: recordedAt,
       action: String(result.action || 'archive'),
+      mode: normalizeArchiveResultMode(result),
       ok: Boolean(result.ok),
       code: result.code ? String(result.code) : '',
-      error: result.error ? String(result.error).slice(0, 400) : '',
+      error: result.error ? redactArchiveResultError(result.error) : '',
       movedCount: Number(result.movedCount || 0) || 0,
+      movedBytes: Number(result.movedBytes || 0) || 0,
       movedMb: Number(result.movedMb || 0) || 0,
       restoredCount: Number(result.restoredCount || 0) || 0,
       batchName: result.batchName ? String(result.batchName) : '',
       relaunched: Boolean(result.relaunched),
+      ...(result.catalogFallbackUsed ? { catalogFallbackUsed: true } : {}),
       ...(result.manualQuitRequired ? { manualQuitRequired: true } : {}),
       ...(Array.isArray(result.blockers) ? { blockers: summarizeBlockersForResult(result.blockers) } : {}),
     };
@@ -1924,7 +2094,7 @@ function parseStrictCliNonNegativeNumber(flagName, rawValue, { integer = false }
 }
 
 export function parseCliArgs(argv) {
-  const opts = { action: 'scan', mode: 'subagents', subagentHours: DEFAULT_SUBAGENT_MAX_AGE_HOURS, mainDays: DEFAULT_MAIN_MAX_AGE_DAYS, keepRecentMain: DEFAULT_KEEP_RECENT_MAIN, dryRun: false, waitExit: false, json: false, restoreBatch: 'latest', runTaskFile: '', lang: '' };
+  const opts = { action: 'scan', mode: 'subagents', autoExit: false, subagentHours: DEFAULT_SUBAGENT_MAX_AGE_HOURS, mainDays: DEFAULT_MAIN_MAX_AGE_DAYS, keepRecentMain: DEFAULT_KEEP_RECENT_MAIN, dryRun: false, waitExit: false, json: false, restoreBatch: 'latest', runTaskFile: '', lang: '' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--scan') opts.action = 'scan';
@@ -1938,6 +2108,7 @@ export function parseCliArgs(argv) {
       if (!f) throw new Error('Invalid CLI option --run-task: expected non-empty path');
       opts.action = 'run-task'; opts.runTaskFile = f;
     } else if (a === '--include-old-main') opts.mode = 'subagents+old-main';
+    else if (a === '--auto-exit') opts.autoExit = true;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--wait-exit') opts.waitExit = true;
     else if (a === '--json') opts.json = true;
@@ -2032,7 +2203,14 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
       convDir, archiveDir, mode: opts.mode, subagentMaxAgeHours: opts.subagentHours,
       mainMaxAgeDays: opts.mainDays, keepRecentMain: opts.keepRecentMain, dryRun: opts.dryRun, checkRunning, lang: cliLang,
     });
-    if (!opts.dryRun && res.ok && Number(res.movedCount || 0) > 0) writeLastArchiveResult(archiveDir, { ...res, action: 'archive', relaunched: false });
+    if (!opts.dryRun) {
+      writeLastArchiveResult(archiveDir, {
+        ...res,
+        action: opts.autoExit ? 'auto-exit-archive' : 'archive',
+        mode: opts.autoExit ? 'auto-exit' : 'manual',
+        relaunched: false,
+      });
+    }
     if (opts.json) logOut(JSON.stringify(res, null, 2));
     else if (!res.ok) { logErr(`${msg('cliTagDenied')} ${res.error}`); setExitCode(1); }
     else if (res.dryRun) logOut(msg('cliDryRun', { count: res.candidateCount, mb: res.candidateMb, remainMb: res.remainingEstimatedMb }));
@@ -2060,6 +2238,7 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
       return timeoutRes;
     }
     const res = restoreArchiveBatch({ convDir, archiveDir, batchName: safeBatch, checkRunning, lang: cliLang });
+    writeLastArchiveResult(archiveDir, { ...res, action: 'restore', mode: 'restore', relaunched: false });
     if (opts.json) logOut(JSON.stringify(res, null, 2));
     else if (!res.ok) { logErr(`${msg('cliTagFailed')} ${res.error}`); setExitCode(1); }
     else logOut(msg('cliRestoreDone', { batchName: res.batchName, restored: res.restoredCount, skipped: res.skippedCount }));

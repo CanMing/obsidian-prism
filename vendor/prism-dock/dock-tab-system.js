@@ -63,6 +63,7 @@ function renderGen(ph,d,ctx,st,stale){
   const fmtMb=(v)=>{const n=Number(v)||0;return n>=1024?`${(n/1024).toFixed(2)} GB`:`${Math.round(n)} MB`;};
   const hBadge=sp('dock-badge',T('sysHealthProbe'));hBadge.setAttribute?.('data-testid','prism-sys-storage-health-badge');
   const lastArcTag=sp('micro-badge is-warn',T('sysLastArchiveFail')),lastArcTs=sp('dock-muted dock-mono',''),lastArcMsg=mu(''),lastArcBlk=E('p','dock-muted dock-mono','');
+  const lastArcOk=E('p',{class:'dock-muted dock-mono',hidden:true,'data-testid':'prism-sys-last-archive-status'});
   const lastArcEl=dv('dock-notice-soft',[dv('dock-row-info',[dv('dock-row',[lastArcTag,lastArcTs]),lastArcMsg,lastArcBlk])],{'data-testid':'prism-sys-last-archive-error',role:'status',hidden:true});
   const applyHealth=(r)=>{
     if(!r||r.ok===false||r.offline)return;
@@ -73,14 +74,22 @@ function renderGen(ph,d,ctx,st,stale){
     const lr=r.lastArchiveResult;
     if(lr&&lr.ok===false&&(lr.error||lr.code)){
       const blks=Array.isArray(lr.blockers)?lr.blockers.map((x)=>x&&x.imageName?(x.pid?`${x.imageName} (${x.pid})`:x.imageName):'').filter(Boolean).slice(0,3):[];
-      const ts=fTs(lr.recordedAt),bk=blks.join(', ');
+      const ts=fTs(lr.recordedAt||lr.timestamp),bk=blks.join(', ');
       lastArcTs.textContent=ts;
       lastArcTs.hidden=!ts;
       lastArcMsg.textContent=lr.error||lr.code;
       lastArcBlk.textContent=bk;
       lastArcBlk.hidden=!bk;
       lastArcEl.hidden=false;
-    }else lastArcEl.hidden=true;
+      lastArcOk.hidden=true;
+    }else{
+      lastArcEl.hidden=true;
+      const ts=lr&&lr.ok?fTs(lr.recordedAt||lr.timestamp):'';
+      const md=lr&&(lr.mode||(lr.action==='auto-exit-archive'?'auto-exit':/^restore/.test(lr.action||'')?'restore':'manual'));
+      const mb=lr&&(lr.movedBytes>0?lr.movedBytes/1048576:lr.movedMb);
+      lastArcOk.textContent=lr&&lr.ok?[ts,md,md==='restore'?lr.restoredCount||0:lr.movedCount||0,mb>0?fmtMb(mb):'',lr.code].filter((x)=>x!==''&&x!=null).join(' · '):'';
+      lastArcOk.hidden=!lastArcOk.textContent;
+    }
   };
   const loadHealth=(force)=>{
     hRef.disabled=true;
@@ -168,7 +177,7 @@ function renderGen(ph,d,ctx,st,stale){
     dv('dock-fold-body',[detPre,dv('dock-btn-row',[detRef,prepSub,prepOld])]),
   ]);
 
-  const healthRow=dv('dock-row is-stacked',[dv('dock-row',[sp('dock-row-label',T('sysHealthTitle')),hRef]),hBadge,lastArcEl],{'data-dock-section':'storage-health','data-field-id':'storageHealth'});
+  const healthRow=dv('dock-row is-stacked',[dv('dock-row',[sp('dock-row-label',T('sysHealthTitle')),hRef]),hBadge,lastArcOk,lastArcEl],{'data-dock-section':'storage-health','data-field-id':'storageHealth'});
   const goMemRow=dv('dock-row is-stacked',[dv('dock-row-info',[sp('dock-row-label',T('sysGoMemTitle')),E('p','ctrl-desc',T('sysGoMemDesc')),gmBadge]),dv('dock-inline-group',[gmSel,gmAp,gmCl])],{'data-prism-control':'goMemLimit','data-field-id':'goMemLimit'});
 
   const sl=dv('dock-snapshot-list');
