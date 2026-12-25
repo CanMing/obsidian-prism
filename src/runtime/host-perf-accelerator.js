@@ -7,396 +7,415 @@ if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this, function () {
 'use strict';
 
-const STYLE_ID = 'ag-prism-host-perf-css', ATTR_HOST_PERF = 'data-ag-cs-host-perf', ATTR_PUBLIC_HP = 'data-ag-host-perf', ATTR_OFFSCREEN = 'data-ag-hp-offscreen';
-const ATTR_HIST = 'data-ag-hp-hist', ATTR_STREAMING = 'data-ag-hp-streaming', ATTR_STREAM_ACTIVE = 'data-ag-cs-stream-active';
-const ATTR_BLUR = 'data-ag-hp-blur', ATTR_HIDDEN = 'data-ag-hp-hidden', ATTR_WIN_BLUR = 'data-ag-cs-win-blur', ATTR_PERF_MODE = 'data-ag-cs-perf-mode';
-const EV_BLUR = 'ag-prism-host-perf-blur';
-const dt = (id) => `[data-testid="${id}"]`;
-const ANIM_CLASSES = 'shimmer-text-mask,shimmer-text-track,shimmer-text-content,skeleton-shimmer,animate-spin,animate-pulse,animate-bounce'.split(',');
-const ANIM_SELECTOR = `${ANIM_CLASSES.map((cls) => '.' + cls).join(',')},[data-agent-state-dot]`;
-const TRACK_SELECTOR = `${ANIM_SELECTOR},[aria-expanded="false"]`;
-const EXEMPT_ATTR_ONE = 'data-ag-cs-row-running,data-ag-sub-running,data-ag-overview-running,data-ag-sp-running,data-ag-cs-streaming-turn,data-ag-hp-active-turn'.split(',');
-const EXEMPT_RUN_TIDS = new Set(['status-task-running', 'status-loading-spinner', 'input-cancel-button']);
-const COMPOSER_TIDS = new Set(['composer-input', 'chat-input-box', 'agent-input-box']);
-const RUNNING_INDICATOR_SELECTORS = [...EXEMPT_ATTR_ONE.slice(0, 4).map((attr) => `[${attr}="1"]`), ...[...EXEMPT_RUN_TIDS].map(dt)];
-const RUNNING_INDICATOR_SEL = RUNNING_INDICATOR_SELECTORS.join(',');
-const ACTIVE_TURN_SEL = '[data-ag-hp-active-turn="1"],[data-ag-cs-streaming-turn="1"]';
-const NOT_RUNNING_OR_ACTIVE = [...RUNNING_INDICATOR_SELECTORS, ...ACTIVE_TURN_SEL.split(',')].map((sel) => `:not(${sel})`).join('');
-const TURN_TID_SET = new Set('assistant-message,user-message,conversation-turn,planner-response,planner-response-text,agent-response,user-input-step,ask-question-entry-readonly,system-message-row'.split(','));
-const TURN_HINT_SEL = [...TURN_TID_SET].map(dt).join(',');
-const COMPOSER_SEL = `${[...COMPOSER_TIDS].map(dt).join(',')},.surface-composer-card`;
-const BUS_ATTR_FILTER = [...EXEMPT_ATTR_ONE, 'data-ag-cs-glide-running', 'contenteditable', 'role', 'data-testid', 'aria-expanded'];
-const STREAM_RESYNC_ATTRS = new Set([...EXEMPT_ATTR_ONE, 'data-testid']);
+const STYLE_ID='ag-prism-host-perf-css',A_HP='data-ag-cs-host-perf',A_PUB='data-ag-host-perf',A_OFF='data-ag-hp-offscreen';
+const A_HIST='data-ag-hp-hist',A_STR='data-ag-hp-streaming',A_SACT='data-ag-cs-stream-active';
+const A_BLUR='data-ag-hp-blur',A_HID='data-ag-hp-hidden',A_WBLUR='data-ag-cs-win-blur',A_PMODE='data-ag-cs-perf-mode',A_THM='data-ag-theme-id',A_TCV='data-ag-theme-owns-turn-cv';
+const EV_BLUR='ag-prism-host-perf-blur';
+const dt=(id)=>`[data-testid="${id}"]`;
+const ANIM_CLS='shimmer-text-mask,shimmer-text-track,shimmer-text-content,skeleton-shimmer,animate-spin,animate-pulse,animate-bounce'.split(',');
+const ANIM_SELECTOR=`${ANIM_CLS.map((c)=>'.'+c).join(',')},[data-agent-state-dot]`;
+const TRACK_SEL=`${ANIM_SELECTOR},[aria-expanded="false"]`;
+const EX_ONE='data-ag-cs-row-running,data-ag-sub-running,data-ag-overview-running,data-ag-sp-running,data-ag-cs-streaming-turn,data-ag-hp-active-turn'.split(',');
+const EX_RUN=new Set(['status-task-running','status-loading-spinner','input-cancel-button']);
+const COMP_T=new Set(['composer-input','chat-input-box','agent-input-box']);
+const RUN_SELS=[...EX_ONE.slice(0,4).map((a)=>`[${a}="1"]`),...[...EX_RUN].map(dt)];
+const RUN_SEL=RUN_SELS.join(',');
+const ACT_SEL='[data-ag-hp-active-turn="1"],[data-ag-cs-streaming-turn="1"]';
+const NOT_RUN=[...RUN_SELS,...ACT_SEL.split(',')].map((s)=>`:not(${s})`).join('');
+const TURN_T=new Set('assistant-message,user-message,conversation-turn,planner-response,planner-response-text,agent-response,user-input-step,ask-question-entry-readonly,system-message-row'.split(','));
+const TURN_H=[...TURN_T].map(dt).join(',');
+const COMP_SEL=`${[...COMP_T].map(dt).join(',')},.surface-composer-card`;
+const BUS_FLT=[...EX_ONE,'data-ag-cs-glide-running','contenteditable','role','data-testid','aria-expanded'];
+const STR_ATTRS=new Set([...EX_ONE,'data-testid']);
 
 // Safe containment & animation pause CSS (0 contain:paint, 0 contain:strict, 0 content-visibility:auto)
-const CSS_PFX = 'html[data-ag-cs-host-perf="1"]', PAUSE_RULE = '{animation-play-state:paused!important}';
-const HIST_SEL = `${CSS_PFX}[data-ag-hp-streaming="1"] [data-testid="conversation-view"] [data-ag-hp-hist="1"]`;
-const HOST_PERF_CSS = [
+const CSS_PFX='html[data-ag-cs-host-perf="1"]',PAUSE_RULE='{animation-play-state:paused!important}';
+const HIST_SEL=`${CSS_PFX}[data-ag-hp-streaming="1"] [data-testid="conversation-view"] [data-ag-hp-hist="1"]`;
+const HOST_PERF_CSS=[
 `${CSS_PFX} :is([data-testid="conversation-row-sidebar"],[data-testid="conversation-row-history"]){contain:layout style}`,
 `${CSS_PFX} [data-ag-hp-offscreen="1"][aria-expanded="false"]:not([data-testid*="turn"]):not([data-testid*="message"]):not(pre):not(code){contain:layout style}`,
 `${CSS_PFX} [data-ag-hp-offscreen="1"]${PAUSE_RULE}`,
-`${CSS_PFX}[data-ag-cs-perf-mode="performance"][data-ag-hp-blur="1"] :is(${ANIM_SELECTOR})${NOT_RUNNING_OR_ACTIVE}:not(:is(${RUNNING_INDICATOR_SEL},${ACTIVE_TURN_SEL}) *)${PAUSE_RULE}`,
-`${CSS_PFX}[${ATTR_HIDDEN}="1"] :is(${ANIM_SELECTOR})${PAUSE_RULE}`,
+`${CSS_PFX}[data-ag-cs-perf-mode="performance"][data-ag-hp-blur="1"] :is(${ANIM_SELECTOR})${NOT_RUN}:not(:is(${RUN_SEL},${ACT_SEL}) *)${PAUSE_RULE}`,
+`${CSS_PFX}[${A_HID}="1"] :is(${ANIM_SELECTOR})${PAUSE_RULE}`,
 `${HIST_SEL}{pointer-events:auto}`,
-`${HIST_SEL}${NOT_RUNNING_OR_ACTIVE} :is(${ANIM_SELECTOR})${NOT_RUNNING_OR_ACTIVE}${PAUSE_RULE}`,
+`${HIST_SEL}${NOT_RUN} :is(${ANIM_SELECTOR})${NOT_RUN}${PAUSE_RULE}`,
 ].join('\n');
 
-const isFn = (v) => typeof v === 'function';
-const isEnabledCfg = (cfg) => !cfg || (cfg.hostPerf !== 'off' && cfg.hostPerf !== false);
-const ga = (n, k) => (isFn(n?.getAttribute) ? n.getAttribute(k) : null);
-const sa = (n, k, v) => { if (isFn(n?.setAttribute)) safe(() => n.setAttribute(k, v)); };
-const ra = (n, k) => { if (isFn(n?.removeAttribute)) safe(() => n.removeAttribute(k)); };
-const getTid = (el) => ga(el, 'data-testid') || '';
-const syncFlag = (el, attr, on) => on ? (ga(el, attr) !== '1' && sa(el, attr, '1')) : (ga(el, attr) !== null && ra(el, attr));
-const safe = (fn) => { try { return fn(); } catch {} };
-const qsa = (n, s) => { try { const l = isFn(n?.querySelectorAll) ? n.querySelectorAll(s) : null; return l ? Array.from(l) : []; } catch { return []; } };
-const qs = (n, s) => { try { return isFn(n?.querySelector) ? n.querySelector(s) : null; } catch { return null; } };
-const getClassStr = (el) => (!el ? '' : typeof el.className === 'string' ? el.className : String(ga(el, 'class') || ''));
-const hasClassToken = (el, cls) => isFn(el?.classList?.contains) ? el.classList.contains(cls) : getClassStr(el).split(/\s+/).includes(cls);
-const elChildren = (node) => Array.from(node?.children || []).filter((c) => c && (!c.nodeType || c.nodeType === 1));
-const matchesAnimSelector = (el) => Boolean(el && (!el.nodeType || el.nodeType === 1) && (ga(el, 'data-agent-state-dot') !== null || ANIM_CLASSES.some((cls) => hasClassToken(el, cls))));
-const isCollapsedTrackable = (el) => {
-if (!el || (el.nodeType && el.nodeType !== 1) || ga(el, 'aria-expanded') !== 'false') return false;
-const tag = String(el.tagName || '').toUpperCase();
-if (tag === 'PRE' || tag === 'CODE') return false;
-const tid = getTid(el);
-return !tid.includes('turn') && !tid.includes('message') && tid !== 'conversation-view' && tid !== 'autoscroll-viewport'
-&& ga(el, 'data-ag-autoscroll') === null && ga(el, 'data-radix-scroll-area-viewport') === null
-&& !qs(el, 'pre,code') && !qs(el, TURN_HINT_SEL);
+const isFn=(v)=>typeof v==='function';
+const isEnabledCfg=(c)=>!c||(c.hostPerf!=='off'&&c.hostPerf!==false);
+const ga=(n,k)=>(isFn(n?.getAttribute)?n.getAttribute(k):null);
+const sa=(n,k,v)=>{if(isFn(n?.setAttribute))safe(()=>n.setAttribute(k,v));};
+const ra=(n,k)=>{if(isFn(n?.removeAttribute))safe(()=>n.removeAttribute(k));};
+const getTid=(el)=>ga(el,'data-testid')||'';
+const syncFlag=(el,a,on)=>on?(ga(el,a)!=='1'&&sa(el,a,'1')):(ga(el,a)!==null&&ra(el,a));
+const safe=(fn)=>{try{return fn();}catch{}};
+const qsa=(n,s)=>{try{const l=isFn(n?.querySelectorAll)?n.querySelectorAll(s):null;return l?Array.from(l):[];}catch{return[];}};
+const qs=(n,s)=>{try{return isFn(n?.querySelector)?n.querySelector(s):null;}catch{return null;}};
+const getCls=(el)=>(!el?'':typeof el.className==='string'?el.className:String(ga(el,'class')||''));
+const hasCls=(el,c)=>isFn(el?.classList?.contains)?el.classList.contains(c):getCls(el).split(/\s+/).includes(c);
+const elKids=(n)=>Array.from(n?.children||[]).filter((c)=>c&&(!c.nodeType||c.nodeType===1));
+const isAnimEl=(el)=>Boolean(el&&(!el.nodeType||el.nodeType===1)&&(ga(el,'data-agent-state-dot')!==null||ANIM_CLS.some((c)=>hasCls(el,c))));
+const isColTrack=(el)=>{
+if(!el||(el.nodeType&&el.nodeType!==1)||ga(el,'aria-expanded')!=='false')return false;
+const tag=String(el.tagName||'').toUpperCase();
+if(tag==='PRE'||tag==='CODE')return false;
+const tid=getTid(el);
+return!tid.includes('turn')&&!tid.includes('message')&&tid!=='conversation-view'&&tid!=='autoscroll-viewport'
+&&ga(el,'data-ag-autoscroll')===null&&ga(el,'data-radix-scroll-area-viewport')===null
+&&!qs(el,'pre,code')&&!qs(el,TURN_H);
 };
-const matchesTrackSelector = (el) => matchesAnimSelector(el) || isCollapsedTrackable(el);
-const isComposerElement = (el) => {
-if (!el) return false;
-const tid = getTid(el);
-if (COMPOSER_TIDS.has(tid) || hasClassToken(el, 'surface-composer-card')) return true;
-if (TURN_TID_SET.has(tid) || tid === 'autoscroll-viewport' || tid === 'conversation-view') return false;
-return Boolean(qs(el, COMPOSER_SEL)) && !qs(el, TURN_HINT_SEL);
+const isTrackEl=(el)=>isAnimEl(el)||isColTrack(el);
+const isCompEl=(el)=>{
+if(!el)return false;
+const tid=getTid(el);
+if(COMP_T.has(tid)||hasCls(el,'surface-composer-card'))return true;
+if(TURN_T.has(tid)||tid==='autoscroll-viewport'||tid==='conversation-view')return false;
+return Boolean(qs(el,COMP_SEL))&&!qs(el,TURN_H);
 };
-const hasAnyAttrOne = (el) => EXEMPT_ATTR_ONE.some((a) => ga(el, a) === '1');
-const isScrollWrapperCandidate = (el) => {
-if (!el || isComposerElement(el)) return false;
-const tid = getTid(el);
-if (TURN_TID_SET.has(tid) || ga(el, 'data-turn-idx') !== null) return false;
-if (tid === 'autoscroll-viewport' || ga(el, 'data-ag-autoscroll') === 'true' || ga(el, 'data-radix-scroll-area-viewport') !== null || qsa(el, TURN_HINT_SEL).length >= 2) return true;
-const kids = elChildren(el).filter((c) => !isComposerElement(c));
-return kids.length >= 2 && kids.filter((c) => getTid(c) || ga(c, 'data-turn-idx') !== null || qs(c, TURN_HINT_SEL)).length >= 2;
+const hasExOne=(el)=>EX_ONE.some((a)=>ga(el,a)==='1');
+const isWrapCand=(el)=>{
+if(!el||isCompEl(el))return false;
+const tid=getTid(el);
+if(TURN_T.has(tid)||ga(el,'data-turn-idx')!==null)return false;
+if(tid==='autoscroll-viewport'||ga(el,'data-ag-autoscroll')==='true'||ga(el,'data-radix-scroll-area-viewport')!==null||qsa(el,TURN_H).length>=2)return true;
+const kids=elKids(el).filter((c)=>!isCompEl(c));
+return kids.length>=2&&kids.filter((c)=>getTid(c)||ga(c,'data-turn-idx')!==null||qs(c,TURN_H)).length>=2;
 };
-function buildTurnsFromContainer(convView, container) {
-const rawKids = elChildren(container);
-const hasSemantic = rawKids.some((c) => TURN_TID_SET.has(getTid(c)) || Boolean(qs(c, TURN_HINT_SEL)));
-const turns = rawKids.filter((ch) => {
-if (isComposerElement(ch)) return false;
-const tid = getTid(ch);
-return tid !== 'load-older-messages-button' && !(hasSemantic && !tid && ga(ch, 'data-turn-idx') === null && !elChildren(ch).length && !String(ch.textContent || '').trim());
+function mkTurns(convView,container){
+const raw=elKids(container);
+const hasSem=raw.some((c)=>TURN_T.has(getTid(c))||Boolean(qs(c,TURN_H)));
+const turns=raw.filter((ch)=>{
+if(isCompEl(ch))return false;
+const tid=getTid(ch);
+return tid!=='load-older-messages-button'&&!(hasSem&&!tid&&ga(ch,'data-turn-idx')===null&&!elKids(ch).length&&!String(ch.textContent||'').trim());
 });
-const keepFrom = Math.max(0, turns.length - 2), activeSet = new Set();
-for (let i = 0; i < turns.length; i++) if (i >= keepFrom || ga(turns[i], 'data-ag-cs-streaming-turn') === '1' || ga(turns[i], 'data-ag-hp-active-turn') === '1') activeSet.add(turns[i]);
-return { convView, container, turns, activeSet };
+const keepFrom=Math.max(0,turns.length-2),activeSet=new Set();
+for(let i=0;i<turns.length;i++)if(i>=keepFrom||ga(turns[i],'data-ag-cs-streaming-turn')==='1'||ga(turns[i],'data-ag-hp-active-turn')==='1')activeSet.add(turns[i]);
+return{convView,container,turns,activeSet};
 }
-function resolveTurnContainerAndTurns(doc, cachedContainer) {
-if (cachedContainer?.isConnected) {
-let convView = null;
-for (let cur = cachedContainer, s = 0; cur && s < 10; cur = cur.parentElement, s++) {
-if (cur.isConnected === false) { convView = null; break; }
-if (getTid(cur) === 'conversation-view') { convView = cur; break; }
+function resolveTurnContainerAndTurns(doc,cachedContainer){
+if(cachedContainer?.isConnected){
+let convView=null;
+for(let cur=cachedContainer,s=0;cur&&s<10;cur=cur.parentElement,s++){
+if(cur.isConnected===false){convView=null;break;}
+if(getTid(cur)==='conversation-view'){convView=cur;break;}
 }
-if (convView) return buildTurnsFromContainer(convView, cachedContainer);
+if(convView)return mkTurns(convView,cachedContainer);
 }
-const convView = qs(doc, dt('conversation-view'));
-if (!convView) return { convView: null, container: null, turns: [], activeSet: new Set() };
-let container = qs(convView, dt('autoscroll-viewport'));
-if (!container || isComposerElement(container)) container = convView;
-for (let depth = 0; depth < 4; depth++) {
-const nonComp = elChildren(container).filter((c) => !isComposerElement(c));
-if (nonComp.length === 1 && isScrollWrapperCandidate(nonComp[0])) { container = nonComp[0]; continue; }
-if (nonComp.length > 1) {
-const turnHolders = nonComp.filter((c) => !TURN_TID_SET.has(getTid(c)) && qsa(c, TURN_HINT_SEL).length >= 2);
-if (turnHolders.length === 1 && nonComp.filter((c) => TURN_TID_SET.has(getTid(c)) || qs(c, TURN_HINT_SEL)).length === 1) { container = turnHolders[0]; continue; }
+const convView=qs(doc,dt('conversation-view'));
+if(!convView)return{convView:null,container:null,turns:[],activeSet:new Set()};
+let container=qs(convView,dt('autoscroll-viewport'));
+if(!container||isCompEl(container))container=convView;
+for(let d=0;d<4;d++){
+const nc=elKids(container).filter((c)=>!isCompEl(c));
+if(nc.length===1&&isWrapCand(nc[0])){container=nc[0];continue;}
+if(nc.length>1){
+const th=nc.filter((c)=>!TURN_T.has(getTid(c))&&qsa(c,TURN_H).length>=2);
+if(th.length===1&&nc.filter((c)=>TURN_T.has(getTid(c))||qs(c,TURN_H)).length===1){container=th[0];continue;}
 }
 break;
 }
-return buildTurnsFromContainer(convView, container);
+return mkTurns(convView,container);
 }
-const isChildOfActiveTurns = (turnNode, turnCtx) => {
-if (!turnNode || !turnCtx) return false;
-if (turnCtx.activeSet) return turnCtx.activeSet.has(turnNode);
-const ch = elChildren(turnCtx), idx = ch.indexOf(turnNode);
-return idx >= 0 && idx >= Math.max(0, ch.length - 2);
+const isActTurn=(node,tc)=>{
+if(!node||!tc)return false;
+if(tc.activeSet)return tc.activeSet.has(node);
+const ch=elKids(tc),idx=ch.indexOf(node);
+return idx>=0&&idx>=Math.max(0,ch.length-2);
 };
-const hasExemptRunningIndicator = (turn) => Boolean(turn && (hasAnyAttrOne(turn) || EXEMPT_RUN_TIDS.has(getTid(turn)) || qs(turn, `${RUNNING_INDICATOR_SEL},${ACTIVE_TURN_SEL}`)));
-function isElementExempt(el, doc, cachedTurnCtx = null) {
-if (!el) return true;
-const streamActive = ga(doc?.documentElement, ATTR_STREAM_ACTIVE) === '1';
-const turnCtx = streamActive ? (cachedTurnCtx || resolveTurnContainerAndTurns(doc)) : null;
-for (let cur = el, steps = 0; cur && steps < 64; steps++, cur = cur.parentElement || null) {
-const tid = getTid(cur), tag = String(cur.tagName || '').toUpperCase();
-if (hasAnyAttrOne(cur) || (ga(cur, 'data-ag-cs-glide-running') === '1' && hasClassToken(cur, 'ag-cs-sidebar-glide-pill')) || EXEMPT_RUN_TIDS.has(tid) || COMPOSER_TIDS.has(tid) || hasClassToken(cur, 'surface-composer-card') || tag === 'TEXTAREA' || tag === 'INPUT' || ga(cur, 'contenteditable') === 'true' || ga(cur, 'role') === 'textbox' || (streamActive && turnCtx && cur.parentElement === turnCtx.container && isChildOfActiveTurns(cur, turnCtx))) return true;
+const hasRunInd=(turn)=>Boolean(turn&&(hasExOne(turn)||EX_RUN.has(getTid(turn))||qs(turn,`${RUN_SEL},${ACT_SEL}`)));
+function isElementExempt(el,doc,cachedTc=null){
+if(!el)return true;
+const saOn=ga(doc?.documentElement,A_SACT)==='1';
+const tc=saOn?(cachedTc||resolveTurnContainerAndTurns(doc)):null;
+for(let cur=el,s=0;cur&&s<64;s++,cur=cur.parentElement||null){
+const tid=getTid(cur),tag=String(cur.tagName||'').toUpperCase();
+if(hasExOne(cur)||(ga(cur,'data-ag-cs-glide-running')==='1'&&hasCls(cur,'ag-cs-sidebar-glide-pill'))||EX_RUN.has(tid)||COMP_T.has(tid)||hasCls(cur,'surface-composer-card')||tag==='TEXTAREA'||tag==='INPUT'||ga(cur,'contenteditable')==='true'||ga(cur,'role')==='textbox'||(saOn&&tc&&cur.parentElement===tc.container&&isActTurn(cur,tc)))return true;
 }
 return false;
 }
-function mountHostPerfAccelerator(opts) {
-const o = opts && typeof opts === 'object' ? opts : {};
-const doc = o.doc || (typeof document !== 'undefined' ? document : null);
-const win = o.root || (typeof window !== 'undefined' ? window : globalThis);
-const state = { status: 'active', motionLevel: String(o.config?.motionLevel || 'ultra'), performanceMode: String(o.config?.performanceMode || 'balanced'), observedCount: 0, offscreenCount: 0, histTurnsCount: 0, streamingActive: false, winBlurred: false };
-let io = null, rootMo = null, viewMo = null, observedView = null, domBusUnsub = null, viewRaf = 0, viewTmr = 0;
-let hasInitialScan = false, lastTurnContainer = null, isWinBlurred = false, blurBound = false;
-let observedSet = new WeakSet(), lastIntersectingMap = new WeakMap();
-const trackedNodes = new Set(), offscreenNodes = new Set(), histNodes = new Set();
-const docRoot = () => doc?.documentElement || null;
-function syncBlurState() {
-const rootEl = docRoot();
-if (!rootEl || state.status !== 'active') return;
-const hidden = Boolean(doc?.hidden);
-syncFlag(rootEl, ATTR_HIDDEN, hidden);
-const blurred = Boolean(hidden || ga(rootEl, ATTR_WIN_BLUR) === '1' || isWinBlurred);
-syncFlag(rootEl, ATTR_BLUR, blurred && (state.performanceMode === 'performance' || ga(rootEl, ATTR_PERF_MODE) === 'performance'));
-if (blurred === state.winBlurred) return;
-state.winBlurred = blurred;
-const fnName = blurred ? 'pause' : 'resume';
-safe(() => { win?.__agPrismRippleHost?.[fnName]?.(); win?.__agPrismLivingStage?.[fnName]?.(); });
-safe(() => doc?.dispatchEvent?.(isFn(win?.CustomEvent) ? new win.CustomEvent(EV_BLUR, { detail: { blurred } }) : { type: EV_BLUR, detail: { blurred } }));
+function mountHostPerfAccelerator(opts){
+const o=opts&&typeof opts==='object'?opts:{};
+const doc=o.doc||(typeof document!=='undefined'?document:null);
+const win=o.root||(typeof window!=='undefined'?window:globalThis);
+const state={status:'active',motionLevel:String(o.config?.motionLevel||'ultra'),performanceMode:String(o.config?.performanceMode||'balanced'),observedCount:0,offscreenCount:0,histTurnsCount:0,streamingActive:false,winBlurred:false,yieldedToTheme:false};
+let io=null,rootMo=null,viewMo=null,observedView=null,domBusUnsub=null,viewRaf=0,viewTmr=0;
+let hasInit=false,lastTC=null,isBlur=false,blurBound=false;
+let obsSet=new WeakSet(),lastInt=new WeakMap();
+const tracked=new Set(),offSet=new Set(),histSet=new Set();
+const docRoot=()=>doc?.documentElement||null,isAct=()=>state.status==='active',busOf=()=>win?.__agPrismDomBus;
+const sT=(fn,ms)=>(win?.setTimeout||setTimeout)(fn,ms),cT=(id)=>(win?.clearTimeout||clearTimeout)(id);
+const extCv=()=>{const h=docRoot(),tid=ga(h,A_THM);return Boolean(tid&&tid!=='classic'&&(ga(h,A_TCV)==='1'||qs(doc,'.ag-br-turn-cv')));};
+function syncBlur(){
+const r=docRoot();
+if(!r||!isAct())return;
+const hidden=Boolean(doc?.hidden);
+syncFlag(r,A_HID,hidden);
+const blurred=Boolean(hidden||ga(r,A_WBLUR)==='1'||isBlur);
+syncFlag(r,A_BLUR,blurred&&(state.performanceMode==='performance'||ga(r,A_PMODE)==='performance'));
+if(blurred===state.winBlurred)return;
+state.winBlurred=blurred;
+const fn=blurred?'pause':'resume';
+safe(()=>{win?.__agPrismRippleHost?.[fn]?.();win?.__agPrismLivingStage?.[fn]?.();});
+safe(()=>doc?.dispatchEvent?.(isFn(win?.CustomEvent)?new win.CustomEvent(EV_BLUR,{detail:{blurred}}):{type:EV_BLUR,detail:{blurred}}));
 }
-const onWinBlur = () => { isWinBlurred = true; syncBlurState(); };
-const onWinFocus = () => { isWinBlurred = false; syncBlurState(); };
-const toggleBlurListeners = (on) => {
-const m = on ? 'addEventListener' : 'removeEventListener';
-safe(() => { win?.[m]?.('blur', onWinBlur); win?.[m]?.('focus', onWinFocus); doc?.[m]?.('visibilitychange', syncBlurState); });
+const onWinBlur=()=>{isBlur=true;syncBlur();};
+const onWinFocus=()=>{isBlur=false;syncBlur();};
+const bindBlur=(on)=>{
+const m=on?'addEventListener':'removeEventListener';
+safe(()=>{win?.[m]?.('blur',onWinBlur);win?.[m]?.('focus',onWinFocus);doc?.[m]?.('visibilitychange',syncBlur);});
 };
-function ensureStyleTag() {
-if (!isFn(doc?.getElementById)) return null;
-let el = doc.getElementById(STYLE_ID);
-if (!el && isFn(doc.createElement)) {
-el = doc.createElement('style'); el.id = STYLE_ID; sa(el, 'data-ag-prism-owned', '1'); el.textContent = HOST_PERF_CSS;
-(doc.head || doc.documentElement)?.appendChild?.(el);
-} else if (el && el.textContent !== HOST_PERF_CSS) el.textContent = HOST_PERF_CSS;
+function ensureStyle(){
+if(!isFn(doc?.getElementById))return null;
+let el=doc.getElementById(STYLE_ID);
+if(!el&&isFn(doc.createElement)){
+el=doc.createElement('style');el.id=STYLE_ID;sa(el,'data-ag-prism-owned','1');el.textContent=HOST_PERF_CSS;
+(doc.head||doc.documentElement)?.appendChild?.(el);
+}else if(el&&el.textContent!==HOST_PERF_CSS)el.textContent=HOST_PERF_CSS;
 return el;
 }
-function untrackNode(node, obs) {
-if (!node) return;
-safe(() => obs?.unobserve?.(node));
-observedSet.delete(node); lastIntersectingMap.delete(node); ra(node, ATTR_OFFSCREEN); offscreenNodes.delete(node); trackedNodes.delete(node);
+function untrack(node,obs){
+if(!node)return;
+safe(()=>obs?.unobserve?.(node));
+obsSet.delete(node);lastInt.delete(node);ra(node,A_OFF);offSet.delete(node);tracked.delete(node);
 }
-function reconcileOffscreenNode(el, turnCtx, exemptMemo) {
-if (!el) return;
-const isOffscreen = lastIntersectingMap.get(el) === false;
-let exempt = false;
-if (isOffscreen) {
-exempt = exemptMemo?.has(el) ? exemptMemo.get(el) : isElementExempt(el, doc, turnCtx);
-if (exemptMemo && !exemptMemo.has(el)) exemptMemo.set(el, exempt);
+function reconcileOne(el,tc,em){
+if(!el)return;
+const isOff=lastInt.get(el)===false;
+let ex=false;
+if(isOff){
+ex=em?.has(el)?em.get(el):isElementExempt(el,doc,tc);
+if(em&&!em.has(el))em.set(el,ex);
 }
-const off = isOffscreen && !exempt;
-syncFlag(el, ATTR_OFFSCREEN, off);
-if (off) offscreenNodes.add(el); else offscreenNodes.delete(el);
-state.offscreenCount = offscreenNodes.size;
+const off=isOff&&!ex;
+syncFlag(el,A_OFF,off);
+if(off)offSet.add(el);else offSet.delete(el);
+state.offscreenCount=offSet.size;
 }
-function reconcileAllTracked(turnCtx) {
-const exemptMemo = new WeakMap();
-for (const node of trackedNodes) reconcileOffscreenNode(node, turnCtx, exemptMemo);
+function reconcileAll(tc){
+const em=new WeakMap();
+for(const n of tracked)reconcileOne(n,tc,em);
 }
-function onIntersect(entries) {
-if (state.status !== 'active' || !Array.isArray(entries)) return;
-const turnCtx = resolveTurnContainerAndTurns(doc), exemptMemo = new WeakMap();
-for (const entry of entries) {
-const target = entry?.target;
-if (!target || !trackedNodes.has(target)) continue;
-lastIntersectingMap.set(target, Boolean(entry.isIntersecting));
-reconcileOffscreenNode(target, turnCtx, exemptMemo);
+function onIntersect(entries){
+if(!isAct()||state.yieldedToTheme||!Array.isArray(entries))return;
+const tc=resolveTurnContainerAndTurns(doc),em=new WeakMap();
+for(const e of entries){
+const t=e?.target;
+if(!t||!tracked.has(t))continue;
+lastInt.set(t,Boolean(e.isIntersecting));
+reconcileOne(t,tc,em);
 }
 }
-function ensureIo() {
-if (io || state.status !== 'active') return io;
-const IO = win?.IntersectionObserver || (typeof IntersectionObserver !== 'undefined' ? IntersectionObserver : null);
-if (!isFn(IO)) return null;
-safe(() => {
-const currentIo = new IO((entries) => { if (io === currentIo && state.status === 'active') onIntersect(entries); }, { rootMargin: '120px 0px', threshold: 0 });
-io = currentIo; observedSet = new WeakSet();
+function ensureIo(){
+if(io||!isAct()||state.yieldedToTheme)return io;
+const IO=win?.IntersectionObserver||(typeof IntersectionObserver!=='undefined'?IntersectionObserver:null);
+if(!isFn(IO))return null;
+safe(()=>{
+const cur=new IO((entries)=>{if(io===cur&&isAct())onIntersect(entries);},{rootMargin:'120px 0px',threshold:0});
+io=cur;obsSet=new WeakSet();
 });
 return io;
 }
-const clrSetAttr = (list, attr) => { for (const node of list) ra(node, attr); };
-const discMo = (mo) => { if (mo) safe(() => mo.disconnect?.()); return null; };
-const clrView = () => {
-if (viewRaf) { safe(() => win?.cancelAnimationFrame?.(viewRaf)); viewRaf = 0; }
-if (viewTmr) { safe(() => (win?.clearTimeout || clearTimeout)(viewTmr)); viewTmr = 0; }
+const clrAttr=(list,a)=>{for(const n of list)ra(n,a);};
+const discMo=(mo)=>{if(mo)safe(()=>mo.disconnect?.());return null;};
+const clrView=()=>{
+if(viewRaf){safe(()=>win?.cancelAnimationFrame?.(viewRaf));viewRaf=0;}
+if(viewTmr){safe(()=>cT(viewTmr));viewTmr=0;}
 };
-const pickTurnContainer=(tc)=>(tc.turns.length?(tc.container||tc.convView||null):null);
-const resyncTurns=()=>{const t=resolveTurnContainerAndTurns(doc);syncStreamingState(t);return t;};
-const isBusGuarded=()=>Boolean(win?.__agPrismDomBus?.isTransitionGuarded?.());
-let lastViewFlushAt=0;
+const pickTC=(tc)=>(tc.turns.length?(tc.container||tc.convView||null):null);
+const resyncTurns=()=>{const t=resolveTurnContainerAndTurns(doc);syncStream(t);return t;};
+const isGuarded=()=>Boolean(busOf()?.isTransitionGuarded?.());
+let lastFlushAt=0;
 const flushView=()=>{
-viewRaf=viewTmr=0;if(state.status!=='active')return;
-if(isBusGuarded()){viewTmr=(win?.setTimeout||setTimeout)(flushView,160);return;}
+viewRaf=viewTmr=0;if(!isAct())return;
+if(extCv()){yieldScan();return;}
+if(isGuarded()){viewTmr=sT(flushView,160);return;}
 const now=Date.now();
-if(state.streamingActive&&lastViewFlushAt&&now-lastViewFlushAt<120){viewTmr=(win?.setTimeout||setTimeout)(flushView,120);return;}
-lastViewFlushAt=now;reconcileAllTracked(resyncTurns());
+if(state.streamingActive&&lastFlushAt&&now-lastFlushAt<120){viewTmr=sT(flushView,120);return;}
+lastFlushAt=now;reconcileAll(resyncTurns());
 };
-const detachViewObserver = () => { clrView(); viewMo = discMo(viewMo); observedView = null; };
-const clearHistSet = () => { clrSetAttr(histNodes, ATTR_HIST); histNodes.clear(); };
-function clearHistMarks() {
-detachViewObserver(); clearHistSet(); clrSetAttr(qsa(doc, `[${ATTR_HIST}]`), ATTR_HIST);
-ra(docRoot(), ATTR_STREAMING); state.histTurnsCount = 0; state.streamingActive = false;
+const detachViewMo=()=>{clrView();viewMo=discMo(viewMo);observedView=null;};
+const clearHistSet=()=>{clrAttr(histSet,A_HIST);histSet.clear();};
+function clearHistMarks(){
+detachViewMo();clearHistSet();clrAttr(qsa(doc,`[${A_HIST}]`),A_HIST);
+ra(docRoot(),A_STR);state.histTurnsCount=0;state.streamingActive=false;
 }
-function syncStreamingState(turnCtxArg = null) {
-if (state.status !== 'active' || !doc) return null;
-const rootEl = docRoot();
-if (ga(rootEl, ATTR_STREAM_ACTIVE) !== '1') { clearHistMarks(); return null; }
-state.streamingActive = true; syncFlag(rootEl, ATTR_STREAMING, true);
-const turnCtx = turnCtxArg || resolveTurnContainerAndTurns(doc);
-const targetContainer = turnCtx.container || turnCtx.convView || null;
-attachViewObserver(targetContainer);
-if (!targetContainer) { clearHistSet(); state.histTurnsCount = 0; return turnCtx; }
-const turns = turnCtx.turns, keepFrom = Math.max(0, turns.length - 2), nextHist = new Set();
-for (let i = 0; i < keepFrom; i++) if (turns[i] && !hasExemptRunningIndicator(turns[i])) nextHist.add(turns[i]);
-for (const prev of histNodes) if (!nextHist.has(prev)) ra(prev, ATTR_HIST);
-for (const node of nextHist) syncFlag(node, ATTR_HIST, true);
-for (let i = keepFrom; i < turns.length; i++) syncFlag(turns[i], ATTR_HIST, false);
-histNodes.clear();
-for (const node of nextHist) histNodes.add(node);
-state.histTurnsCount = histNodes.size;
-return turnCtx;
+function detachScan(){
+io=discMo(io);obsSet=new WeakSet();detachViewMo();
+if(domBusUnsub){safe(domBusUnsub);domBusUnsub=null;}
+safe(()=>busOf()?.cancelTask?.('hp:route-scan'));
 }
-const observeTrackEl=(obs,el)=>{if(obs&&!observedSet.has(el))safe(()=>{obs.observe(el);observedSet.add(el);});};
-const getMoCtor=()=>win?.MutationObserver||(typeof MutationObserver!=='undefined'?MutationObserver:null);
-const syncCounts=()=>{state.observedCount=trackedNodes.size;state.offscreenCount=offscreenNodes.size;};
-function scanAnimations(tArg=null,scoped=false){
-if(state.status!=='active'||!doc)return;
+function yieldScan(){
+state.yieldedToTheme=true;detachScan();
+if(tracked.size){clrAttr(tracked,A_OFF);offSet.clear();tracked.clear();lastInt=new WeakMap();}
+if(histSet.size||state.streamingActive)clearHistMarks();
+lastTC=null;syncCounts();
+}
+function syncStream(tcArg=null){
+if(!isAct()||!doc)return null;
+if(extCv()){yieldScan();return null;}
+const r=docRoot();
+if(ga(r,A_SACT)!=='1'){clearHistMarks();return null;}
+state.streamingActive=true;syncFlag(r,A_STR,true);
+const tc=tcArg||resolveTurnContainerAndTurns(doc);
+const target=tc.container||tc.convView||null;
+attachViewMo(target);
+if(!target){clearHistSet();state.histTurnsCount=0;return tc;}
+const turns=tc.turns,keep=Math.max(0,turns.length-2),next=new Set();
+for(let i=0;i<keep;i++)if(turns[i]&&!hasRunInd(turns[i]))next.add(turns[i]);
+for(const p of histSet)if(!next.has(p))ra(p,A_HIST);
+for(const n of next)syncFlag(n,A_HIST,true);
+for(let i=keep;i<turns.length;i++)syncFlag(turns[i],A_HIST,false);
+histSet.clear();
+for(const n of next)histSet.add(n);
+state.histTurnsCount=histSet.size;
+return tc;
+}
+const obsEl=(obs,el)=>{if(obs&&!obsSet.has(el))safe(()=>{obs.observe(el);obsSet.add(el);});};
+const getMo=()=>win?.MutationObserver||(typeof MutationObserver!=='undefined'?MutationObserver:null);
+const syncCounts=()=>{state.observedCount=tracked.size;state.offscreenCount=offSet.size;};
+function scanAnims(tArg=null,scoped=false){
+if(!isAct()||!doc)return;
+if(extCv()){yieldScan();return;}
 const obs=ensureIo(),tc=tArg||resolveTurnContainerAndTurns(doc);
-lastTurnContainer=pickTurnContainer(tc);hasInitialScan=true;
-const live=new Set([...qsa(scoped&&tc.convView?tc.convView:doc,ANIM_SELECTOR),...qsa(tc.convView||doc,'[aria-expanded="false"]')].filter(matchesTrackSelector)),em=new WeakMap();
-for(const p of[...trackedNodes])if(!live.has(p)||p.isConnected===false)untrackNode(p,obs);
-for(const el of live){trackedNodes.add(el);reconcileOffscreenNode(el,tc,em);observeTrackEl(obs,el);}
+lastTC=pickTC(tc);hasInit=true;
+const live=new Set([...qsa(scoped&&tc.convView?tc.convView:doc,ANIM_SELECTOR),...qsa(tc.convView||doc,'[aria-expanded="false"]')].filter(isTrackEl)),em=new WeakMap();
+for(const p of[...tracked])if(!live.has(p)||p.isConnected===false)untrack(p,obs);
+for(const el of live){tracked.add(el);reconcileOne(el,tc,em);obsEl(obs,el);}
 syncCounts();
 }
 function scanNow(){
-if(state.status!=='active')return getStatus();
-ensureStyleTag();
-const rootEl=docRoot();
-syncFlag(rootEl,ATTR_HOST_PERF,true);syncFlag(rootEl,ATTR_PUBLIC_HP,true);syncBlurState();
-scanAnimations(resyncTurns());
+if(!isAct())return getStatus();
+ensureStyle();
+const r=docRoot();
+syncFlag(r,A_HP,true);syncFlag(r,A_PUB,true);syncBlur();
+if(extCv()){yieldScan();return getStatus();}
+state.yieldedToTheme=false;
+scanAnims(resyncTurns());
 return getStatus();
 }
-function attachViewObserver(targetContainer){
-if(!targetContainer||state.status!=='active'){detachViewObserver();return;}
-if(observedView===targetContainer&&viewMo)return;
-detachViewObserver();
-const MO=getMoCtor();
+function attachViewMo(target){
+if(!target||!isAct()||state.yieldedToTheme){detachViewMo();return;}
+if(observedView===target&&viewMo)return;
+detachViewMo();
+const MO=getMo();
 if(!isFn(MO))return;
 safe(()=>{
 viewMo=new MO(()=>{
-if(state.status!=='active'||viewRaf||viewTmr)return;
+if(!isAct()||viewRaf||viewTmr)return;
 if(isFn(win?.requestAnimationFrame))viewRaf=win.requestAnimationFrame(flushView);
-else viewTmr=(win?.setTimeout||setTimeout)(flushView,16);
+else viewTmr=sT(flushView,16);
 });
-viewMo.observe(targetContainer,{childList:true});observedView=targetContainer;
+viewMo.observe(target,{childList:true});observedView=target;
 });
 }
-function collectAnimInSubtree(node,outSet){
+function collectSub(node,out){
 if(!node||(node.nodeType&&node.nodeType!==1))return;
-if(matchesTrackSelector(node))outSet.add(node);
-for(const el of qsa(node,TRACK_SELECTOR))if(matchesTrackSelector(el))outSet.add(el);
+if(isTrackEl(node))out.add(node);
+for(const el of qsa(node,TRACK_SEL))if(isTrackEl(el))out.add(el);
 }
-function handleDomBusRecords(recs){
-if(state.status!=='active'||!doc)return;
-if(!hasInitialScan){scanNow();return;}
-if(isBusGuarded()){
-const b0=win?.__agPrismDomBus;
-if(isFn(b0?.scheduleTask))b0.scheduleTask('hp:route-scan',()=>state.status==='active'&&!isBusGuarded()&&scanAnimations(resolveTurnContainerAndTurns(doc),true),{priority:'background',delay:180});
+function onBusRecs(recs){
+if(!isAct()||!doc)return;
+if(extCv()){yieldScan();return;}
+if(!hasInit){scanNow();return;}
+const b=busOf();
+if(isGuarded()){
+if(isFn(b?.scheduleTask))b.scheduleTask('hp:route-scan',()=>isAct()&&!isGuarded()&&!extCv()&&scanAnims(resolveTurnContainerAndTurns(doc),true),{priority:'background',delay:180});
 return;
 }
 const list=Array.isArray(recs)?recs:[];
-const turnCtx=resolveTurnContainerAndTurns(doc,lastTurnContainer?.isConnected?lastTurnContainer:null);
-const nextContainer=pickTurnContainer(turnCtx);
-if(state.streamingActive||ga(doc.documentElement,ATTR_STREAM_ACTIVE)==='1')syncStreamingState(turnCtx);
-if(nextContainer!==lastTurnContainer){
-lastTurnContainer=nextContainer;
-const b=win?.__agPrismDomBus;
-if(isFn(b?.scheduleTask))b.scheduleTask('hp:route-scan',()=>state.status==='active'&&scanAnimations(resolveTurnContainerAndTurns(doc),true),{priority:'background'});
-else scanAnimations(turnCtx,true);
+const tc=resolveTurnContainerAndTurns(doc,lastTC?.isConnected?lastTC:null);
+const nextC=pickTC(tc);
+if(state.streamingActive||ga(doc.documentElement,A_SACT)==='1')syncStream(tc);
+if(nextC!==lastTC){
+lastTC=nextC;
+if(isFn(b?.scheduleTask))b.scheduleTask('hp:route-scan',()=>isAct()&&!extCv()&&scanAnims(resolveTurnContainerAndTurns(doc),true),{priority:'background'});
+else scanAnims(tc,true);
 return;
 }
-const obs=ensureIo(),toAdd=new Set(),toRemove=new Set(),toReconcile=new Set();
-let needsStreamResync=false;
+const obs=ensureIo(),toAdd=new Set(),toRem=new Set(),toRec=new Set();
+let resync=false;
 for(const m of list){
 if(!m)continue;
 if(m.type==='childList'){
-const scanNodes=(nodes,out,chk)=>{
+const walk=(nodes,out,chk)=>{
 for(const nd of nodes||[]){
 if(chk&&(!nd||nd.isConnected===false))continue;
-collectAnimInSubtree(nd,out);
-if(state.streamingActive&&!needsStreamResync&&hasExemptRunningIndicator(nd))needsStreamResync=true;
+collectSub(nd,out);
+if(state.streamingActive&&!resync&&hasRunInd(nd))resync=true;
 }
 };
-scanNodes(m.removedNodes,toRemove,0);scanNodes(m.addedNodes,toAdd,1);
-if(state.streamingActive&&m.target&&(m.target===nextContainer||m.target===turnCtx.convView))needsStreamResync=true;
+walk(m.removedNodes,toRem,0);walk(m.addedNodes,toAdd,1);
+if(state.streamingActive&&m.target&&(m.target===nextC||m.target===tc.convView))resync=true;
 }else if(m.type==='attributes'&&m.target){
-const tgt=m.target;
+const t=m.target;
 if(m.attributeName==='aria-expanded'){
-if(matchesTrackSelector(tgt)){
-if(!trackedNodes.has(tgt)&&tgt.isConnected!==false)toAdd.add(tgt);
-else if(trackedNodes.has(tgt))toReconcile.add(tgt);
-}else if(trackedNodes.has(tgt)&&!matchesAnimSelector(tgt))toRemove.add(tgt);
+if(isTrackEl(t)){
+if(!tracked.has(t)&&t.isConnected!==false)toAdd.add(t);
+else if(tracked.has(t))toRec.add(t);
+}else if(tracked.has(t)&&!isAnimEl(t))toRem.add(t);
 }else{
-if(trackedNodes.has(tgt))toReconcile.add(tgt);
-for(const el of qsa(tgt,TRACK_SELECTOR))if(matchesTrackSelector(el)){
-if(trackedNodes.has(el))toReconcile.add(el);else if(el.isConnected!==false)toAdd.add(el);
+if(tracked.has(t))toRec.add(t);
+for(const el of qsa(t,TRACK_SEL))if(isTrackEl(el)){
+if(tracked.has(el))toRec.add(el);else if(el.isConnected!==false)toAdd.add(el);
 }
 }
-if(state.streamingActive&&STREAM_RESYNC_ATTRS.has(m.attributeName))needsStreamResync=true;
+if(state.streamingActive&&STR_ATTRS.has(m.attributeName))resync=true;
 }
 }
-if(needsStreamResync)syncStreamingState(turnCtx);
-for(const prev of[...trackedNodes])if((prev.isConnected===false||toRemove.has(prev))&&!toAdd.has(prev))untrackNode(prev,obs);
-const exemptMemo=new WeakMap();
-for(const el of toAdd){if(el.isConnected!==false){trackedNodes.add(el);observeTrackEl(obs,el);toReconcile.add(el);}}
-if(needsStreamResync)for(const node of trackedNodes)toReconcile.add(node);
-for(const el of toReconcile)if(trackedNodes.has(el))reconcileOffscreenNode(el,turnCtx,exemptMemo);
+if(resync)syncStream(tc);
+for(const p of[...tracked])if((p.isConnected===false||toRem.has(p))&&!toAdd.has(p))untrack(p,obs);
+const em=new WeakMap();
+for(const el of toAdd){if(el.isConnected!==false){tracked.add(el);obsEl(obs,el);toRec.add(el);}}
+if(resync)for(const n of tracked)toRec.add(n);
+for(const el of toRec)if(tracked.has(el))reconcileOne(el,tc,em);
 syncCounts();
 }
 function attachObservers(){
-const rootEl=docRoot();
-if(state.status!=='active'||!rootEl)return;
-const MO=getMoCtor();
+const r=docRoot();
+if(!isAct()||!r)return;
+const MO=getMo();
 if(!rootMo&&isFn(MO)){
 safe(()=>{
 rootMo=new MO(()=>{
-if(state.status!=='active')return;
-syncBlurState();
-if(isBusGuarded())return;
-const turnCtx=resyncTurns();
-if(pickTurnContainer(turnCtx)!==lastTurnContainer||!hasInitialScan){scanAnimations(turnCtx);return;}
-reconcileAllTracked(turnCtx);
+if(!isAct())return;
+syncBlur();
+if(extCv()){yieldScan();return;}
+if(state.yieldedToTheme){state.yieldedToTheme=false;attachObservers();scanNow();return;}
+if(isGuarded())return;
+const tc=resyncTurns();
+if(pickTC(tc)!==lastTC||!hasInit){scanAnims(tc);return;}
+reconcileAll(tc);
 });
-rootMo.observe(rootEl,{attributes:true,attributeFilter:[ATTR_STREAM_ACTIVE,ATTR_WIN_BLUR,ATTR_PERF_MODE]});
+rootMo.observe(r,{attributes:true,attributeFilter:[A_SACT,A_WBLUR,A_PMODE,A_THM,A_TCV]});
 });
 }
-if(!blurBound){blurBound=true;toggleBlurListeners(true);}
-const bus=win?.__agPrismDomBus;
-if(!domBusUnsub&&isFn(bus?.subscribe)){
+if(!blurBound){blurBound=true;bindBlur(true);}
+if(extCv())return;
+const b=busOf();
+if(!domBusUnsub&&isFn(b?.subscribe)){
 safe(()=>{
-domBusUnsub=bus.subscribe('host-perf-accelerator',handleDomBusRecords,{
+domBusUnsub=b.subscribe('host-perf-accelerator',onBusRecs,{
 doc,win,priority:'low',throttleMs:60,
-observeOptions:{childList:true,subtree:true,attributes:true,attributeFilter:BUS_ATTR_FILTER},
+observeOptions:{childList:true,subtree:true,attributes:true,attributeFilter:BUS_FLT},
 });
 });
 }
 }
 function detachObservers(){
-io=discMo(io);observedSet=new WeakSet();rootMo=discMo(rootMo);detachViewObserver();
-if(domBusUnsub){safe(domBusUnsub);domBusUnsub=null;}
-safe(()=>win?.__agPrismDomBus?.cancelTask?.('hp:route-scan'));
-if(blurBound){blurBound=false;toggleBlurListeners(false);}
+detachScan();rootMo=discMo(rootMo);
+if(blurBound){blurBound=false;bindBlur(false);}
 }
 function destroy(){
 if(state.status==='destroyed')return getStatus();
-state.status='destroyed';isWinBlurred=false;state.winBlurred=false;
-detachObservers();clrSetAttr(trackedNodes,ATTR_OFFSCREEN);
-offscreenNodes.clear();trackedNodes.clear();lastIntersectingMap=new WeakMap();
-hasInitialScan=false;lastTurnContainer=null;clearHistMarks();
+state.status='destroyed';isBlur=false;state.winBlurred=false;
+detachObservers();clrAttr(tracked,A_OFF);
+offSet.clear();tracked.clear();lastInt=new WeakMap();
+hasInit=false;lastTC=null;clearHistMarks();
 safe(()=>win?.__agPrismHostMediaReclaim?.destroy?.());
-clrSetAttr(qsa(doc,`[${ATTR_OFFSCREEN}]`),ATTR_OFFSCREEN);
+clrAttr(qsa(doc,`[${A_OFF}]`),A_OFF);
 safe(()=>doc?.getElementById?.(STYLE_ID)?.remove?.());
-for(const attr of[ATTR_STREAMING,ATTR_HOST_PERF,ATTR_PUBLIC_HP,ATTR_BLUR,ATTR_HIDDEN])ra(docRoot(),attr);
+for(const a of[A_STR,A_HP,A_PUB,A_BLUR,A_HID])ra(docRoot(),a);
 state.observedCount=state.offscreenCount=state.histTurnsCount=0;state.streamingActive=false;
 return getStatus();
 }
@@ -406,7 +425,7 @@ if(!isEnabledCfg(cfg))return destroy();
 state.status='active';
 state.motionLevel=String(cfg.motionLevel||state.motionLevel||'ultra');
 state.performanceMode=String(cfg.performanceMode||state.performanceMode||'balanced');
-if(state.performanceMode!=='performance')ra(docRoot(),ATTR_BLUR);
+if(state.performanceMode!=='performance')ra(docRoot(),A_BLUR);
 attachObservers();safe(()=>win?.__agPrismHostMediaReclaim?.sync?.(cfg));
 return scanNow();
 }

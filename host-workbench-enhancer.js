@@ -1110,17 +1110,20 @@ const activeOvRun = new Set();
 const isOvVis = (el) => !!(el && el.isConnected !== false && !el.hidden && ga(el, 'aria-hidden') !== 'true' && ga(el, 'data-state') !== 'closed' && !ha(el, 'data-ending-style') && el.style?.display !== 'none' && el.style?.visibility !== 'hidden' && !/(?:^|\s)(?:hidden|invisible|opacity-0|pointer-events-none)(?:\s|$)/.test(el.className || ''));
 const AMB_SEL = '[data-testid="subagent-node"],[data-testid="running-row"],[data-testid="background-task-row"],[data-testid="step-plan"],[data-testid="overview-panel"],[data-ag-cs-overview-shell="1"]';
 const isBorealisTheme = () => { const id = ga(doc?.documentElement, 'data-ag-theme-id'); return !!(id && id !== 'classic'); };
+let hadAmbMarks = true, hadRemIcons = true;
 function syncAmb(force = false, scanScopes = null) {
 if (isDead() || !doc?.querySelectorAll) return;
 if (isBorealisTheme()) {
 ambT = clrT(ambT);
-getCachedFiberSubagents(doc, force);
+if (!hadAmbMarks && !activeOvRun.size) return;
+hadAmbMarks = false;
 const RA = ['data-ag-sub-running', 'data-ag-sp-running', 'data-ag-sub-sec-running', 'data-ag-overview-running'];
 if (activeOvRun.size || qs(doc, RA.map((a) => `[${a}]`).join())) {
 mut(() => { for (const a of RA) qa(doc, `[${a}]`).forEach((el) => clrA(el, a)); activeOvRun.clear(); });
 }
 return;
 }
+hadAmbMarks = true;
 const now = getNow(), wMs = getDomBus()?.isStreaming?.() ? 250 : 120;
 if (!force && now - lastAmbAt < wMs) {
 if (!ambT) { ambT = setTimeout(() => { ndT.delete(ambT); ambT = 0; syncAmb(true); }, Math.max(16, wMs - (now - lastAmbAt))); ndT.add(ambT); }
@@ -1331,7 +1334,7 @@ qa(doc, '[data-ag-remote-icon-state]').forEach((n) => ra(n, 'data-ag-remote-icon
 function syncNativeRemoteProjectIcons() {
 if (isDead() || !doc?.querySelectorAll) return;
 const ext = isBorealisTheme();
-if (ext) clrRemIcons();
+if (ext) { if (hadRemIcons) { hadRemIcons = false; clrRemIcons(); } } else hadRemIcons = true;
 const hs = qa(doc, '[data-testid="project-header"][data-project-icon="cloud"],[data-testid="project-header"][data-project-icon="remote_control"]');
 if (!hs.length) return;
 mut(() => {
@@ -1513,7 +1516,7 @@ if (isFull || flags.c || flags.l || flags.r || flags.s) syncCascadeChange(true);
 if (isFull || flags.t || flags.r || flags.l) syncSidecar(false);
 if (isFull || flags.c || flags.l || flags.b || flags.r || flags.t || langChanged) { syncCodeBlocks(scanScopes, activeConv); syncNavRails(); syncFloor(); }
 if (isBorealisTheme()) {
-if (activeOvRun.size || qs(doc, '[data-ag-sub-running],[data-ag-sp-running],[data-ag-sub-sec-running],[data-ag-overview-running]')) syncAmb(true);
+if (hadAmbMarks || activeOvRun.size) syncAmb(true);
 } else if (isFull || flags.o || flags.c || flags.l || flags.b || flags.r || flags.t || langChanged) {
 syncAmb(!!(isFull || flags.o), flags?.o ? null : scanScopes);
 }
@@ -1546,7 +1549,7 @@ ifSz = new WeakMap();
 try { iframeRo?.disconnect?.(); } catch {}
 iframeRo = null;
 pruneUnsubs(nrUns, true, bRails);
-olSig = ''; olActI = -1; olActB = null; olBtns.clear(); activeOvRun.clear(); lastOutModRes = lastOutModRail = null;
+olSig = ''; olActI = -1; olActB = null; olBtns.clear(); activeOvRun.clear(); lastOutModRes = lastOutModRail = null; hadAmbMarks = hadRemIcons = true;
 if (doc?.querySelectorAll) {
 mut(() => {
 qa(doc, '.ag-cs-code-fold-btn,.ag-cs-nav-outline-popover,.ag-cs-nav-outline-trigger,.ag-cs-sb-more-wrap').forEach((n) => n.remove());
