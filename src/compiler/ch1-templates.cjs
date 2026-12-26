@@ -135,10 +135,18 @@ function createCh1Templates({
 
   function loadLocalesModuleFresh() {
     const locPath = path.join(rootDir, 'i18n-locales.js');
-    if (!fs.existsSync(locPath)) return null;
+    const packPaths = ['i18n-tr-locale.js', 'i18n-vi-locale.js', 'i18n-pt-br-locale.js'].map((f) => path.join(rootDir, 'src', 'runtime', f));
     try {
-      const packPaths = ['i18n-tr-locale.js', 'i18n-vi-locale.js', 'i18n-pt-br-locale.js'].map((f) => path.join(rootDir, 'src', 'runtime', f));
-      const sig = [locPath, ...packPaths].map((p) => (fs.existsSync(p) ? getFileSig(p) : 'none')).join('|');
+      const sigParts = [];
+      for (const p of [locPath, ...packPaths]) {
+        try {
+          sigParts.push(getFileSig(p));
+        } catch (err) {
+          if (p === locPath) return null;
+          sigParts.push('none');
+        }
+      }
+      const sig = sigParts.join('|');
       if (_localesFreshCache.sig === sig && _localesFreshCache.mod) {
         return _localesFreshCache.mod;
       }

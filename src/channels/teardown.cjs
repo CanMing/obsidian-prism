@@ -58,7 +58,7 @@ ${Object.values(channelTeardowns.CHANNEL_TEARDOWN_MAP).map((expr) => `  try { ${
   }
   delete globalThis.__agCsUiMain;
   for (const k of [
-    '__agPrism', '__agClaudeStyle', '__agCsI18n', '__agSP', '__agM', '__agCsLocales',
+    '__agPrism', '__agPrismBootCore', '__agClaudeStyle', '__agCsI18n', '__agSP', '__agM', '__agCsLocales',
     '__agPrismRendererRpc', '__agPrismLazyQuota', '__agPrismMetricsLast', '__agPrismMetricsInflight',
     '__agPrismMetricsResolve', '__agPrismRepoBridge', '__agPrismRepoResolve',
     '__agPrismThoughtBridge', '__agPrismThoughtOnChunk', '__agPrismThoughtResolve',

@@ -318,8 +318,9 @@ function writeFileAtomicNoSymlinkSync(filePath, data, opts = null) {
   }
 }
 
-function getFileSig(filePath) {
-  const st = fs.statSync(filePath);
+function getFileSig(filePath, statFn = fs.statSync) {
+  const fn = typeof statFn === 'function' ? statFn : fs.statSync;
+  const st = fn(filePath);
   return `${st.mtimeMs}:${st.size}`;
 }
 

@@ -107,7 +107,13 @@ function buildSyncRootFiles(rootDir = REPO_ROOT_DIR) {
   return out;
 }
 
-const SYNC_ROOT_FILES = buildSyncRootFiles(REPO_ROOT_DIR);
+let _syncRootFilesCache = null;
+function getSyncRootFiles() {
+  if (!_syncRootFilesCache) {
+    _syncRootFilesCache = buildSyncRootFiles(REPO_ROOT_DIR);
+  }
+  return _syncRootFilesCache;
+}
 
 function minifyEmbeddedGlslTemplates(src) {
   if (!src.includes('#version 300 es')) return src;
@@ -695,11 +701,10 @@ function foldStaticCssConstTokens(tokens) {
   return out;
 }
 
-module.exports = {
+const partPreprocessExports = {
   DEFERRED_ROOT_MODULES,
   RUNTIME_PARTS,
   SYNC_SUBDIRS,
-  SYNC_ROOT_FILES,
   buildSyncRootFiles,
   minifyEmbeddedGlslTemplates,
   stripJsFunctionsByName,
@@ -709,3 +714,11 @@ module.exports = {
   desugarInterpolatedTemplateTokens,
   foldStaticCssConstTokens,
 };
+
+Object.defineProperty(partPreprocessExports, 'SYNC_ROOT_FILES', {
+  enumerable: true,
+  configurable: true,
+  get: getSyncRootFiles,
+});
+
+module.exports = partPreprocessExports;

@@ -720,6 +720,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     invalidateBundleCacheRootCache,
     beginStatEpoch,
     endStatEpoch,
+    statFileSync: statFileWithSelfMemo,
     getBundleSourceFiles,
     getBundleSourceStatsMeta,
     getChannelSourceStatsMeta,
