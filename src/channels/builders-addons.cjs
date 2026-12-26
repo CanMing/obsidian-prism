@@ -105,7 +105,7 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
             });
             if (pk && Buffer.byteLength(pk, 'utf8') + 20 < Buffer.byteLength(minClient, 'utf8') + Buffer.byteLength(minSettingsUi, 'utf8')) {
               new vm.Script(pk, { filename: 'thought-bundle.js' });
-              return { minClient: pk, minSettingsUi: '0', codeHash: computeHash(pk) };
+              return { minClient: pk, minSettingsUi: '0', codeHash: computeHash(`${pk}\n0`) };
             }
           }
         } catch {}
