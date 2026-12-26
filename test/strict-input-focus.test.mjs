@@ -673,3 +673,62 @@ test('10. Selection popup Quote & Side Question buttons authorize composer focus
 
   guard.destroy();
 });
+
+test('11. Touchscreen >=1800ms auth window survives synthetic mousedown & TextInputHost focusout, plus 1500ms-debounced healWindowFocus after blur/native menu', () => {
+  const env = createFocusEnv();
+  const healCalls = [];
+  env.win.__agPrismOmniBridge = {
+    healWindowFocus: (opts) => { healCalls.push(opts); return Promise.resolve({ ok: true, healed: true }); },
+  };
+  let docFocused = true;
+  env.doc.hasFocus = () => docFocused;
+
+  const dispatchDocEv = (target, evObj) => {
+    for (const h of env.docListeners.get(evObj.type) || []) h({ target, composedPath: () => [target], ...evObj });
+  };
+  const guard = strictFocus.mountStrictInputFocus({ win: env.win, doc: env.doc, now: env.getNow });
+
+  try {
+    // 1) Touch tap grants >= 1800ms window and synthetic mousedown 20ms later does NOT shrink it to 1000ms
+    dispatchDocEv(env.mainEditor, { type: 'pointerdown', pointerType: 'touch' });
+    env.advance(20);
+    env.triggerMouseDown(env.mainEditor);
+    env.mainEditor.focus();
+    assert.equal(env.doc.activeElement, env.mainEditor);
+
+    // Transient focusout at t+400ms (Windows TextInputHost.exe popup) does NOT clear authorizedInputEl or trigger blur
+    env.advance(400);
+    dispatchDocEv(env.mainEditor, { type: 'focusout', relatedTarget: null });
+    env.advance(1100); // total 1520ms > 1000ms mouse window, still < 1800ms touch window!
+    env.triggerAutoFocus(env.mainEditor);
+    assert.equal(env.doc.activeElement, env.mainEditor, 'focusin at t+1520ms inside 1800ms touch window must NOT call blur()');
+    assert.equal(guard.getStats().blockedCount, 0);
+
+    // After >1800ms expires and focus leaves composer, unauthorized stealback is still blocked
+    env.mainEditor.blur();
+    env.advance(500);
+    env.mainEditor.focus();
+    assert.equal(env.doc.activeElement, env.doc.body, 'touch auth window must expire cleanly after 1800ms');
+
+    // 2) Sidebar native contextmenu sets dirty flag -> next touch tap calls healWindowFocus once & debounces 1500ms
+    dispatchDocEv(env.sidebarRow, { type: 'contextmenu' });
+    dispatchDocEv(env.mainEditor, { type: 'pointerdown', pointerType: 'touch' });
+    assert.deepEqual(healCalls, [{ reason: 'composer-touch' }]);
+
+    // Window blur + immediate touch tap within 1500ms is debounced
+    env.win.dispatchEvent({ type: 'blur' });
+    env.advance(800);
+    dispatchDocEv(env.mainEditor, { type: 'pointerdown', pointerType: 'pen' });
+    assert.equal(healCalls.length, 1, 'healWindowFocus must debounce within 1500ms');
+
+    // After >=1500ms, unfocused document (!doc.hasFocus()) self-heals on composer tap
+    env.advance(800);
+    docFocused = false;
+    env.triggerPointerDown(env.mainEditor);
+    assert.equal(healCalls.length, 2, 'unfocused document tap on composer must trigger healWindowFocus after 1500ms cooldown');
+  } finally {
+    guard.destroy();
+    delete env.win.__agPrismOmniBridge;
+  }
+  assert.equal(env.getListenerBalance(), 0, 'destroy() must remove all listeners including contextmenu and window blur');
+});

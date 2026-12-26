@@ -988,3 +988,172 @@ test('7. Audit P1 regressions: P1-1 no title false-positive, P1-2 O(1) 130-row h
     b3.destroy();
   }
 });
+
+test('8. [TH-014] 4-item hardening: hidden-node skip + decorative aria-hidden pass-through, clearedWait shield, mounted verifiedClear, obsStatus/viewMs invalidation, BigInt & row try/catch', () => {
+  const addNativeRow = (env, cid) => { const r = makeSidebarRow(env.makeEl, cid); env.rootEl.appendChild(r.row); return r; };
+  // (a) inspectNativeRowDom skips [data-ag-br-status-replaced="1"] / [hidden] / display:none / visibility:hidden,
+  //     NEVER skips decorative aria-hidden="true" (real 2.43.1 cloud row c785f967), and partitionsHost matches!
+  const env1 = createBridgeDom({ themeId: 'classic' });
+  const rowCloud = addNativeRow(env1, 'c785f967');
+  const cloudDot = env1.makeEl('span');
+  cloudDot.setAttribute('data-testid', 'attention-dot');
+  cloudDot.setAttribute('aria-hidden', 'true');
+  rowCloud.slot.appendChild(cloudDot);
+
+  const rowReplaced = addNativeRow(env1, 'br-replaced');
+  const brDot = env1.makeEl('span');
+  brDot.setAttribute('data-testid', 'attention-dot');
+  brDot.setAttribute('data-ag-br-status-replaced', '1');
+  brDot.style = { display: 'none', getPropertyValue: (k) => (k === 'display' ? 'none' : '') };
+  rowReplaced.slot.appendChild(brDot);
+
+  const rowHidden = addNativeRow(env1, 'dom-hidden');
+  const hidDot = env1.makeEl('span');
+  hidDot.setAttribute('data-testid', 'attention-dot');
+  hidDot.hidden = true;
+  hidDot.setAttribute('hidden', '');
+  rowHidden.slot.appendChild(hidDot);
+
+  const rowVisHidden = addNativeRow(env1, 'vis-hidden');
+  const vhWrap = env1.makeEl('span');
+  vhWrap.style = { visibility: 'hidden' };
+  const vhDot = env1.makeEl('span');
+  vhDot.setAttribute('data-testid', 'attention-dot');
+  vhWrap.appendChild(vhDot);
+  rowVisHidden.slot.appendChild(vhWrap);
+
+  const store1 = {
+    getState: () => ({
+      trajectorySummaries: {
+        summaries: {
+          c785f967: { status: 1, waitingSteps: [] },
+          'br-replaced': { status: 1, waitingSteps: [] },
+          'dom-hidden': { status: 1, waitingSteps: [] },
+          'vis-hidden': { status: 1, waitingSteps: [] },
+        },
+        indexes: {},
+      },
+    }),
+  };
+  const b1 = bridgeFactory.mountConvStateBridge({ root: env1.win, doc: env1.doc, hostStore: store1 });
+  try {
+    assert.equal(b1.resolve('c785f967', undefined, rowCloud.row).state, 'approval', 'decorative aria-hidden="true" attention-dot MUST pass through');
+    assert.equal(b1.resolve('br-replaced', undefined, rowReplaced.row).state, 'idle', 'Borealis data-ag-br-status-replaced="1" dot must be ignored');
+    assert.equal(b1.resolve('dom-hidden', undefined, rowHidden.row).state, 'idle', '[hidden] dot must be ignored');
+    assert.equal(b1.resolve('vis-hidden', undefined, rowVisHidden.row).state, 'idle', 'visibility:hidden ancestor dot must be ignored');
+    assert.equal(partitionsHost.resolveWaitingState({ status: 1, waitingSteps: [] }, rowCloud.row, 'c785f967').waiting, true);
+    assert.equal(partitionsHost.resolveWaitingState({ status: 1, waitingSteps: [] }, rowReplaced.row, 'br-replaced').waiting, false);
+    assert.equal(partitionsHost.resolveWaitingState({ status: 1, waitingSteps: [] }, rowHidden.row, 'dom-hidden').waiting, false);
+  } finally {
+    b1.destroy();
+  }
+
+  // (b) Relaxed verifiedClear clears non-`-card` runCommand on mounted content + clearedWaitByCid shield blocks stale DOM relapse until timestamp advances
+  const env2 = createBridgeDom({ themeId: 'borealis' });
+  const rowLock = addNativeRow(env2, 'cloud-run-cmd');
+  const staleDot = env2.makeEl('span');
+  staleDot.setAttribute('data-testid', 'attention-dot');
+  staleDot.setAttribute('aria-hidden', 'true');
+  rowLock.slot.appendChild(staleDot);
+
+  const summaries2 = {
+    'cloud-run-cmd': {
+      status: 2, waitingSteps: [],
+      lastModifiedTime: { seconds: 1700001000n, nanos: 0n },
+      lastUserInputTime: { seconds: 1700000900n, nanos: 0n },
+    },
+  };
+  const store2 = { getState: () => ({ trajectorySummaries: { summaries: summaries2, indexes: {} } }) };
+  const cv2 = env2.makeEl('div');
+  cv2.setAttribute('data-testid', 'conversation-view');
+  cv2.setAttribute('data-cascade-id', 'cloud-run-cmd');
+  cv2.__reactFiber$t8 = {
+    memoizedProps: {
+      cascadeId: 'cloud-run-cmd',
+      steps: [{ status: 9, requestedInteraction: { interaction: { case: 'runCommand' } }, toolName: 'runCommand' }],
+    },
+  };
+  env2.rootEl.appendChild(cv2);
+
+  const b2 = bridgeFactory.mountConvStateBridge({ root: env2.win, doc: env2.doc, hostStore: store2 });
+  try {
+    assert.equal(b2.resolve('cloud-run-cmd').state, 'approval');
+    // User approves runCommand; Fiber steps unavailable (null) but real mounted step DOM exists with 0 waiting cards -> verifiedClear MUST clear!
+    summaries2['cloud-run-cmd'].status = 1;
+    cv2.__reactFiber$t8 = { memoizedProps: { cascadeId: 'cloud-run-cmd', steps: null } };
+    const stepEl = env2.makeEl('div');
+    stepEl.setAttribute('data-step-index', '0');
+    cv2.appendChild(stepEl);
+    b2.scanNow();
+    assert.equal(b2.resolve('cloud-run-cmd').state, 'idle', 'mounted content with 0 cards must clear non-card runCommand waiting cache');
+    assert.equal(b2.getDebugState().cacheSize, 0);
+
+    // Switch away while timestamps stay unchanged & stale sidebar attention-dot lingers -> clearedWaitByCid shield prevents relapse!
+    cv2.setAttribute('data-cascade-id', 'other-cid');
+    b2.scanNow();
+    assert.equal(b2.resolve('cloud-run-cmd', undefined, rowLock.row).state, 'idle', 'clearedWaitByCid shield must block stale DOM dot relapse');
+
+    // When lastModifiedTime advances (BigInt!), shield automatically releases so a fresh waiting dot is detected again
+    summaries2['cloud-run-cmd'].lastModifiedTime = { seconds: 1700002000n, nanos: 0n };
+    assert.equal(b2.resolve('cloud-run-cmd', undefined, rowLock.row).state, 'approval', 'timestamp advance must lift clearedWaitByCid shield');
+  } finally {
+    b2.destroy();
+  }
+
+  // (c) obsStatus 2->1 and lastUserViewTime > observedAt + 1500 invalidate stale cache across reload
+  const env3 = createBridgeDom();
+  const baseObs = Date.now() - 10_000;
+  env3.win.sessionStorage.setItem('ag-prism:conv-state-cache.v1', JSON.stringify([
+    { cid: 'settled-2to1', state: 'approval', waitingKind: 'approval', toolName: 'runCommand', modKey: '500:0', userKey: '400:0', observedAt: baseObs, obsStatus: 2 },
+    { cid: 'viewed-later', state: 'question', waitingKind: 'question', toolName: 'ask_question', modKey: '500:0', userKey: '400:0', observedAt: baseObs, obsStatus: 1 },
+  ]));
+  const store3 = {
+    getState: () => ({
+      trajectorySummaries: {
+        summaries: {
+          'settled-2to1': { status: 1, waitingSteps: [], lastModifiedTime: { seconds: 500n, nanos: 0n }, lastUserInputTime: { seconds: 400n, nanos: 0n } },
+          'viewed-later': {
+            status: 1, waitingSteps: [], lastModifiedTime: { seconds: 500n, nanos: 0n }, lastUserInputTime: { seconds: 400n, nanos: 0n },
+            annotations: { lastUserViewTime: { seconds: BigInt(Math.floor((baseObs + 5000) / 1000)), nanos: 0n } },
+          },
+        },
+        indexes: {},
+      },
+    }),
+  };
+  const b3 = bridgeFactory.mountConvStateBridge({ root: env3.win, doc: env3.doc, hostStore: store3 });
+  try {
+    assert.equal(b3.resolve('settled-2to1').state, 'idle', 'obsStatus 2->1 transition must invalidate stale waiting cache');
+    assert.equal(b3.resolve('viewed-later').state, 'idle', 'lastUserViewTime > observedAt+1500 must invalidate stale waiting cache');
+  } finally {
+    b3.destroy();
+  }
+
+  // (d) scanNow per-row try/catch isolation & BigInt timestamps/counts safety
+  const env4 = createBridgeDom({ themeId: 'classic' });
+  const badRow = addNativeRow(env4, 'bad-row');
+  const goodRow = addNativeRow(env4, 'good-bigint');
+  const summaries4 = {
+    'good-bigint': {
+      status: 1, openCardCount: 0n, backgroundTaskCount: 2n,
+      lastModifiedTime: { seconds: 1700009000n, nanos: 250000000n },
+      lastUserInputTime: 1700008000n,
+    },
+  };
+  Object.defineProperty(summaries4, 'bad-row', {
+    enumerable: true,
+    get() { throw new Error('simulated corrupt summary getter'); },
+  });
+  const store4 = {
+    getState: () => ({
+      trajectorySummaries: { summaries: summaries4, indexes: {} },
+    }),
+  };
+  const b4 = bridgeFactory.mountConvStateBridge({ root: env4.win, doc: env4.doc, hostStore: store4 });
+  try {
+    assert.doesNotThrow(() => b4.scanNow());
+    assert.equal(goodRow.row.getAttribute('data-ag-conv-state'), 'task', 'corrupt prior row must not break subsequent row scan or BigInt handling');
+  } finally {
+    b4.destroy();
+  }
+});

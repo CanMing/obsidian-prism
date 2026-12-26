@@ -27,15 +27,9 @@
   const SEL_QUESTION_READONLY = byTestId('ask-question-entry-readonly');
   const SEL_NATIVE_ATTENTION = `${byTestId('attention-dot')},${byTestId('attention-count')}`;
   const WATCH_TESTIDS = new Set([
-    'conversation-view',
-    'conversation-row-sidebar',
-    'interaction-takeover-card',
-    'inline-permission-card',
-    'computer-permissions-card',
-    'ask-question-header-icon',
-    'attention-dot',
-    'attention-count',
-    'status-unread-dot',
+    'conversation-view', 'conversation-row-sidebar', 'interaction-takeover-card',
+    'inline-permission-card', 'computer-permissions-card', 'ask-question-header-icon',
+    'attention-dot', 'attention-count', 'status-unread-dot',
   ]);
   const WATCH_SELECTOR = `${SEL_CONV_VIEW},${SEL_SIDEBAR_ROW},${SEL_TAKEOVER_CARD},${SEL_PERMISSION_CARD},${SEL_QUESTION_ICON},${SEL_NATIVE_ATTENTION},${byTestId('status-unread-dot')}`;
   const PROBE_COOLDOWN_MS = 3000;
@@ -58,6 +52,7 @@
   const isFn = (v) => typeof v === 'function';
   const isObj = (v) => Boolean(v && typeof v === 'object');
   const isArr = Array.isArray;
+  const toNum = (v) => (typeof v === 'bigint' ? Number(v) : Number(v) || 0);
   const getAttr = (node, key) => (isFn(node?.getAttribute) ? node.getAttribute(key) : null);
   const setAttr = (node, key, val) => { if (isFn(node?.setAttribute) && getAttr(node, key) !== val) safeCall(() => node.setAttribute(key, val)); };
   const removeAttr = (node, key) => { if (isFn(node?.removeAttribute) && getAttr(node, key) !== null) safeCall(() => node.removeAttribute(key)); };
@@ -81,15 +76,8 @@
   const APPROVAL_CASE_RE = /^(?:permission|filepermission|approvalinteraction|elicitation|mcp|deploy|runcommand|runextensioncode|sendcommandinput|readurlcontent)$/;
 
   const buildResult = (cascadeId, state, waitingKind = '', toolName = '') => ({
-    cascadeId,
-    state,
-    waiting: Boolean(waitingKind),
-    waitingKind,
-    running: state === 'running',
-    task: state === 'task',
-    error: state === 'error',
-    unread: state === 'unread',
-    toolName,
+    cascadeId, state, waiting: Boolean(waitingKind), waitingKind,
+    running: state === 'running', task: state === 'task', error: state === 'error', unread: state === 'unread', toolName,
   });
 
   function classifyInteraction(step) {
@@ -97,49 +85,42 @@
     const inter = step.requestedInteraction?.interaction || step.interaction || step.requestedInteraction || step;
     const rawCase = String(inter?.case || step.interactionCase || step.kind || step.case || '').trim();
     const normCase = rawCase.replace(/^requested_?interaction_?/i, '').replace(/_/g, '').toLowerCase();
-    const toolName = String(
-      step.toolName || step.tool?.name || step.requestedInteraction?.toolName || step.plannerResponse?.toolCalls?.[0]?.name || step.name || ''
-    ).trim();
+    const toolName = String(step.toolName || step.tool?.name || step.requestedInteraction?.toolName || step.plannerResponse?.toolCalls?.[0]?.name || step.name || '').trim();
     const resource = inter?.value?.resource || step.permission?.resource || step.resource || null;
-    if (normCase === 'askquestion' || QUESTION_TOOL_RE.test(toolName)) {
-      return { waitingKind: 'question', toolName: toolName || rawCase };
-    }
-    if (TAKEOVER_CASE_RE.test(normCase)) {
-      return { waitingKind: 'takeover', toolName: toolName || rawCase };
-    }
+    if (normCase === 'askquestion' || QUESTION_TOOL_RE.test(toolName)) return { waitingKind: 'question', toolName: toolName || rawCase };
+    if (TAKEOVER_CASE_RE.test(normCase)) return { waitingKind: 'takeover', toolName: toolName || rawCase };
     if (normCase === 'permission' && String(resource?.action || '').toLowerCase() === 'custom' && /^computer_confirm:/i.test(String(resource?.target || ''))) {
       return { waitingKind: 'takeover', toolName: toolName || 'computer_confirm' };
     }
-    if (APPROVAL_CASE_RE.test(normCase)) {
-      return { waitingKind: 'approval', toolName: toolName || rawCase };
-    }
-    if (/takeover|browser_action|open_browser|computer_confirm/i.test(toolName)) {
-      return { waitingKind: 'takeover', toolName };
-    }
+    if (APPROVAL_CASE_RE.test(normCase)) return { waitingKind: 'approval', toolName: toolName || rawCase };
+    if (/takeover|browser_action|open_browser|computer_confirm/i.test(toolName)) return { waitingKind: 'takeover', toolName };
     return { waitingKind: 'approval', toolName: toolName || rawCase };
   }
 
   function toTimestampKey(val) {
-    if (!val) return '';
-    if (typeof val === 'number' && Number.isFinite(val)) return String(val);
+    if (val == null || val === '') return '';
+    if (typeof val === 'bigint' || (typeof val === 'number' && Number.isFinite(val))) return String(val);
     if (typeof val === 'string') return val.trim();
-    if (isObj(val) && (val.seconds !== undefined || val.nanos !== undefined)) return `${Number(val.seconds || 0)}:${Number(val.nanos || 0)}`;
+    if (isObj(val) && (val.seconds !== undefined || val.nanos !== undefined)) return `${toNum(val.seconds)}:${toNum(val.nanos)}`;
     return '';
   }
 
   function toTimestampMs(val) {
-    if (!val) return 0;
-    if (typeof val === 'number' && Number.isFinite(val)) return val > 1e11 ? val : val * 1000;
+    if (val == null || val === '') return 0;
+    if (typeof val === 'bigint' || (typeof val === 'number' && Number.isFinite(val))) {
+      const num = toNum(val);
+      return num > 1e11 ? num : num * 1000;
+    }
     if (typeof val === 'string') {
       if (/^\d+:\d+$/.test(val)) {
         const [sec, nano] = val.split(':');
-        return Number(sec) * 1000 + Math.floor(Number(nano) / 1e6);
+        return toNum(sec) * 1000 + Math.floor(toNum(nano) / 1e6);
       }
       const parsed = Date.parse(val);
       return Number.isFinite(parsed) ? parsed : 0;
     }
     if (isObj(val) && (val.seconds !== undefined || val.nanos !== undefined)) {
-      return Number(val.seconds || 0) * 1000 + Math.floor(Number(val.nanos || 0) / 1e6);
+      return toNum(val.seconds) * 1000 + Math.floor(toNum(val.nanos) / 1e6);
     }
     return 0;
   }
@@ -159,14 +140,14 @@
       const status = normStepStatus(step.status);
       if (status === 9) {
         const cls = classifyInteraction(step);
-        return { state: cls.waitingKind, waiting: true, waitingKind: cls.waitingKind, error: false, toolName: cls.toolName };
+        return mkLive(cls.waitingKind, cls.waitingKind, false, cls.toolName);
       }
       if (status === 2 || status === 8 || status === 1 || status === 11) sawActive = true;
       else if (status === 7 && !sawActive && !tailError) {
-        tailError = { state: 'error', waiting: false, waitingKind: '', error: true, toolName: String(step.toolName || step.name || '') };
+        tailError = mkLive('error', '', true, String(step.toolName || step.name || ''));
       }
     }
-    return tailError || { state: '', waiting: false, waitingKind: '', error: false, toolName: '' };
+    return tailError || mkLive('');
   }
 
   function findFiber(el, prefix = '__reactFiber$') {
@@ -213,14 +194,29 @@
     return null;
   }
 
+  const mkLive = (state, waitingKind = '', error = false, toolName = '', verifiedClear = false) => ({
+    state, waiting: Boolean(waitingKind), waitingKind, error, toolName, ...(verifiedClear ? { verifiedClear: true } : null),
+  });
+
   function inspectViewDomCards(convView) {
     if (!convView) return null;
-    if (queryOne(convView, SEL_TAKEOVER_CARD)) return { state: 'takeover', waiting: true, waitingKind: 'takeover', error: false, toolName: 'takeover-card' };
-    if (queryOne(convView, SEL_PERMISSION_CARD)) return { state: 'approval', waiting: true, waitingKind: 'approval', error: false, toolName: 'permission-card' };
+    if (queryOne(convView, SEL_TAKEOVER_CARD)) return mkLive('takeover', 'takeover', false, 'takeover-card');
+    if (queryOne(convView, SEL_PERMISSION_CARD)) return mkLive('approval', 'approval', false, 'permission-card');
     for (const icon of queryAll(convView, SEL_QUESTION_ICON)) {
-      if (!icon.closest?.(SEL_QUESTION_READONLY)) return { state: 'question', waiting: true, waitingKind: 'question', error: false, toolName: 'ask-question-card' };
+      if (!icon.closest?.(SEL_QUESTION_READONLY)) return mkLive('question', 'question', false, 'ask-question-card');
     }
     return null;
+  }
+
+  // Only truly visually hidden or external-theme-replaced nodes are skipped; decorative aria-hidden="true" passes through.
+  function isNodeHidden(node, stopEl) {
+    for (let cur = node; cur && cur !== stopEl; cur = cur.parentElement || cur.parentNode) {
+      if (cur.nodeType !== 1) break;
+      if (cur.hidden === true || cur.hasAttribute?.('hidden') || getAttr(cur, 'data-ag-br-status-replaced') === '1') return true;
+      const st = cur.style;
+      if (st && (st.visibility === 'hidden' || st.getPropertyValue?.('visibility') === 'hidden' || st.display === 'none' || st.getPropertyValue?.('display') === 'none')) return true;
+    }
+    return false;
   }
 
   function inspectNativeRowDom(rowEl) {
@@ -228,20 +224,19 @@
     const slot = queryOne(rowEl, '.agy-row-status');
     if (!slot) return null;
     const isOwnBadge = (node) => Boolean(node?.closest?.('[data-ag-cs-conv-badge="1"]') || node?.closest?.(`.${BADGE_CLASS}`));
-    const errDot = queryOne(slot, `${byTestId('status-unread-dot')}[data-tone="error"],[data-tone="error"]`);
-    if (errDot && !isOwnBadge(errDot)) return { state: 'error', waiting: false, waitingKind: '', error: true };
-    const attNode = queryOne(slot, `${SEL_NATIVE_ATTENTION},${byTestId('status-unread-dot')}[data-tone="amber"]`);
-    if (attNode && !isOwnBadge(attNode)) {
-      const qHit = queryOne(slot, '[data-status="question"],[aria-label*="question" i],[title*="question" i],[aria-label*="回复"],[aria-label*="提问"],svg[class*="help" i],svg[data-lucide*="help" i]');
-      const kind = qHit && !isOwnBadge(qHit) ? 'question' : 'approval';
-      return { state: kind, waiting: true, waitingKind: kind, error: false };
+    const firstVis = (sel) => queryAll(slot, sel).find((node) => !isOwnBadge(node) && !isNodeHidden(node, slot)) || null;
+    if (firstVis(`${byTestId('status-unread-dot')}[data-tone="error"],[data-tone="error"]`)) return mkLive('error', '', true);
+    if (firstVis(`${SEL_NATIVE_ATTENTION},${byTestId('status-unread-dot')}[data-tone="amber"]`)) {
+      const qHit = firstVis('[data-status="question"],[aria-label*="question" i],[title*="question" i],[aria-label*="回复"],[aria-label*="提问"],svg[class*="help" i],svg[data-lucide*="help" i]');
+      const kind = qHit ? 'question' : 'approval';
+      return mkLive(kind, kind);
     }
     for (const node of queryAll(slot, '[data-status],[data-agent-state],[aria-label],[title],svg')) {
-      if (isOwnBadge(node)) continue;
+      if (isOwnBadge(node) || isNodeHidden(node, slot)) continue;
       const label = `${getAttr(node, 'aria-label') || ''} ${getAttr(node, 'title') || ''} ${getAttr(node, 'data-status') || ''} ${getAttr(node, 'data-agent-state') || ''} ${getAttr(node, 'data-lucide') || ''}`.toLowerCase();
-      if (/question|ask|circle-help|help-circle|回复|提问/.test(label)) return { state: 'question', waiting: true, waitingKind: 'question', error: false };
-      if (/takeover|browser-confirm|接管/.test(label)) return { state: 'takeover', waiting: true, waitingKind: 'takeover', error: false };
-      if (/approval|permission|waiting|lock|shield|terminal|bell|批准|等待/.test(label)) return { state: 'approval', waiting: true, waitingKind: 'approval', error: false };
+      if (/question|ask|circle-help|help-circle|回复|提问/.test(label)) return mkLive('question', 'question');
+      if (/takeover|browser-confirm|接管/.test(label)) return mkLive('takeover', 'takeover');
+      if (/approval|permission|waiting|lock|shield|terminal|bell|批准|等待/.test(label)) return mkLive('approval', 'approval');
     }
     return null;
   }
@@ -266,26 +261,18 @@
     if (!root || !doc) return null;
     if (isFn(root[GLOBAL_KEY]?.destroy)) safeCall(() => root[GLOBAL_KEY].destroy());
 
-    let store = opts.hostStore || null;
-    let agentMgr = opts.hostAgentMgr || null;
-    let destroyed = false;
-    let storeUnsub = null;
-    let domBusUnsub = null;
-    let fallbackMo = null;
-    let scanTimer = 0;
-    let lastProbeAt = 0;
-    let probeCount = 0;
-    let lastOpenRefreshAt = 0;
-    let lastOpenViewsKey = '';
-    let lastOpenViewNodes = [];
-    let fiberWalkCount = 0;
-    let cachedPoolRefs = null;
-    let cachedPoolSteps = null;
-    let poolScanCount = 0;
-    const listeners = new Set();
-    const cache = new Map();
-    const lastSigByCid = new Map();
-    const liveViewByCid = new Map();
+    let store = opts.hostStore || null, agentMgr = opts.hostAgentMgr || null, destroyed = false;
+    let storeUnsub = null, domBusUnsub = null, fallbackMo = null, scanTimer = 0;
+    let lastProbeAt = 0, probeCount = 0, lastOpenRefreshAt = 0, lastOpenViewsKey = '', lastOpenViewNodes = [];
+    let fiberWalkCount = 0, cachedPoolRefs = null, cachedPoolSteps = null, poolScanCount = 0;
+    const listeners = new Set(), cache = new Map(), lastSigByCid = new Map(), liveViewByCid = new Map(), clearedWaitByCid = new Map(), sawWaitingCids = new Set();
+
+    const putCapped = (col, key, val) => {
+      if (!key) return;
+      col.delete(key);
+      if (col instanceof Set) col.add(key); else col.set(key, val);
+      while (col.size > CACHE_CAP) col.delete(col.keys().next().value);
+    };
 
     safeCall(() => {
       const saved = JSON.parse(root.sessionStorage?.getItem?.(CACHE_KEY) || 'null');
@@ -293,12 +280,9 @@
       for (const item of saved.slice(-CACHE_CAP)) {
         if (isObj(item) && typeof item.cid === 'string' && item.cid && /^(?:approval|question|takeover|error)$/.test(item.state || '')) {
           cache.set(item.cid, {
-            state: item.state,
-            waitingKind: item.waitingKind || '',
-            toolName: item.toolName || '',
-            modKey: String(item.modKey || ''),
-            userKey: String(item.userKey || ''),
-            observedAt: Number(item.observedAt || 0),
+            state: item.state, waitingKind: item.waitingKind || '', toolName: item.toolName || '',
+            modKey: String(item.modKey || ''), userKey: String(item.userKey || ''),
+            observedAt: toNum(item.observedAt), obsStatus: toNum(item.obsStatus),
           });
         }
       }
@@ -313,10 +297,8 @@
 
     const writeCache = (cid, entry) => {
       const prev = cache.get(cid);
-      if (prev && prev.state === entry.state && prev.waitingKind === entry.waitingKind && prev.modKey === entry.modKey && prev.userKey === entry.userKey) return;
-      cache.delete(cid);
-      cache.set(cid, entry);
-      while (cache.size > CACHE_CAP) cache.delete(cache.keys().next().value);
+      if (prev && prev.state === entry.state && prev.waitingKind === entry.waitingKind && prev.modKey === entry.modKey && prev.userKey === entry.userKey && prev.obsStatus === entry.obsStatus) return;
+      putCapped(cache, cid, entry);
       persistCache();
     };
 
@@ -452,26 +434,29 @@
         const stepResult = steps ? inspectStepList(steps) : null;
         const cardResult = inspectViewDomCards(convView);
         const prevCached = cache.get(cid);
-        const verifiedClear = Boolean(stepResult !== null || (prevCached && /-card$/.test(prevCached.toolName || '') && !cardResult));
+        const hasMountedContent = Boolean(queryOne(convView, '[data-step-index],[data-testid="user-message"],[data-testid="planner-response-text"]'));
+        const verifiedClear = Boolean(stepResult !== null || (hasMountedContent && !cardResult && !stepResult?.waiting) || (prevCached && /-card$/.test(prevCached.toolName || '') && !cardResult));
         const live = stepResult?.waiting
           ? stepResult
           : cardResult?.waiting
             ? cardResult
             : (stepResult?.error || rx.capErrors?.[cid])
-              ? (stepResult?.error ? stepResult : { state: 'error', waiting: false, waitingKind: '', error: true, toolName: '' })
-              : { state: '', waiting: false, waitingKind: '', error: false, toolName: '', verifiedClear };
+              ? (stepResult?.error ? stepResult : mkLive('error', '', true))
+              : mkLive('', '', false, '', verifiedClear);
+        const modKey = toTimestampKey(summary?.lastModifiedTime || summary?.updatedAt);
+        const userKey = toTimestampKey(summary?.lastUserInputTime);
         liveViewByCid.set(cid, live);
         if (live.waiting || live.error) {
+          if (live.waiting) { clearedWaitByCid.delete(cid); putCapped(sawWaitingCids, cid); }
           writeCache(cid, {
-            state: live.state,
-            waitingKind: live.waitingKind || '',
-            toolName: live.toolName || '',
-            modKey: toTimestampKey(summary?.lastModifiedTime || summary?.updatedAt),
-            userKey: toTimestampKey(summary?.lastUserInputTime),
-            observedAt: now,
+            state: live.state, waitingKind: live.waitingKind || '', toolName: live.toolName || '',
+            modKey, userKey, observedAt: now, obsStatus: normRunStatus(summary?.status),
           });
         } else if (live.verifiedClear) {
+          const hadWaiting = Boolean(prevCached?.waitingKind || sawWaitingCids.has(cid));
           deleteCache(cid);
+          sawWaitingCids.delete(cid);
+          if (hadWaiting && !readSummaryWait(summary, cid, rx.indexes)) putCapped(clearedWaitByCid, cid, `${modKey}|${userKey}`);
         }
       }
     }
@@ -486,7 +471,7 @@
         }
         return best;
       }
-      if (hasIdInCollection(indexes?.hasWaitingSteps, cid) || Number(summary?.openCardCount) > 0) {
+      if ((typeof summary?.waitingSteps === 'number' || typeof summary?.waitingSteps === 'bigint' ? toNum(summary.waitingSteps) > 0 : false) || hasIdInCollection(indexes?.hasWaitingSteps, cid) || toNum(summary?.openCardCount) > 0) {
         return { waitingKind: 'approval', toolName: '' };
       }
       return null;
@@ -528,48 +513,59 @@
       const summary = unwrapSummary(summaryOpt !== undefined ? summaryOpt : rx.summaries[id]);
       const modKey = toTimestampKey(summary?.lastModifiedTime || summary?.updatedAt);
       const userKey = toTimestampKey(summary?.lastUserInputTime);
+      const viewMs = toTimestampMs(summary?.annotations?.lastUserViewTime);
+      const runStatus = normRunStatus(summary?.status);
       const live = liveViewByCid.get(id) || null;
+      const fp = `${modKey}|${userKey}`;
 
       let cached = cache.get(id) || null;
       if (cached) {
         const archivedOrKilled = Boolean(summary?.annotations?.archived || summary?.killed);
+        const statusSettled = Boolean(cached.obsStatus === 2 && runStatus === 1 && !live?.waiting);
+        const viewedAfter = Boolean(viewMs > 0 && cached.observedAt > 0 && viewMs > cached.observedAt + 1500 && !live?.waiting);
         const userInputAdvanced = Boolean(userKey && ((cached.userKey && userKey !== cached.userKey) || (!cached.userKey && cached.observedAt > 0 && toTimestampMs(userKey) > cached.observedAt + 1000)));
         const modifiedAdvanced = Boolean(modKey && !live?.waiting && !live?.error && ((cached.modKey && modKey !== cached.modKey) || (!cached.modKey && cached.observedAt > 0 && toTimestampMs(modKey) > cached.observedAt + 1500)));
-        if (archivedOrKilled || userInputAdvanced || modifiedAdvanced || Boolean(live?.verifiedClear)) {
+        if (archivedOrKilled || statusSettled || viewedAfter || userInputAdvanced || modifiedAdvanced || Boolean(live?.verifiedClear)) {
           deleteCache(id);
           cached = null;
         }
       }
 
-      if (live?.waiting) return buildResult(id, live.waitingKind, live.waitingKind, live.toolName);
+      if (live?.waiting) { clearedWaitByCid.delete(id); putCapped(sawWaitingCids, id); return buildResult(id, live.waitingKind, live.waitingKind, live.toolName); }
       if (!live) {
         const reduxSteps = readReduxSteps(rx.state, id);
         const reduxResult = reduxSteps ? inspectStepList(reduxSteps) : null;
         if (reduxResult?.waiting) {
-          writeCache(id, { state: reduxResult.waitingKind, waitingKind: reduxResult.waitingKind, toolName: reduxResult.toolName || '', modKey, userKey, observedAt: Date.now() });
+          clearedWaitByCid.delete(id);
+          putCapped(sawWaitingCids, id);
+          writeCache(id, { state: reduxResult.waitingKind, waitingKind: reduxResult.waitingKind, toolName: reduxResult.toolName || '', modKey, userKey, observedAt: Date.now(), obsStatus: runStatus });
           return buildResult(id, reduxResult.waitingKind, reduxResult.waitingKind, reduxResult.toolName);
         }
       }
-      if (cached?.waitingKind) return buildResult(id, cached.waitingKind, cached.waitingKind, cached.toolName);
+      if (cached?.waitingKind) { putCapped(sawWaitingCids, id); return buildResult(id, cached.waitingKind, cached.waitingKind, cached.toolName); }
 
       const sub = bubbleSubagents(id, rx.summaries, rx.indexes);
       const sumWait = readSummaryWait(summary, id, rx.indexes);
       if (sumWait || sub.waitingKind) {
+        clearedWaitByCid.delete(id);
+        putCapped(sawWaitingCids, id);
         const kind = sumWait ? sumWait.waitingKind : sub.waitingKind;
         return buildResult(id, kind, kind, sumWait?.toolName || '');
       }
 
+      const clearedFp = clearedWaitByCid.get(id);
+      if (clearedFp !== undefined && clearedFp !== fp) clearedWaitByCid.delete(id);
+      const shieldActive = Boolean(live?.verifiedClear || (clearedWaitByCid.has(id) && clearedWaitByCid.get(id) === fp));
       const rowEl = rowOpt || queryOne(doc, `${SEL_SIDEBAR_ROW}[data-cascade-id="${id.replace(/["\\]/g, '\\$&')}"]`);
       const domSig = inspectNativeRowDom(rowEl);
-      if (domSig?.waiting) return buildResult(id, domSig.waitingKind, domSig.waitingKind);
+      if (domSig?.waiting && !shieldActive) { putCapped(sawWaitingCids, id); return buildResult(id, domSig.waitingKind, domSig.waitingKind); }
 
       if (live?.error || cached?.state === 'error' || normTermReason(summary?.latestExecutorTerminationReason) === 1 || summary?.hasError || rx.capErrors?.[id] || domSig?.error) {
         return buildResult(id, 'error', '', live?.toolName || cached?.toolName || '');
       }
 
-      const runStatus = normRunStatus(summary?.status);
       const subRunning = Boolean(summary?.hasRunningSubagents || sub.hasRunning);
-      const isTask = Boolean(!summary?.killed && (runStatus === 1 || runStatus === 0) && !subRunning && !summary?.hasActiveChildren && (summary?.notFullyIdle || Number(summary?.backgroundTaskCount) > 0));
+      const isTask = Boolean(!summary?.killed && (runStatus === 1 || runStatus === 0) && !subRunning && !summary?.hasActiveChildren && (summary?.notFullyIdle || toNum(summary?.backgroundTaskCount) > 0));
       let isRunning = Boolean(!summary?.killed && (runStatus === 2 || runStatus === 4 || subRunning || summary?.hasActiveChildren || (summary?.notFullyIdle && !isTask)));
       if (isRunning && !subRunning && !summary?.hasActiveChildren && isLiveAgentIdle(agentMgr, id)) isRunning = false;
       if (isRunning) return buildResult(id, 'running');
@@ -579,7 +575,6 @@
         safeCall(() => { const m = String(root.location?.pathname || '').match(/\/c\/([^/?#]+)/); return m?.[1] ? decodeURIComponent(m[1]) : ''; }) ||
         String(getAttr(queryOne(doc, `${SEL_SIDEBAR_ROW}[data-selected="true"]`), 'data-cascade-id') || rx.state?.conversation?.convoState?.cascadeId || '').trim();
       const modMs = toTimestampMs(summary?.lastModifiedTime || summary?.updatedAt);
-      const viewMs = toTimestampMs(summary?.annotations?.lastUserViewTime);
       if (id !== activeCid && (summary?.annotations?.markedAsUnread || summary?.hasUnread || hasIdInCollection(rx.indexes?.serverUnread, id) || (modMs > 0 && viewMs > 0 && modMs > viewMs))) {
         return buildResult(id, 'unread');
       }
@@ -608,7 +603,7 @@
       if (getAttr(rowEl, 'data-testid') !== 'conversation-row-sidebar') return;
       if (!result.waiting && !result.error) { clearRowBadge(rowEl); return; }
       const slot = queryOne(rowEl, '.agy-row-status');
-      if (!slot || queryOne(rowEl, SEL_NATIVE_ATTENTION)) { clearRowBadge(rowEl); return; }
+      if (!slot || queryAll(rowEl, SEL_NATIVE_ATTENTION).some((n) => !isNodeHidden(n, rowEl))) { clearRowBadge(rowEl); return; }
       for (const child of Array.from(slot.children || [])) {
         if (!child.classList?.contains?.(BADGE_CLASS)) setAttr(child, ATTR_SUPPRESSED, '1');
       }
@@ -648,19 +643,23 @@
 
       const seenCids = new Set();
       for (const rowEl of queryAll(doc, SEL_SYNC_ROWS)) {
-        const cid = String(getAttr(rowEl, 'data-cascade-id') || '').trim();
-        if (!cid) continue;
-        seenCids.add(cid);
-        const isNativeRow = getAttr(rowEl, 'data-testid') === 'conversation-row-sidebar';
-        const result = resolve(cid, undefined, isNativeRow ? rowEl : null, rx);
-        setAttr(rowEl, ATTR_STATE, result.state);
-        if (result.waiting && result.waitingKind) setAttr(rowEl, ATTR_WAITING_KIND, result.waitingKind);
-        else removeAttr(rowEl, ATTR_WAITING_KIND);
-        if (!extTheme) syncClassicRow(rowEl, result);
-        emitChange(result);
+        try {
+          const cid = String(getAttr(rowEl, 'data-cascade-id') || '').trim();
+          if (!cid) continue;
+          seenCids.add(cid);
+          const isNativeRow = getAttr(rowEl, 'data-testid') === 'conversation-row-sidebar';
+          const result = resolve(cid, undefined, isNativeRow ? rowEl : null, rx);
+          setAttr(rowEl, ATTR_STATE, result.state);
+          if (result.waiting && result.waitingKind) setAttr(rowEl, ATTR_WAITING_KIND, result.waitingKind);
+          else removeAttr(rowEl, ATTR_WAITING_KIND);
+          if (!extTheme) syncClassicRow(rowEl, result);
+          emitChange(result);
+        } catch {}
       }
       for (const cid of liveViewByCid.keys()) {
-        if (!seenCids.has(cid)) emitChange(resolve(cid, undefined, null, rx));
+        if (!seenCids.has(cid)) {
+          try { emitChange(resolve(cid, undefined, null, rx)); } catch {}
+        }
       }
     }
 
@@ -705,6 +704,8 @@
       if (domBusUnsub) { safeCall(domBusUnsub); domBusUnsub = null; }
       if (fallbackMo) { safeCall(() => fallbackMo.disconnect()); fallbackMo = null; }
       listeners.clear();
+      clearedWaitByCid.clear();
+      sawWaitingCids.clear();
       clearAllBadges();
       for (const rowEl of queryAll(doc, `[${ATTR_STATE}],[${ATTR_WAITING_KIND}]`)) {
         removeAttr(rowEl, ATTR_STATE);
@@ -735,15 +736,7 @@
   }
 
   return {
-    GLOBAL_KEY,
-    STYLE_ID,
-    EVENT_CHANGE,
-    EV_CHANGE: EVENT_CHANGE,
-    classifyInteraction,
-    normRunStatus,
-    normStepStatus,
-    normTermReason,
-    inspectStepList,
-    mountConvStateBridge,
+    GLOBAL_KEY, STYLE_ID, EVENT_CHANGE, EV_CHANGE: EVENT_CHANGE,
+    classifyInteraction, normRunStatus, normStepStatus, normTermReason, inspectStepList, mountConvStateBridge,
   };
 });

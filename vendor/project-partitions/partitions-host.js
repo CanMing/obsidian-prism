@@ -4,31 +4,29 @@
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
   if (!G) return;
 
-  const CHANGE_THROTTLE_MS = 160;
-  const SIDEBAR_SEL = '[data-testid="conversation-list-sidebar"]';
-  const safe = (fn) => { try { return fn(); } catch { return undefined; } };
-  const cssEsc = (s) => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'));
-  const isFn = (v) => typeof v === 'function';
-  const isObj = (v) => Boolean(v && typeof v === 'object');
-  const isStr = (v) => typeof v === 'string';
-  const isArr = Array.isArray;
-  const qs = (n, s) => n?.querySelector?.(s) || null;
-  const ga = (n, k) => n?.getAttribute?.(k);
-  const hasId = (col, id) => Boolean(col && id && (isFn(col.has) ? col.has(id) : isArr(col) ? col.includes(id) : isFn(col.getState) ? (col.getState()?.has?.(id) || col.getState()?.includes?.(id)) : isObj(col) && col[id]));
+  const U = G.__agPrismProjectPartitionsUi || null;
+  const CHANGE_THROTTLE_MS = 160, SIDEBAR_SEL = '[data-testid="conversation-list-sidebar"]';
+  const safe = U?.safe || ((fn) => { try { return fn(); } catch { return undefined; } });
+  const cssEsc = U?.cssEsc || ((s) => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&')));
+  const isFn = U?.isFn || ((v) => typeof v === 'function');
+  const qs = U?.qs || ((n, s) => n?.querySelector?.(s) || null);
+  const ga = U?.ga || ((n, k) => n?.getAttribute?.(k));
+  const isObj = (v) => !!(v && typeof v === 'object'), isStr = (v) => typeof v === 'string', isArr = Array.isArray;
+  const trimStr = (v) => (isStr(v) ? v.trim() : '');
+  const selDrop = (id) => `${SIDEBAR_SEL} [data-sidebar-section-drop-id="${cssEsc(id)}"]`;
+  const hasId = (col, id) => !!(col && id && (isFn(col.has) ? col.has(id) : isArr(col) ? col.includes(id) : isFn(col.getState) ? (col.getState()?.has?.(id) || col.getState()?.includes?.(id)) : isObj(col) && col[id]));
   const isRunStatus = (v) => /^(?:2|4|BUSY)$|RUNNING$/.test(String(v || ''));
   const readSummaries = (st) => st?.trajectorySummaries?.summaries || st?.conversation?.summaries || null;
   const findFiber = (node, prefix = '__reactFiber$') => {
-    if (!node) return null;
-    const fk = Object.keys(node).find((k) => k.startsWith(prefix) || (prefix === '__reactContainer$' && k.startsWith('__reactFiber$')));
+    const fk = node && Object.keys(node).find((k) => k.startsWith(prefix) || (prefix === '__reactContainer$' && k.startsWith('__reactFiber$')));
     return fk ? node[fk] : null;
   };
 
   function normalizeUriKey(raw) {
-    if (!isStr(raw)) return '';
-    let s = raw.trim();
+    let s = isStr(raw) ? raw.trim() : '';
     if (!s) return '';
     if (/^file:\/\//i.test(s)) {
-      s = s.replace(/^file:\/\//i, '');
+      s = s.slice(7);
       try { s = decodeURIComponent(s); } catch {}
       if (/^\/[a-zA-Z]:/.test(s)) s = s.slice(1);
     }
@@ -36,19 +34,17 @@
     const wsl = s.match(/^\/mnt\/([a-zA-Z])(?:\/(.*))?$/);
     if (wsl) {
       const rest = String(wsl[2] || '').replace(/\/+/g, '/').replace(/^\/+|\/+$/g, '');
-      return rest ? `${wsl[1].toLowerCase()}:/${rest.toLowerCase()}` : `${wsl[1].toLowerCase()}:/`;
+      return `${wsl[1].toLowerCase()}:/${rest.toLowerCase()}`;
     }
     s = s.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/g, '');
-    if (/^[a-zA-Z]:$/.test(s)) return `${s.toLowerCase()}/`;
-    if (/^[a-zA-Z]:\//.test(s)) return s.toLowerCase();
-    return s || '/';
+    return /^[a-zA-Z]:$/.test(s) ? `${s.toLowerCase()}/` : /^[a-zA-Z]:\//.test(s) ? s.toLowerCase() : (s || '/');
   }
 
   function parseTsMs(raw) {
     if (raw == null || raw === '') return 0;
     if (typeof raw === 'bigint' || typeof raw === 'number') {
       const n = Number(raw);
-      return !Number.isFinite(n) || n <= 0 ? 0 : n < 1e11 ? Math.floor(n * 1000) : Math.floor(n);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n < 1e11 ? n * 1000 : n) : 0;
     }
     if (isStr(raw)) {
       const s = raw.trim();
@@ -58,70 +54,45 @@
       return Number.isFinite(p) && p > 0 ? p : 0;
     }
     if (isObj(raw)) {
-      const sec = Number(raw.seconds ?? raw.sec);
-      if (Number.isFinite(sec) && sec > 0) {
-        const nanos = Number(raw.nanos || 0);
-        return Math.floor(sec * 1000 + (Number.isFinite(nanos) ? nanos / 1e6 : 0));
-      }
+      const sec = Number(raw.seconds ?? raw.sec), nanos = Number(raw.nanos || 0);
+      if (Number.isFinite(sec) && sec > 0) return Math.floor(sec * 1000 + (Number.isFinite(nanos) ? nanos / 1e6 : 0));
     }
     return 0;
   }
 
   function isVisibleConversation(s) {
     if (!isObj(s)) return false;
-    const ann = s.annotations;
-    if (s.killed || s.archived || ann?.archived || ann?.hidden || s.forkParentConversationId) return false;
-    const meta = s.trajectoryMetadata || {};
-    if (meta.parentConversationId || meta.isBattleModeFork || meta.sourceMetadata?.hideFromConversationList) return false;
-    const tt = s.trajectoryType;
-    return tt !== 'SIDE_QUESTION' && tt !== 'COMMIT_MESSAGE_GENERATION' && tt !== 2 && tt !== 3;
+    const ann = s.annotations, meta = s.trajectoryMetadata || {}, tt = s.trajectoryType;
+    return !(s.killed || s.archived || ann?.archived || ann?.hidden || s.forkParentConversationId || meta.parentConversationId || meta.isBattleModeFork || meta.sourceMetadata?.hideFromConversationList) && tt !== 'SIDE_QUESTION' && tt !== 'COMMIT_MESSAGE_GENERATION' && tt !== 2 && tt !== 3;
   }
 
-  function resolveProjectRemoteMeta(proj, pms, doc) {
-    const id = isStr(proj?.id) ? proj.id.trim() : '';
-    const bt = Number(proj?.backendType);
-    const hasSet = (s) => hasId(s, id);
-    const loc = isStr(proj?.locationId) ? proj.locationId.trim() : '';
-    const resources = isArr(proj?.projectResources?.resources) ? proj.projectResources.resources : [];
+  function collectProjectUris(proj) {
+    const uris = [], push = (u) => { const s = trimStr(u); if (s) uris.push(s); };
+    push(proj?.path || proj?.rootPath || proj?.uri?.fsPath || '');
+    for (const r of isArr(proj?.projectResources?.resources) ? proj.projectResources.resources : []) {
+      const v = r?.type?.value;
+      push(isStr(v) ? v : v?.folderUri || v?.uri || v?.path || '');
+    }
+    return uris;
+  }
+
+  function resolveProjectRemoteMeta(proj, pms, doc, urisOpt = null) {
+    const id = trimStr(proj?.id), bt = Number(proj?.backendType), hasSet = (s) => hasId(s, id), loc = trimStr(proj?.locationId);
+    const resources = isArr(proj?.projectResources?.resources) ? proj.projectResources.resources : [], uris = urisOpt || collectProjectUris(proj);
     let provider = '', isSsh = false;
-    const rawRt = isStr(proj?.remoteResource?.type) ? proj.remoteResource.type : '';
-    const checkRt = (rt) => {
-      if (!rt || provider) return;
-      const l = rt.toLowerCase();
-      if (l.includes('github')) provider = 'github';
-      else if (l.includes('drive')) provider = 'drive';
-    };
-    const checkUri = (u) => {
-      if (isStr(u) && /^vscode-remote:\/\/ssh-remote\+/i.test(u.trim())) isSsh = true;
-    };
+    const rawRt = trimStr(proj?.remoteResource?.type);
+    const checkRt = (rt) => { if (!rt || provider) return; const l = rt.toLowerCase(); provider = l.includes('github') ? 'github' : l.includes('drive') ? 'drive' : ''; };
     checkRt(rawRt);
-    checkUri(proj?.path || proj?.rootPath || proj?.uri?.fsPath || '');
-    for (let i = 0; i < resources.length; i++) {
-      const r = resources[i], v = r?.type?.value;
-      if (r?.type?.case === 'remoteResource' || isObj(v)) checkRt(v?.type);
-      checkUri(isStr(v) ? v : v?.folderUri || v?.uri || v?.path || '');
-    }
-    const nativeHdr = id && doc ? qs(doc, `${SIDEBAR_SEL} [data-sidebar-section-drop-id="${cssEsc(id)}"] [data-testid="project-header"]`) : null;
-    const natIcon = isStr(ga(nativeHdr, 'data-project-icon')) ? ga(nativeHdr, 'data-project-icon').trim() : '';
-    const natLoc = isStr(ga(nativeHdr, 'data-location-id')) ? ga(nativeHdr, 'data-location-id').trim() : '';
-    const locationId = loc || natLoc || '';
-    const isExplicitCloud = bt === 2 || bt === 3 || hasSet(pms?.cloudProjectIds) || hasSet(pms?.enterpriseProjectIds) || natIcon === 'cloud' || Boolean(rawRt) || Boolean(provider);
-    const isRc = bt === 4 || hasSet(pms?.remoteControlProjectIds) || natIcon === 'remote_control' || (!isExplicitCloud && Boolean(locationId && locationId !== 'local'));
+    for (const r of resources) if (r?.type?.case === 'remoteResource' || isObj(r?.type?.value)) checkRt(r?.type?.value?.type);
+    for (const u of uris) if (/^vscode-remote:\/\/ssh-remote\+/i.test(u)) isSsh = true;
+    const nativeHdr = id && doc ? qs(doc, `${selDrop(id)} [data-testid="project-header"]`) : null;
+    const natIcon = trimStr(ga(nativeHdr, 'data-project-icon')), locationId = loc || trimStr(ga(nativeHdr, 'data-location-id'));
+    const isExplicitCloud = bt === 2 || bt === 3 || hasSet(pms?.cloudProjectIds) || hasSet(pms?.enterpriseProjectIds) || natIcon === 'cloud' || !!rawRt || !!provider;
+    const isRc = bt === 4 || hasSet(pms?.remoteControlProjectIds) || natIcon === 'remote_control' || (!isExplicitCloud && !!(locationId && locationId !== 'local'));
     const isCloud = !isRc && isExplicitCloud;
-    let projectIcon = natIcon || '';
-    if (!projectIcon) {
-      if (isRc) projectIcon = 'remote_control';
-      else if (isCloud) projectIcon = 'cloud';
-      else if (proj?.archived) projectIcon = 'archived';
-      else if (isStr(proj?.projectIcon) && proj.projectIcon.trim()) projectIcon = proj.projectIcon.trim();
-      else if (isStr(proj?.icon) && proj.icon.trim()) projectIcon = proj.icon.trim();
-      else projectIcon = 'folder';
-    }
-    if (!/^(?:cloud|remote_control|folder|google3|custom|archived)$/.test(projectIcon)) {
-      projectIcon = isRc ? 'remote_control' : isCloud ? 'cloud' : 'folder';
-    }
-    const remoteKind = isRc ? 'remote_control' : isCloud ? 'cloud' : isSsh ? 'ssh' : '';
-    return { projectIcon, locationId, remoteKind, remoteProvider: provider };
+    let projectIcon = natIcon || (isRc ? 'remote_control' : isCloud ? 'cloud' : proj?.archived ? 'archived' : trimStr(proj?.projectIcon) || trimStr(proj?.icon) || 'folder');
+    if (!/^(?:cloud|remote_control|folder|google3|custom|archived)$/.test(projectIcon)) projectIcon = isRc ? 'remote_control' : isCloud ? 'cloud' : 'folder';
+    return { projectIcon, locationId, remoteKind: isRc ? 'remote_control' : isCloud ? 'cloud' : isSsh ? 'ssh' : '', remoteProvider: provider };
   }
 
   function classifyWaitingStep(ws) {
@@ -146,6 +117,16 @@
     return !(agentMgr && cid && !s.hasRunningSubagents && !s.hasActiveChildren && isLiveAgentIdle(agentMgr, cid));
   }
 
+  function isDomNodeHidden(node, stopEl) {
+    for (let cur = node; cur && cur !== stopEl; cur = cur.parentElement || cur.parentNode) {
+      if (cur.nodeType !== 1) break;
+      if (cur.hidden === true || cur.hasAttribute?.('hidden') || ga(cur, 'data-ag-br-status-replaced') === '1') return true;
+      const st = cur.style;
+      if (st && (st.visibility === 'hidden' || st.getPropertyValue?.('visibility') === 'hidden' || st.display === 'none' || st.getPropertyValue?.('display') === 'none')) return true;
+    }
+    return false;
+  }
+
   function resolveWaitingState(s, nativeRow, cid = '', idx = null, capErrs = null) {
     let kind = '', isErr = false;
     if (isObj(s)) {
@@ -154,17 +135,18 @@
         if (wk === 'takeover') { kind = 'takeover'; break; }
         if (wk === 'question' || !kind) kind = wk;
       }
-      if (!kind && (hasId(idx?.hasWaitingSteps, cid) || Number(s.openCardCount) > 0)) kind = 'approval';
+      const oc = typeof s.openCardCount === 'bigint' ? Number(s.openCardCount) : Number(s.openCardCount || 0);
+      if (!kind && (hasId(idx?.hasWaitingSteps, cid) || oc > 0)) kind = 'approval';
       const tr = s.latestExecutorTerminationReason;
-      isErr = Boolean(tr === 1 || /ERROR$/.test(String(tr || '')) || s.hasError || (cid && capErrs?.[cid]));
+      isErr = !!(tr === 1 || /ERROR$/.test(String(tr || '')) || s.hasError || (cid && capErrs?.[cid]));
     }
-    if (nativeRow && isFn(nativeRow.querySelector)) {
-      const hit = (sel) => { const n = qs(nativeRow, sel); return Boolean(n && !n.closest?.('.ag-cs-conv-state-badge')); };
+    if (nativeRow && (isFn(nativeRow.querySelectorAll) || isFn(nativeRow.querySelector))) {
+      const hit = (sel) => (isFn(nativeRow.querySelectorAll) ? Array.from(nativeRow.querySelectorAll(sel)) : [qs(nativeRow, sel)]).some((n) => n && !n.closest?.('.ag-cs-conv-state-badge') && !isDomNodeHidden(n, nativeRow));
       if (!kind && hit('[data-status="question"],[aria-label*="question" i],[aria-label*="回复"]')) kind = 'question';
       else if (!kind && hit('[data-testid="attention-dot"],[data-testid="attention-count"],[data-tone="amber"],[data-agent-state="waiting"],[data-status="approval"]')) kind = 'approval';
       if (!kind && !isErr && hit('[data-tone="error"]')) isErr = true;
     }
-    return { waiting: Boolean(kind), waitingKind: kind, error: !kind && isErr };
+    return { waiting: !!kind, waitingKind: kind, error: !kind && isErr };
   }
 
   function extractProjectCallbacksFromRow(rowEl) {
@@ -172,31 +154,20 @@
     for (let d = 0; d < 22 && f; d++, f = f.return) {
       const mp = f.memoizedProps;
       if (mp && ('onSettingsClick' in mp || 'onRevealClick' in mp || 'onDeleteClick' in mp || 'onCopyClick' in mp || 'onPinClick' in mp)) {
-        return {
-          onPinClick: isFn(mp.onPinClick) ? mp.onPinClick : null,
-          isPinned: Boolean(mp.isPinned),
-          onCopyClick: isFn(mp.onCopyClick) ? mp.onCopyClick : null,
-          onSettingsClick: isFn(mp.onSettingsClick) ? mp.onSettingsClick : null,
-          onRevealClick: isFn(mp.onRevealClick) ? mp.onRevealClick : null,
-          onDeleteClick: isFn(mp.onDeleteClick) ? mp.onDeleteClick : null,
-        };
+        const pick = (k) => (isFn(mp[k]) ? mp[k] : null);
+        return { onPinClick: pick('onPinClick'), isPinned: !!mp.isPinned, onCopyClick: pick('onCopyClick'), onSettingsClick: pick('onSettingsClick'), onRevealClick: pick('onRevealClick'), onDeleteClick: pick('onDeleteClick') };
       }
     }
     return null;
   }
 
   function findSidebarVirtualizer(listEl) {
-    let f = findFiber(listEl);
-    for (let d = 0; d < 12 && f; d++, f = f.return) {
+    for (let d = 0, f = findFiber(listEl); d < 12 && f; d++, f = f.return) {
       const mp = f.memoizedProps;
       if (!mp || !isArr(mp.items) || (!('onToggleCollapseSection' in mp) && !('scrollMargin' in mp))) continue;
-      let h = f.memoizedState;
-      for (let hi = 0; hi < 64 && h; hi++, h = h.next) {
-        const raw = h.memoizedState;
-        const cand = isObj(raw) && isObj(raw.current) ? raw.current : raw;
-        if (isObj(cand) && isFn(cand.setOptions) && isFn(cand.getMeasurements) && isFn(cand.maybeNotify) && isObj(cand.options) && 'scrollMargin' in cand.options) {
-          return cand;
-        }
+      for (let hi = 0, h = f.memoizedState; hi < 64 && h; hi++, h = h.next) {
+        const raw = h.memoizedState, cand = isObj(raw) && isObj(raw.current) ? raw.current : raw;
+        if (isObj(cand) && isFn(cand.setOptions) && isFn(cand.getMeasurements) && isFn(cand.maybeNotify) && isObj(cand.options) && 'scrollMargin' in cand.options) return cand;
       }
     }
     return null;
@@ -210,115 +181,71 @@
     let canvas = rootEl.nextElementSibling || null;
     while (canvas && (ga(canvas, 'data-ag-owned') === '1' || ga(canvas, 'data-ag-prism-theme-pack-owned') === '1')) canvas = canvas.nextElementSibling || null;
     if (!canvas) return 0;
-    if (typeof canvas.offsetTop === 'number' && typeof rootEl.offsetTop === 'number' && canvas.offsetTop > rootEl.offsetTop) return Math.round(canvas.offsetTop - rootEl.offsetTop);
-    return Math.round(boxH);
+    return Math.round(typeof canvas.offsetTop === 'number' && typeof rootEl.offsetTop === 'number' && canvas.offsetTop > rootEl.offsetTop ? canvas.offsetTop - rootEl.offsetTop : boxH);
   }
 
   function createHostBridge({ win, doc, hostStore = null, hostServices = null, hostRouter = null, hostClient = null, hostAgentMgr = null, onHostChange = null }) {
-    let store = hostStore;
-    let services = hostServices;
-    let router = hostRouter;
-    let client = hostClient;
-    let agentMgr = hostAgentMgr;
-    let storeUnsub = null, pmsUnsub = null, bridgeUnsub = null;
-    let disposed = false;
-    let snapInitialized = false;
-    let lastSummariesRef = null;
-    let lastProjectsRef = null;
-    let lastPathname = '';
-    let changeTimer = 0;
-    let changePending = false;
-    let lastNotifyAt = 0;
-    let patchedVirt = null, origVirtSetOptions = null, virtBaseMargin = 0, activeScrollMargin = 0;
-    let observedMarginRoot = null, observedMarginList = null, marginResizeObs = null, pendingMarginTm = 0, pendingMarginTries = 0;
-    const nativeCallbacksByProject = new Map();
-    const nativeExpandedByProject = new Map();
+    let store = hostStore, services = hostServices, router = hostRouter, client = hostClient, agentMgr = hostAgentMgr;
+    let storeUnsub = null, pmsUnsub = null, bridgeUnsub = null, disposed = false, snapReady = false;
+    let lastSums = null, lastProjs = null, lastPath = '', changeTm = 0, changePending = false, lastNotifyAt = 0;
+    let patchedVirt = null, origSetOpts = null, baseMargin = 0, activeMargin = 0;
+    let marginRoot = null, marginList = null, marginRo = null, marginTm = 0, marginTries = 0;
+    const nativeCbMap = new Map(), nativeExpMap = new Map();
 
-    function readSnapshotRefs() {
+    function readSnap() {
       const st = safe(() => store?.getState?.());
-      const summariesRef = readSummaries(st);
-      const projectsRef = safe(() => services?.core?.projectManagementService?.projectsStateProvider?.getState?.()) || null;
-      const pathname = String(win?.location?.pathname || '');
-      return { summariesRef, projectsRef, pathname };
+      return {
+        sums: readSummaries(st),
+        projs: safe(() => services?.core?.projectManagementService?.projectsStateProvider?.getState?.()) || null,
+        path: String(win?.location?.pathname || ''),
+      };
     }
 
-    function syncSnapshotRefs() {
-      const cur = readSnapshotRefs();
-      lastSummariesRef = cur.summariesRef;
-      lastProjectsRef = cur.projectsRef;
-      lastPathname = cur.pathname;
-      snapInitialized = true;
+    function syncSnap(cur = readSnap()) {
+      lastSums = cur.sums; lastProjs = cur.projs; lastPath = cur.path; snapReady = true;
     }
 
-    function emitHostChangeThrottled(force = false) {
+    function emitChange(force = false) {
       if (disposed || !isFn(onHostChange)) return;
-      const cur = readSnapshotRefs();
-      if (
-        !force &&
-        snapInitialized &&
-        cur.summariesRef === lastSummariesRef &&
-        cur.projectsRef === lastProjectsRef &&
-        cur.pathname === lastPathname
-      ) {
-        return;
-      }
-      lastSummariesRef = cur.summariesRef;
-      lastProjectsRef = cur.projectsRef;
-      lastPathname = cur.pathname;
-      snapInitialized = true;
+      const cur = readSnap();
+      if (!force && snapReady && cur.sums === lastSums && cur.projs === lastProjs && cur.path === lastPath) return;
+      syncSnap(cur);
 
-      const now = Date.now();
-      const elapsed = lastNotifyAt > 0 ? now - lastNotifyAt : CHANGE_THROTTLE_MS;
-      if (elapsed >= CHANGE_THROTTLE_MS && !changeTimer) {
-        lastNotifyAt = now;
-        onHostChange();
-        return;
-      }
+      const now = Date.now(), elapsed = lastNotifyAt > 0 ? now - lastNotifyAt : CHANGE_THROTTLE_MS;
+      if (elapsed >= CHANGE_THROTTLE_MS && !changeTm) { lastNotifyAt = now; onHostChange(); return; }
       changePending = true;
-      if (!changeTimer) {
-        const waitMs = Math.max(16, CHANGE_THROTTLE_MS - Math.max(0, elapsed));
-        changeTimer = setTimeout(() => {
-          changeTimer = 0;
+      if (!changeTm) {
+        changeTm = setTimeout(() => {
+          changeTm = 0;
           if (disposed || !changePending) return;
-          changePending = false;
-          lastNotifyAt = Date.now();
-          onHostChange();
-        }, waitMs);
-        changeTimer?.unref?.();
+          changePending = false; lastNotifyAt = Date.now(); onHostChange();
+        }, Math.max(16, CHANGE_THROTTLE_MS - Math.max(0, elapsed)));
+        changeTm?.unref?.();
       }
     }
 
-    function bindSubscriptions() {
+    function bindSubs() {
       if (disposed) return;
-      if (!snapInitialized && (store || services)) syncSnapshotRefs();
-      if (store && !storeUnsub && isFn(store.subscribe)) {
-        storeUnsub = store.subscribe(() => emitHostChangeThrottled(false));
-      }
+      if (!snapReady && (store || services)) syncSnap();
+      if (store && !storeUnsub && isFn(store.subscribe)) storeUnsub = store.subscribe(() => emitChange(false));
       const pms = services?.core?.projectManagementService;
       if (pms && !pmsUnsub && isFn(pms.onDidAnyProjectChange)) {
-        const disp = safe(() => pms.onDidAnyProjectChange(() => emitHostChangeThrottled(false)));
+        const disp = safe(() => pms.onDidAnyProjectChange(() => emitChange(false)));
         if (isFn(disp?.dispose)) pmsUnsub = () => safe(() => disp.dispose());
         else if (isFn(disp)) pmsUnsub = disp;
       }
       if (!bridgeUnsub && isFn(win?.addEventListener)) {
-        const onConvBridge = () => emitHostChangeThrottled(true);
-        win.addEventListener('ag-prism:conv-state-change', onConvBridge);
-        bridgeUnsub = () => safe(() => win.removeEventListener('ag-prism:conv-state-change', onConvBridge));
+        const onBr = () => emitChange(true);
+        win.addEventListener('ag-prism:conv-state-change', onBr);
+        bridgeUnsub = () => safe(() => win.removeEventListener('ag-prism:conv-state-change', onBr));
       }
     }
 
     function probe() {
-      if (store && services && router && client && agentMgr) {
-        bindSubscriptions();
-        return true;
-      }
-      const rootEl = doc?.getElementById?.('root') || doc?.body?.firstElementChild;
-      const rawFiber = findFiber(rootEl, '__reactContainer$');
+      if (store && services && router && client && agentMgr) { bindSubs(); return true; }
+      const rawFiber = findFiber(doc?.getElementById?.('root') || doc?.body?.firstElementChild, '__reactContainer$');
       const start = rawFiber?.current || rawFiber?.stateNode?.current || rawFiber;
-      if (!start) {
-        bindSubscriptions();
-        return Boolean(store && services);
-      }
+      if (!start) { bindSubs(); return !!(store && services); }
       const seen = new Set(), q = [start];
       for (let i = 0; i < q.length && i < 9000; i++) {
         const f = q[i];
@@ -327,91 +254,73 @@
         const mp = f.memoizedProps, v = mp?.value;
         if (!store && v?.store?.getState) store = v.store;
         if (!services && v?.core?.projectManagementService) services = v;
-        if (!router && v?.navigate && v?.state?.location) router = v;
-        if (!router && mp?.router?.navigate) router = mp.router;
+        if (!router) router = (v?.navigate && v?.state?.location ? v : mp?.router?.navigate ? mp.router : null);
         if (!client && isFn(v?.updateConversationAnnotations) && isFn(v?.deleteCascadeTrajectory)) client = v;
-        if (!agentMgr && isFn(v?.peek)) agentMgr = v;
-        if (!agentMgr && isFn(v?.agentManager?.peek)) agentMgr = v.agentManager;
+        if (!agentMgr) agentMgr = (isFn(v?.peek) ? v : isFn(v?.agentManager?.peek) ? v.agentManager : null);
         if (store && services && router && client && agentMgr) break;
         if (f.child) q.push(f.child);
         if (f.sibling) q.push(f.sibling);
       }
-      bindSubscriptions();
-      return Boolean(store && services);
+      bindSubs();
+      return !!(store && services);
     }
 
-    function readNativeProjectOrder() {
+    function readProjOrder() {
       const order = new Map();
-      let f = findFiber(qs(doc, SIDEBAR_SEL));
-      for (let d = 0; d < 10 && f; d++, f = f.return) {
+      for (let d = 0, f = findFiber(qs(doc, SIDEBAR_SEL)); d < 10 && f; d++, f = f.return) {
         const items = f.memoizedProps?.items;
-        if (isArr(items) && 'onToggleCollapseSection' in f.memoizedProps) {
-          let idx = 0;
-          for (let i = 0; i < items.length; i++) {
-            const it = items[i];
-            if (it?.type === 'header' && isStr(it.id) && it.id.startsWith('header-')) {
-              const pid = it.id.slice(7);
-              order.set(pid, idx++);
-              if (typeof it.expanded === 'boolean') nativeExpandedByProject.set(pid, it.expanded);
-              else if (typeof it.collapsed === 'boolean') nativeExpandedByProject.set(pid, !it.collapsed);
-              else if (typeof it.isCollapsed === 'boolean') nativeExpandedByProject.set(pid, !it.isCollapsed);
-            }
+        if (!isArr(items) || !('onToggleCollapseSection' in f.memoizedProps)) continue;
+        let idx = 0;
+        for (const it of items) {
+          if (it?.type === 'header' && isStr(it.id) && it.id.startsWith('header-')) {
+            const pid = it.id.slice(7);
+            order.set(pid, idx++);
+            if (typeof it.expanded === 'boolean') nativeExpMap.set(pid, it.expanded);
+            else if (typeof it.collapsed === 'boolean' || typeof it.isCollapsed === 'boolean') nativeExpMap.set(pid, !(it.collapsed ?? it.isCollapsed));
           }
-          return order;
         }
+        return order;
       }
       return order;
     }
     function isNativeProjectExpanded(pid) {
       if (!pid) return null;
-      const nh = qs(doc, `${SIDEBAR_SEL} [data-sidebar-section-drop-id="${cssEsc(pid)}"] [data-testid="project-header"]`);
-      const ae = ga(nh, 'aria-expanded');
-      if (ae === 'true' || ae === 'false') { const v = ae === 'true'; nativeExpandedByProject.set(pid, v); return v; }
+      const ae = ga(qs(doc, `${selDrop(pid)} [data-testid="project-header"]`), 'aria-expanded');
+      if (ae === 'true' || ae === 'false') { const v = ae === 'true'; nativeExpMap.set(pid, v); return v; }
       const st = safe(() => store?.getState?.()), sb = st?.sidebar || st?.conversation;
-      const hasK = (c) => (!c ? null : isFn(c.has) ? c.has(pid) : isArr(c) ? c.includes(pid) : isObj(c) && pid in c ? Boolean(c[pid]) : null);
+      const hasK = (c) => (!c ? null : isFn(c.has) ? c.has(pid) : isArr(c) ? c.includes(pid) : isObj(c) && pid in c ? !!c[pid] : null);
       for (const ck of ['collapsedSections', 'collapsedProjects', 'collapsedProjectIds']) {
         const h = hasK(sb?.[ck]); if (typeof h === 'boolean') return !h;
       }
       const ex = hasK(sb?.expandedProjects); if (typeof ex === 'boolean') return ex;
-      readNativeProjectOrder();
-      return nativeExpandedByProject.has(pid) ? nativeExpandedByProject.get(pid) : null;
+      readProjOrder();
+      return nativeExpMap.has(pid) ? nativeExpMap.get(pid) : null;
     }
 
     function readProjects() {
       probe();
-      const result = [], seen = new Set();
-      const pms = services?.core?.projectManagementService;
-      const provider = pms?.projectsStateProvider;
-      const fromHostCatalog = isFn(provider?.getState);
-      const list = safe(() => provider?.getState?.()) || [];
+      const result = [], seen = new Set(), pms = services?.core?.projectManagementService, provider = pms?.projectsStateProvider;
+      const fromHostCatalog = isFn(provider?.getState), list = safe(() => provider?.getState?.()) || [];
       if (isArr(list)) {
         for (const entry of list) {
           if (!isObj(entry)) continue;
-          const proj = isObj(entry.project) ? entry.project : entry;
-          const id = isStr(proj.id) && proj.id.trim() ? proj.id.trim() : '';
+          const proj = isObj(entry.project) ? entry.project : entry, id = trimStr(proj.id);
           if (!id || seen.has(id) || id === 'outside-of-project' || isObj(proj.sidecar)) continue;
           seen.add(id);
-          const pathKeys = [];
-          const addKey = (rawUri) => {
-            const k = rawUri ? normalizeUriKey(rawUri) : '';
+          const rawUris = collectProjectUris(proj), pathKeys = [];
+          let localUri = '';
+          for (const rawUri of rawUris) {
+            const k = normalizeUriKey(rawUri);
             if (k && !pathKeys.includes(k)) pathKeys.push(k);
-          };
-          addKey(proj.path || proj.rootPath || proj.uri?.fsPath || '');
-          const resources = proj?.projectResources?.resources;
-          if (isArr(resources)) {
-            for (const res of resources) {
-              const v = res?.type?.value;
-              addKey(isStr(v) ? v : v?.folderUri || v?.uri || v?.path || '');
-            }
+            if (!localUri && (/^file:\/\//i.test(rawUri) || /^[a-zA-Z]:[\\/]/.test(rawUri) || /^\/(?!\/)/.test(rawUri))) localUri = rawUri;
           }
-          const rm = resolveProjectRemoteMeta(proj, pms, doc);
-          result.push({ id, name: String(proj.name || proj.label || id).trim(), pathKeys, ...rm, raw: proj });
+          const rm = resolveProjectRemoteMeta(proj, pms, doc, rawUris);
+          if (rm.remoteKind) localUri = '';
+          result.push({ id, name: String(proj.name || proj.label || id).trim(), pathKeys, localUri, ...rm, raw: proj });
         }
       }
-      const nativeOrder = readNativeProjectOrder();
-      if (nativeOrder.size > 0) {
-        result.sort((a, b) => (nativeOrder.get(a.id) ?? 1e9) - (nativeOrder.get(b.id) ?? 1e9) || a.name.localeCompare(b.name));
-      }
+      const nativeOrder = readProjOrder();
+      if (nativeOrder.size > 0) result.sort((a, b) => (nativeOrder.get(a.id) ?? 1e9) - (nativeOrder.get(b.id) ?? 1e9) || a.name.localeCompare(b.name));
       return { projects: result, seenIds: seen, fromHostCatalog };
     }
 
@@ -420,13 +329,9 @@
       const map = new Map(), pathToProjectIds = new Map();
       for (const p of projects) {
         map.set(p.id, []);
-        for (const k of p.pathKeys) {
-          if (!pathToProjectIds.has(k)) pathToProjectIds.set(k, []);
-          pathToProjectIds.get(k).push(p.id);
-        }
+        for (const k of p.pathKeys) { if (!pathToProjectIds.has(k)) pathToProjectIds.set(k, []); pathToProjectIds.get(k).push(p.id); }
       }
-      const st = safe(() => store?.getState?.());
-      const summaries = readSummaries(st) || {};
+      const st = safe(() => store?.getState?.()), summaries = readSummaries(st) || {};
       const indexes = st?.trajectorySummaries?.indexes || {}, capErrs = st?.remoteCapacityErrors?.byConversation || {};
       const convBridge = win?.__agPrismConvStateBridge || G.__agPrismConvStateBridge;
       for (const [cid, s] of Object.entries(summaries)) {
@@ -435,29 +340,27 @@
         const directPid = s.projectId || s.workspaceId || tm?.projectId || tm?.workspaceId || '';
         if (directPid && map.has(directPid)) matched.add(directPid);
         else for (const ws of isArr(s.workspaces) ? s.workspaces : []) {
-          const uris = isStr(ws) ? [ws] : [ws?.workspaceFolderAbsoluteUri, ws?.gitRootAbsoluteUri, ws?.uri, ws?.path].filter(Boolean);
-          for (const rawUri of uris) {
+          for (const rawUri of isStr(ws) ? [ws] : [ws?.workspaceFolderAbsoluteUri, ws?.gitRootAbsoluteUri, ws?.uri, ws?.path].filter(Boolean)) {
             const pids = pathToProjectIds.get(normalizeUriKey(rawUri));
             if (pids) for (const pid of pids) matched.add(pid);
           }
         }
-        if (matched.size === 0) continue;
-        const nativeRow = findNativeRow(cid);
-        const br = isFn(convBridge?.resolve) ? safe(() => convBridge.resolve(cid, s, nativeRow)) : null;
+        if (!matched.size) continue;
+        const nativeRow = findNativeRow(cid), br = isFn(convBridge?.resolve) ? safe(() => convBridge.resolve(cid, s, nativeRow)) : null;
         const stInfo = br || resolveWaitingState(s, nativeRow, cid, indexes, capErrs);
-        const waiting = Boolean(stInfo.waiting), waitingKind = stInfo.waitingKind || '';
+        const waiting = !!stInfo.waiting, waitingKind = stInfo.waitingKind || '';
         const running = !waiting && (br ? br.running : isRunningConversation(s, agentMgr, cid));
-        const error = !waiting && !running && Boolean(stInfo.error);
-        const unread = Boolean(ann?.markedAsUnread || (br ? br.unread : s.hasUnread || hasId(indexes?.serverUnread, cid)));
+        const error = !waiting && !running && !!stInfo.error;
+        const unread = !!(ann?.markedAsUnread || (br ? br.unread : s.hasUnread || hasId(indexes?.serverUnread, cid)));
         const item = {
           cascadeId: cid, title: String(ann?.title || s.summary || s.title || '').trim() || untitledLabel,
           updatedAt: parseTsMs(s.lastModifiedTime) || parseTsMs(s.updatedAt) || parseTsMs(s.createdTime) || 0,
-          pinned: Boolean(ann?.pinned), unread, conversationGroupId: String(ann?.conversationGroupId || ''),
-          running, waiting, waitingKind, error, task: Boolean(br?.task && !waiting), convState: br?.state || '',
+          pinned: !!ann?.pinned, unread, conversationGroupId: String(ann?.conversationGroupId || ''),
+          running, waiting, waitingKind, error, task: !!(br?.task && !waiting), convState: br?.state || '',
         };
         for (const pid of matched) map.get(pid).push(item);
       }
-      for (const arr of map.values()) arr.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt);
+      for (const arr of map.values()) arr.sort((a, b) => (+b.pinned) - (+a.pinned) || b.updatedAt - a.updatedAt);
       return map;
     }
 
@@ -484,7 +387,7 @@
 
     function captureCallbacksFromRow(projectId, rowEl) {
       const cbs = extractProjectCallbacksFromRow(rowEl);
-      if (cbs && projectId) nativeCallbacksByProject.set(projectId, cbs);
+      if (cbs && projectId) nativeCbMap.set(projectId, cbs);
       return cbs;
     }
 
@@ -493,14 +396,13 @@
       if (!list) return;
       for (const r of list.querySelectorAll('[data-sidebar-section-drop-id]')) {
         const pid = ga(r, 'data-sidebar-section-drop-id');
-        if (!pid || pid === 'main-section-header' || pid === 'standalone' || !qs(r, '[data-testid="project-header"]')) continue;
-        captureCallbacksFromRow(pid, r);
+        if (pid && pid !== 'main-section-header' && pid !== 'standalone' && qs(r, '[data-testid="project-header"]')) captureCallbacksFromRow(pid, r);
       }
     }
 
     function getNativeProjectCallbacks(projectId) {
-      const row = qs(doc, `${SIDEBAR_SEL} [data-sidebar-section-drop-id="${cssEsc(projectId)}"]`);
-      return (row ? captureCallbacksFromRow(projectId, row) : null) || nativeCallbacksByProject.get(projectId) || null;
+      const row = qs(doc, selDrop(projectId));
+      return (row ? captureCallbacksFromRow(projectId, row) : null) || nativeCbMap.get(projectId) || null;
     }
 
     function findNativeRow(cid) { return cid ? qs(doc, `[data-testid="conversation-row-sidebar"][data-cascade-id="${cssEsc(cid)}"]`) : null; }
@@ -528,12 +430,11 @@
       probe();
       const rootNode = safe(() => store?.getState?.()?.multiConvoLayout?.rootNode);
       if (isObj(rootNode)) {
-        const stack = [rootNode];
-        while (stack.length) {
+        for (const stack = [rootNode]; stack.length;) {
           const n = stack.pop();
           if (!isObj(n)) continue;
           if (n.type === 'pane' && n.cascadeId === cid) return true;
-          if (isArr(n.children)) for (let i = 0; i < n.children.length; i++) stack.push(n.children[i]);
+          if (isArr(n.children)) stack.push(...n.children);
           if (n.first) stack.push(n.first);
           if (n.second) stack.push(n.second);
         }
@@ -541,69 +442,46 @@
       return getActiveCascadeId() === cid;
     }
 
-    const navHomeIfActive = (cid) => { if (getActiveCascadeId() === cid) navigateViaHost([{ to: '/' }], '/'); };
-
-    async function runClient(fn) {
-      try { await fn(); return { ok: true }; }
-      catch (err) { return { ok: false, error: err }; }
-    }
-
-    function updateAnnotations(cid, ann) {
-      probe();
-      if (!cid || !isFn(client?.updateConversationAnnotations)) return Promise.resolve({ ok: false });
-      return runClient(() => client.updateConversationAnnotations(cid, ann, true));
-    }
+    const FAIL = { ok: false }, OK = { ok: true }, failP = () => Promise.resolve(FAIL);
+    const navHome = (cid) => { if (getActiveCascadeId() === cid) navigateViaHost([{ to: '/' }], '/'); };
+    const runClient = async (fn) => { try { await fn(); return OK; } catch (error) { return { ok: false, error }; } };
+    const setAnn = (cid, ann) => (probe(), cid && isFn(client?.updateConversationAnnotations) ? runClient(() => client.updateConversationAnnotations(cid, ann, true)) : failP());
 
     async function archiveConversation(cid) {
-      if (!cid) return { ok: false };
+      if (!cid) return FAIL;
       probe();
-      if (isFn(client?.updateConversationAnnotations)) {
-        const r = await updateAnnotations(cid, { archived: true });
-        if (r.ok) navHomeIfActive(cid);
-        return r;
-      }
-      return tryNative(cid, 'archive') ? { ok: true, silent: true } : { ok: false };
+      if (isFn(client?.updateConversationAnnotations)) { const r = await setAnn(cid, { archived: true }); if (r.ok) navHome(cid); return r; }
+      return tryNative(cid, 'archive') ? { ok: true, silent: true } : FAIL;
     }
 
-    const unarchiveConversation = (cid) => updateAnnotations(cid, { archived: false });
-    const togglePinConversation = (cid, next, gid = '') =>
-      updateAnnotations(cid, next && gid ? { pinned: true, conversationGroupId: '' } : { pinned: Boolean(next) });
-    const setConversationUnread = (cid, unread) =>
-      (!unread && tryNative(cid, 'mark-read') ? Promise.resolve({ ok: true }) : updateAnnotations(cid, { markedAsUnread: Boolean(unread) }));
-
-    function renameConversation(cid, raw) {
-      const title = String(raw || '').trim().slice(0, 200);
-      return title ? updateAnnotations(cid, { title }) : Promise.resolve({ ok: false });
-    }
+    const unarchiveConversation = (cid) => setAnn(cid, { archived: false });
+    const togglePinConversation = (cid, next, gid = '') => setAnn(cid, next && gid ? { pinned: true, conversationGroupId: '' } : { pinned: !!next });
+    const setConversationUnread = (cid, unread) => (!unread && tryNative(cid, 'mark-read') ? Promise.resolve(OK) : setAnn(cid, { markedAsUnread: !!unread }));
+    const renameConversation = (cid, raw) => { const title = String(raw || '').trim().slice(0, 200); return title ? setAnn(cid, { title }) : failP(); };
 
     async function stopConversation(cid) {
-      if (!cid) return { ok: false };
-      if (tryNative(cid, 'stop')) return { ok: true };
+      if (!cid) return FAIL;
+      if (tryNative(cid, 'stop')) return OK;
       probe();
       const fn = client?.cancelCascadeInvocation || client?.forceStopCascadeTree;
-      return isFn(fn) ? runClient(() => fn.call(client, { conversationId: cid })) : { ok: false };
+      return isFn(fn) ? runClient(() => fn.call(client, { conversationId: cid })) : FAIL;
     }
 
     async function deleteConversation(cid) {
       probe();
-      if (!cid || !isFn(client?.deleteCascadeTrajectory)) return { ok: false };
+      if (!cid || !isFn(client?.deleteCascadeTrajectory)) return FAIL;
       const r = await runClient(() => client.deleteCascadeTrajectory(cid));
-      if (r.ok) navHomeIfActive(cid);
+      if (r.ok) navHome(cid);
       return r;
     }
 
     function splitConversation(cid, mode, pid) {
-      if (!cid) return { ok: false };
-      if (tryNative(cid, 'split', mode === 'right' ? 'split-0' : mode === 'down' ? 'split-1' : 'split-2')) return { ok: true };
-      if (mode === 'replace') {
-        navigateViaHost([{ to: '/', search: pid ? { project: pid } : {} }], pid ? `/?project=${encodeURIComponent(pid)}` : '/');
-        return { ok: true };
-      }
+      if (!cid) return FAIL;
+      if (tryNative(cid, 'split', mode === 'right' ? 'split-0' : mode === 'down' ? 'split-1' : 'split-2')) return OK;
+      if (mode === 'replace') { navigateViaHost([{ to: '/', search: pid ? { project: pid } : {} }], pid ? `/?project=${encodeURIComponent(pid)}` : '/'); return OK; }
       probe();
       const cs = services?.core?.commandsService;
-      if ((mode === 'right' || mode === 'down') && isConversationOpenInPane(cid) && isFn(cs?.executeCommand)) {
-        if (safe(() => cs.executeCommand(mode === 'right' ? 'splitConvoHorizontal' : 'splitConvoVertical')) !== undefined) return { ok: true };
-      }
+      if ((mode === 'right' || mode === 'down') && isConversationOpenInPane(cid) && isFn(cs?.executeCommand) && safe(() => cs.executeCommand(mode === 'right' ? 'splitConvoHorizontal' : 'splitConvoVertical')) !== undefined) return OK;
       return { ok: false, unsupported: true };
     }
 
@@ -617,93 +495,80 @@
       return false;
     }
 
-    const notifyVirtMargin = (virt, setFn, scrollMargin) => safe(() => {
-      setFn.call(virt, Object.assign({}, virt.options, { scrollMargin }));
-      virt.getMeasurements?.();
-      virt.maybeNotify?.();
-    });
-
-    const isBusGuarded = () => Boolean((win?.__agPrismDomBus || G.__agPrismDomBus)?.isTransitionGuarded?.());
-    function clrPendingMargin() { if (pendingMarginTm) { clearTimeout(pendingMarginTm); pendingMarginTm = 0; } pendingMarginTries = 0; }
-    function schedulePendingMargin() {
-      if (disposed || pendingMarginTm || !observedMarginList || !observedMarginRoot) return;
-      pendingMarginTm = setTimeout(() => {
-        pendingMarginTm = 0;
-        if (disposed || !observedMarginList || !observedMarginRoot || observedMarginRoot.isConnected === false) { pendingMarginTries = 0; return; }
-        if (isBusGuarded()) { if (++pendingMarginTries < 16) schedulePendingMargin(); else pendingMarginTries = 0; return; }
-        pendingMarginTries = 0; applyVirtualizerScrollMargin(observedMarginList, observedMarginRoot);
+    const notifyVirt = (virt, setFn, scrollMargin) => safe(() => { setFn.call(virt, { ...virt.options, scrollMargin }); virt.getMeasurements?.(); virt.maybeNotify?.(); });
+    const isBusGuarded = () => !!((win?.__agPrismDomBus || G.__agPrismDomBus)?.isTransitionGuarded?.());
+    const clrMarginTm = () => { if (marginTm) { clearTimeout(marginTm); marginTm = 0; } marginTries = 0; };
+    function schedMargin() {
+      if (disposed || marginTm || !marginList || !marginRoot) return;
+      marginTm = setTimeout(() => {
+        marginTm = 0;
+        if (disposed || !marginList || !marginRoot || marginRoot.isConnected === false) { marginTries = 0; return; }
+        if (isBusGuarded()) { if (++marginTries < 16) schedMargin(); else marginTries = 0; return; }
+        marginTries = 0; applyMargin(marginList, marginRoot);
       }, 120);
-      pendingMarginTm?.unref?.();
+      marginTm?.unref?.();
     }
-    function restoreVirtualizerMargin() {
-      clrPendingMargin();
-      if (marginResizeObs) { safe(() => marginResizeObs.disconnect()); marginResizeObs = null; }
-      observedMarginRoot = null; observedMarginList = null;
-      const virt = patchedVirt, origSet = origVirtSetOptions, base = virtBaseMargin, hadOffset = activeScrollMargin !== 0;
-      patchedVirt = null; origVirtSetOptions = null; virtBaseMargin = 0; activeScrollMargin = 0;
-      if (virt && origSet) { if (virt.setOptions?._agPrismScrollMarginPatch) virt.setOptions = origSet; if (hadOffset && isObj(virt.options)) notifyVirtMargin(virt, origSet, base); }
+    function restoreMargin() {
+      clrMarginTm();
+      if (marginRo) { safe(() => marginRo.disconnect()); marginRo = null; }
+      marginRoot = marginList = null;
+      const virt = patchedVirt, origSet = origSetOpts, base = baseMargin, hadOffset = activeMargin !== 0;
+      patchedVirt = origSetOpts = null; baseMargin = activeMargin = 0;
+      if (virt && origSet) { if (virt.setOptions?._agPrismScrollMarginPatch) virt.setOptions = origSet; if (hadOffset && isObj(virt.options)) notifyVirt(virt, origSet, base); }
     }
-    function applyVirtualizerScrollMargin(listEl, rootEl) {
+    function applyMargin(listEl, rootEl) {
       if (disposed) return 0;
-      if (!listEl || !rootEl || rootEl.isConnected === false) { restoreVirtualizerMargin(); return 0; }
-      if (isBusGuarded()) { observedMarginList = listEl; observedMarginRoot = rootEl; schedulePendingMargin(); return activeScrollMargin; }
-      clrPendingMargin();
+      if (!listEl || !rootEl || rootEl.isConnected === false) { restoreMargin(); return 0; }
+      if (isBusGuarded()) { marginList = listEl; marginRoot = rootEl; schedMargin(); return activeMargin; }
+      clrMarginTm();
       const nextMargin = measurePartitionMarginOffset(listEl, rootEl), virt = findSidebarVirtualizer(listEl);
-      if (!virt) { if (patchedVirt) restoreVirtualizerMargin(); return nextMargin; }
-      if (patchedVirt && patchedVirt !== virt) restoreVirtualizerMargin();
+      if (!virt) { if (patchedVirt) restoreMargin(); return nextMargin; }
+      if (patchedVirt && patchedVirt !== virt) restoreMargin();
       let newlyPatched = false;
       if (!patchedVirt) {
         const existingOrig = virt.setOptions?._agPrismOrigSetOptions;
-        origVirtSetOptions = isFn(existingOrig) ? existingOrig : virt.setOptions;
-        virtBaseMargin = isFn(virt.setOptions?._agPrismGetBaseMargin) ? virt.setOptions._agPrismGetBaseMargin() : (Number(virt.options?.scrollMargin) || 0);
-        const wrappedSetOptions = function (nextOpts) {
-          virtBaseMargin = Number(nextOpts?.scrollMargin) || 0;
-          return origVirtSetOptions.call(this, isObj(nextOpts) ? Object.assign({}, nextOpts, { scrollMargin: virtBaseMargin + activeScrollMargin }) : nextOpts);
-        };
-        wrappedSetOptions._agPrismScrollMarginPatch = true; wrappedSetOptions._agPrismOrigSetOptions = origVirtSetOptions; wrappedSetOptions._agPrismGetBaseMargin = () => virtBaseMargin;
-        virt.setOptions = wrappedSetOptions; patchedVirt = virt; newlyPatched = true;
+        origSetOpts = isFn(existingOrig) ? existingOrig : virt.setOptions;
+        baseMargin = isFn(virt.setOptions?._agPrismGetBaseMargin) ? virt.setOptions._agPrismGetBaseMargin() : (Number(virt.options?.scrollMargin) || 0);
+        const wrapped = function (nextOpts) { baseMargin = Number(nextOpts?.scrollMargin) || 0; return origSetOpts.call(this, isObj(nextOpts) ? { ...nextOpts, scrollMargin: baseMargin + activeMargin } : nextOpts); };
+        wrapped._agPrismScrollMarginPatch = true; wrapped._agPrismOrigSetOptions = origSetOpts; wrapped._agPrismGetBaseMargin = () => baseMargin;
+        virt.setOptions = wrapped; patchedVirt = virt; newlyPatched = true;
       }
-      if (newlyPatched || nextMargin !== activeScrollMargin || (Number(virt.options?.scrollMargin) || 0) !== virtBaseMargin + nextMargin) { activeScrollMargin = nextMargin; notifyVirtMargin(virt, origVirtSetOptions, virtBaseMargin + activeScrollMargin); }
-      return activeScrollMargin;
+      if (newlyPatched || nextMargin !== activeMargin || (Number(virt.options?.scrollMargin) || 0) !== baseMargin + nextMargin) { activeMargin = nextMargin; notifyVirt(virt, origSetOpts, baseMargin + activeMargin); }
+      return activeMargin;
     }
     function syncScrollMargin(listEl, rootEl) {
       if (disposed) return 0;
-      if (!listEl || !rootEl || rootEl.isConnected === false) { restoreVirtualizerMargin(); return 0; }
+      if (!listEl || !rootEl || rootEl.isConnected === false) { restoreMargin(); return 0; }
       const RO = win?.ResizeObserver || G.ResizeObserver;
       if (isFn(RO)) {
-        if (!marginResizeObs) marginResizeObs = new RO(() => {
-          if (disposed) return;
-          if (isBusGuarded()) { schedulePendingMargin(); return; }
-          applyVirtualizerScrollMargin(observedMarginList, observedMarginRoot);
-        });
-        if (observedMarginRoot !== rootEl) { if (observedMarginRoot) safe(() => marginResizeObs.unobserve(observedMarginRoot)); observedMarginRoot = rootEl; safe(() => marginResizeObs.observe(rootEl)); }
-      } else observedMarginRoot = rootEl;
-      observedMarginList = listEl;
-      return applyVirtualizerScrollMargin(listEl, rootEl);
+        if (!marginRo) marginRo = new RO(() => { if (!disposed) isBusGuarded() ? schedMargin() : applyMargin(marginList, marginRoot); });
+        if (marginRoot !== rootEl) { if (marginRoot) safe(() => marginRo.unobserve(marginRoot)); marginRoot = rootEl; safe(() => marginRo.observe(rootEl)); }
+      } else marginRoot = rootEl;
+      marginList = listEl;
+      return applyMargin(listEl, rootEl);
     }
 
     function dispose() {
-      disposed = true;
-      restoreVirtualizerMargin();
-      if (changeTimer) { clearTimeout(changeTimer); changeTimer = 0; }
+      disposed = true; restoreMargin();
+      if (changeTm) { clearTimeout(changeTm); changeTm = 0; }
       changePending = false;
-      if (storeUnsub) { safe(storeUnsub); storeUnsub = null; }
-      if (pmsUnsub) { safe(pmsUnsub); pmsUnsub = null; }
-      if (bridgeUnsub) { safe(bridgeUnsub); bridgeUnsub = null; }
-      nativeCallbacksByProject.clear(); nativeExpandedByProject.clear();
+      for (const u of [storeUnsub, pmsUnsub, bridgeUnsub]) if (u) safe(u);
+      storeUnsub = pmsUnsub = bridgeUnsub = null;
+      nativeCbMap.clear(); nativeExpMap.clear();
     }
     return {
       probe, readProjects, readConversationsByProject, getActiveCascadeId, isNativeProjectExpanded,
       navigateToConversation: (cascadeId) => { if (!cascadeId) return; const href = `/c/${encodeURIComponent(cascadeId)}`; navigateViaHost([{ to: '/c/$cascadeId', params: { cascadeId } }, { to: href }], href); },
       navigateToNewConversation: (projectId) => { if (!projectId) return; navigateViaHost([{ to: '/', search: { project: projectId } }], `/?project=${encodeURIComponent(projectId)}`); },
       captureCallbacksFromRow, captureAllNativeProjectCallbacks, getNativeProjectCallbacks, isConversationOpenInPane,
-      archiveConversation, unarchiveConversation, togglePinConversation, setConversationUnread, renameConversation, stopConversation, deleteConversation, splitConversation, copyText, syncScrollMargin, dispose,
+      archiveConversation, unarchiveConversation, togglePinConversation, setConversationUnread,
+      renameConversation, stopConversation, deleteConversation, splitConversation, copyText, syncScrollMargin, dispose,
     };
   }
 
-  const FORBIDDEN_PARTITION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+  const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const hasOwn = Object.prototype.hasOwnProperty;
-  const isSafeMapKey = (k) => isStr(k) && k.length > 0 && !FORBIDDEN_PARTITION_KEYS.has(k);
+  const normKey = (k) => { const s = isStr(k) ? k.trim().slice(0, 128) : ''; return s && !FORBIDDEN_KEYS.has(s) ? s : ''; };
   const copySafeMap = (src, pickVal) => {
     const out = Object.create(null);
     if (!isObj(src) || isArr(src)) return out;
@@ -711,8 +576,7 @@
     for (const k of Object.keys(src)) {
       if (count >= 500) break;
       if (!hasOwn.call(src, k)) continue;
-      const pid = isStr(k) ? k.trim().slice(0, 128) : '';
-      const val = isSafeMapKey(pid) ? pickVal(src[k]) : undefined;
+      const pid = normKey(k), val = pid ? pickVal(src[k]) : undefined;
       if (val === undefined) continue;
       if (!hasOwn.call(out, pid)) count += 1;
       out[pid] = val;
@@ -727,38 +591,34 @@
     if (isArr(parsed.partitions)) {
       for (const p of parsed.partitions) {
         if (partitions.length >= 100) break;
-        if (!isObj(p)) continue;
-        const id = isStr(p.id) ? p.id.trim().slice(0, 80) : '';
-        const name = isStr(p.name) ? p.name.trim().slice(0, 60) : '';
+        const id = isStr(p?.id) ? p.id.trim().slice(0, 80) : '', name = isStr(p?.name) ? p.name.trim().slice(0, 60) : '';
         if (!id || !name || validIds.has(id)) continue;
         validIds.add(id);
         partitions.push({ id, name, collapsed: Boolean(p.collapsed) });
       }
     }
-    const p2p = copySafeMap(parsed.projectToPartition, (v) => {
-      const partId = isStr(v) ? v.trim().slice(0, 80) : '';
-      return validIds.has(partId) ? partId : undefined;
-    });
-    const exp = copySafeMap(parsed.expandedProjects, (v) => (v ? true : undefined));
-    return { version: 1, partitions, projectToPartition: p2p, expandedProjects: exp };
+    return {
+      version: 1, partitions,
+      projectToPartition: copySafeMap(parsed.projectToPartition, (v) => { const id = isStr(v) ? v.trim().slice(0, 80) : ''; return validIds.has(id) ? id : undefined; }),
+      expandedProjects: copySafeMap(parsed.expandedProjects, (v) => (v ? true : undefined)),
+    };
   }
 
   function buildPartitionsRenderSig({ enabled, lang, nowLabel, state, activeCid, projects, projectsByPart, convsByProject, showAllConvsFor, maxVisibleConvs, formatRelativeTime }) {
     const parts = [enabled ? '1' : '0', lang, activeCid || ''];
     for (const p of state.partitions) {
-      parts.push(`P:${p.id}:${p.name}:${p.collapsed ? 1 : 0}:${(projectsByPart.get(p.id) || []).length}`);
+      const pList = projectsByPart.get(p.id) || [];
+      parts.push(`P:${p.id}:${p.name}:${+Boolean(p.collapsed)}:${pList.length}`);
       if (p.collapsed) continue;
-      for (const proj of projectsByPart.get(p.id) || []) {
-        const exp = Boolean(state.expandedProjects && hasOwn.call(state.expandedProjects, proj.id) && state.expandedProjects[proj.id]);
-        const sa = showAllConvsFor.has(proj.id);
-        parts.push(`J:${proj.id}:${proj.name}:${proj.projectIcon || ''}:${proj.remoteKind || ''}:${exp ? 1 : 0}:${sa ? 1 : 0}`);
+      for (const proj of pList) {
+        const exp = Boolean(state.expandedProjects && hasOwn.call(state.expandedProjects, proj.id) && state.expandedProjects[proj.id]), sa = showAllConvsFor.has(proj.id);
+        parts.push(`J:${proj.id}:${proj.name}:${proj.projectIcon || ''}:${proj.remoteKind || ''}:${+exp}:${+sa}`);
         if (!exp) continue;
-        const convs = convsByProject.get(proj.id) || [];
-        const lim = sa ? convs.length : Math.min(convs.length, maxVisibleConvs);
+        const convs = convsByProject.get(proj.id) || [], lim = sa ? convs.length : Math.min(convs.length, maxVisibleConvs);
         parts.push(`N:${convs.length}`);
         for (let i = 0; i < lim; i++) {
           const c = convs[i];
-          parts.push(`C:${c.cascadeId}:${c.title}:${c.pinned ? 1 : 0}:${c.unread ? 1 : 0}:${c.running ? 1 : 0}:${c.waiting ? (c.waitingKind || 1) : 0}:${c.error ? 1 : 0}:${c.running ? '' : formatRelativeTime(c.updatedAt, nowLabel)}`);
+          parts.push(`C:${c.cascadeId}:${c.title}:${+Boolean(c.pinned)}:${+Boolean(c.unread)}:${+Boolean(c.running)}:${c.waiting ? (c.waitingKind || 1) : 0}:${+Boolean(c.error)}:${c.running ? '' : formatRelativeTime(c.updatedAt, nowLabel)}`);
         }
       }
     }
@@ -767,7 +627,7 @@
   }
 
   const hostApi = {
-    CHANGE_THROTTLE_MS, normalizeUriKey, parseTsMs, isVisibleConversation, isRunningConversation, isLiveAgentIdle,
+    CHANGE_THROTTLE_MS, isStr, isObj, hasOwn, normKey, normalizeUriKey, parseTsMs, isVisibleConversation, isRunningConversation, isLiveAgentIdle,
     resolveWaitingState, resolveProjectRemoteMeta, extractProjectCallbacksFromRow, findSidebarVirtualizer,
     measurePartitionMarginOffset, normalizePartitionsState, buildPartitionsRenderSig, createHostBridge,
   };

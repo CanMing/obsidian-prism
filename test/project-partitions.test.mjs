@@ -2249,3 +2249,68 @@ test('Battle A PR #539: scrollMargin handles below-pinned/virtual/external-pill 
     globalThis.document = origD;
   }
 });
+
+test('Ch17 project menu Show in File Explorer routes local projects through __agPrismOmni.revealInFolder and falls back to native onRevealClick only for remote/no-omni', () => {
+  const localProj = {
+    id: 'proj-local-rev',
+    name: 'LocalRepo',
+    projectResources: { resources: [{ type: { case: 'folderUri', value: 'file:///D:/Work/LocalRepo' } }] },
+  };
+  const cloudProj = {
+    id: 'proj-cloud-rev',
+    name: 'CloudRepo',
+    backendType: 2,
+    projectResources: { resources: [{ type: { case: 'remoteResource', value: { type: 'github/repo', uri: 'https://github.com/org/repo' } } }] },
+  };
+  const dom = createPartitionsMiniDom({ projects: [localProj, cloudProj] });
+  const nativeReveals = [];
+  const omniReveals = [];
+
+  for (const [idx, pid] of [[0, 'proj-local-rev'], [1, 'proj-cloud-rev']]) {
+    const row = dom.nativeProjectRows[idx];
+    const moreBtn = row.querySelector('button[aria-haspopup="menu"]');
+    moreBtn.__reactFiber$test.return.memoizedProps.onRevealClick = () => { nativeReveals.push(pid); };
+  }
+
+  dom.win.__agPrismOmni = { revealInFolder: (p, uri) => { omniReveals.push([p, uri]); return true; } };
+  const ctrl = partitionsFactory.mountProjectPartitions({
+    root: dom.win, doc: dom.doc, hostStore: dom.hostStore, hostServices: dom.hostServices,
+    config: { projectPartitions: 'on', language: 'en' },
+  });
+  try {
+    const partId = ctrl.createPartition('Workspace').partition.id;
+    ctrl.assignProjectToPartition('proj-local-rev', partId);
+    ctrl.assignProjectToPartition('proj-cloud-rev', partId);
+    ctrl.renderPartitions();
+
+    // 1) Local project clicks Reveal -> goes through omni.revealInFolder, 0 native onRevealClick calls
+    const localMore = dom.sidebar.querySelector('.ag-prism-part-project[data-project-id="proj-local-rev"] .ag-prism-part-proj-actions button');
+    localMore.click();
+    const localItems = Array.from(dom.doc.body.querySelectorAll('.ag-prism-part-project-menu .ag-prism-part-popup-item'));
+    const localRevealBtn = localItems.find((b) => b.textContent.includes(partitionsFactory.I18N.en.revealInExplorer));
+    assert.ok(localRevealBtn, 'local project menu must include Show in File Explorer');
+    localRevealBtn.click();
+    assert.deepEqual(omniReveals, [['file:///D:/Work/LocalRepo', 'file:///D:/Work/LocalRepo']]);
+    assert.deepEqual(nativeReveals, [], 'local project reveal must bypass host onRevealClick bomb');
+
+    // 2) Cloud/remote project falls back to native callback (no local directory URI)
+    const cloudMore = dom.sidebar.querySelector('.ag-prism-part-project[data-project-id="proj-cloud-rev"] .ag-prism-part-proj-actions button');
+    cloudMore.click();
+    const cloudItems = Array.from(dom.doc.body.querySelectorAll('.ag-prism-part-project-menu .ag-prism-part-popup-item'));
+    const cloudRevealBtn = cloudItems.find((b) => b.textContent.includes(partitionsFactory.I18N.en.revealInExplorer));
+    assert.ok(cloudRevealBtn);
+    cloudRevealBtn.click();
+    assert.deepEqual(nativeReveals, ['proj-cloud-rev']);
+    assert.equal(omniReveals.length, 1);
+
+    // 3) Without __agPrismOmni, local project safely falls back to native onRevealClick
+    delete dom.win.__agPrismOmni;
+    localMore.click();
+    const fallbackItems = Array.from(dom.doc.body.querySelectorAll('.ag-prism-part-project-menu .ag-prism-part-popup-item'));
+    fallbackItems.find((b) => b.textContent.includes(partitionsFactory.I18N.en.revealInExplorer)).click();
+    assert.deepEqual(nativeReveals, ['proj-cloud-rev', 'proj-local-rev']);
+  } finally {
+    ctrl.destroy();
+    delete dom.win.__agPrismOmni;
+  }
+});

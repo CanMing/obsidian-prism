@@ -92,6 +92,32 @@
       'Tệp lớn (>128KB), đã bỏ qua xem trước tự động',
       'Arquivo grande (>128KB), prévia automática ignorada',
     ],
+    omniRevealRemoteUnsupported: [
+      '云端或远程文件不在本机磁盘，无法在文件夹中显示',
+      '雲端或遠端檔案不在本機磁碟，無法在資料夾中顯示',
+      'Cloud or remote file is not stored on local disk',
+      'クラウドまたはリモートファイルはローカルディスクに存在しません',
+      '클라우드 또는 원격 파일은 로컬 디스크에 저장되어 있지 않습니다',
+      'El archivo en la nube o remoto no existe en el disco local',
+      'Le fichier cloud ou distant ne se trouve pas sur le disque local',
+      'Cloud- oder Remote-Datei befindet sich nicht auf dem lokalen Datenträger',
+      'Bulut veya uzak dosya yerel diskte depolanmıyor',
+      'Tệp đám mây hoặc từ xa không nằm trên ổ đĩa cục bộ',
+      'Arquivo na nuvem ou remoto não está armazenado no disco local',
+    ],
+    omniRevealNotFound: [
+      '找不到该本机文件或文件夹，可能已被移动或删除',
+      '找不到該本機檔案或資料夾，可能已被移動或刪除',
+      'File or folder not found on local disk',
+      'ローカルディスクにファイルまたはフォルダが見つかりません',
+      '로컬 디스크에서 파일 또는 폴더를 찾을 수 없습니다',
+      'No se encontró el archivo o carpeta en el disco local',
+      'Fichier ou dossier introuvable sur le disque local',
+      'Datei oder Ordner auf dem lokalen Datenträger nicht gefunden',
+      'Yerel diskte dosya veya klasör bulunamadı',
+      'Không tìm thấy tệp hoặc thư mục trên ổ đĩa cục bộ',
+      'Arquivo ou pasta não encontrado no disco local',
+    ],
   };
 
   const AUTO_PREVIEW_MAX_BYTES = 128 * 1024;
@@ -246,6 +272,7 @@
     '.ag-omni-aux-overlay{width:100%;flex:1 1 0%;min-height:0;border:0;display:block;pointer-events:auto;background:var(--ag-cs-tonal-0,var(--background,#0B0B0E));opacity:0;transition:opacity 140ms ease}',
     '.ag-omni-aux-overlay[data-wb-ready="1"]{opacity:1}',
     '.ag-omni-aux-overlay[hidden]{display:none!important;pointer-events:none!important}',
+    '.ag-omni-toast{position:fixed;right:20px;bottom:20px;z-index:2147483642;max-width:min(380px,calc(100vw - 32px));padding:8px 13px;border-radius:var(--ag-cs-r-lg,10px);background:var(--ag-cs-popover-bg,var(--card,rgba(23,24,30,.96)));color:var(--foreground,#F2F2F5);border:1px solid var(--ag-cs-border-2,var(--card-border,rgba(255,255,255,.12)));box-shadow:var(--ag-cs-surface-sh,0 14px 36px rgba(0,0,0,.38));font-family:var(--font-sans,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);font-size:12.5px;line-height:1.4;pointer-events:none}',
   ].join('');
 
   function createOmniClient(env = {}) {
@@ -287,6 +314,8 @@
     let activeMenuEl = null;
     let activeMenuItems = [];
     let activeMenuIndex = -1;
+    let activeToastEl = null;
+    let activeToastTimer = null;
 
     let lastOpenedTab = null;
     const openedNativeTabs = [];
@@ -397,6 +426,9 @@
       try {
         if (typeof W.__agPrismOmniBridge?.call === 'function') {
           return Promise.resolve(W.__agPrismOmniBridge.call({ action, ...params }, timeoutMs));
+        }
+        if (typeof W.__agPrismOmniBridge?.[action] === 'function') {
+          return Promise.resolve(W.__agPrismOmniBridge[action](params, timeoutMs));
         }
         if (typeof W.__agPrismOmniCall === 'function') {
           installRpcResolver();
@@ -766,16 +798,77 @@
       return false;
     }
 
+    const REMOTE_REVEAL_SCHEME_RE = /^(?:vscode-remote|ssh-remote|dev-container|codespaces|remote-file|sftp|scp):\/\//i;
+    const WIN_CLOUD_POSIX_RE = /^(?:file:\/\/(?:localhost)?)?\/(?:home|workspace|workspaces|root|opt|var|usr|etc|app|tmp)(?:\/|$)/i;
+
+    function isLikelyRemoteRevealTarget(pathStr, uriStr) {
+      if (isRemote()) return true;
+      const p = String(pathStr || '').trim(), u = String(uriStr || '').trim();
+      if (REMOTE_REVEAL_SCHEME_RE.test(p) || REMOTE_REVEAL_SCHEME_RE.test(u)) return true;
+      const isWinHost = /win/i.test(String(W?.navigator?.platform || '')) || /^[A-Za-z]:[\\/]/.test(String(discoverWorkspaceRoot() || ''));
+      if (isWinHost && (WIN_CLOUD_POSIX_RE.test(p) || WIN_CLOUD_POSIX_RE.test(u))) return true;
+      return false;
+    }
+
+    function isSafeLocalRevealFallback(pathStr, uriStr) {
+      if (isLikelyRemoteRevealTarget(pathStr, uriStr)) return false;
+      const p = String(pathStr || '').trim(), u = String(uriStr || '').trim();
+      if (/^(?:\\\\|\/\/)/.test(p) || /^file:\/\/(?!\/|localhost\/)/i.test(u)) return false;
+      const cand = u && /^file:\/\//i.test(u) ? u : toFileUri(p);
+      if (!cand || /^file:\/\/(?!\/|localhost\/)/i.test(cand)) return false;
+      return /^file:\/\/(?:localhost)?\/(?:[A-Za-z]:\/|[^/])/i.test(cand);
+    }
+
+    function clearOmniToast() {
+      if (activeToastTimer) { clearTimeout(activeToastTimer); activeToastTimer = null; }
+      if (activeToastEl) { try { activeToastEl.remove?.(); } catch (_) {} activeToastEl = null; }
+    }
+
+    function showOmniToast(msg) {
+      if (destroyed || !D || !msg) return;
+      const host = getOverlayPortal() || D.body || D.documentElement;
+      if (!host || typeof D.createElement !== 'function') return;
+      clearOmniToast();
+      const node = D.createElement('div');
+      node.className = 'ag-omni-toast';
+      node.setAttribute('role', 'status');
+      node.setAttribute('aria-live', 'polite');
+      node.setAttribute('data-ag-owned', '1');
+      node.setAttribute('data-omni-toast', '1');
+      node.setAttribute('translate', 'no');
+      node.setAttribute('data-no-translate', 'true');
+      node.textContent = String(msg);
+      host.appendChild(node);
+      activeToastEl = node;
+      activeToastTimer = setTimeout(() => {
+        activeToastTimer = null;
+        if (activeToastEl === node) { try { node.remove?.(); } catch (_) {} activeToastEl = null; }
+      }, 3200);
+      activeToastTimer?.unref?.();
+    }
+
     async function revealFileInFolder(filePath, rawUri) {
       const cleanPath = splitPathAndLineRange(filePath).pathPart;
-      if (!cleanPath) return false;
-      if (typeof W?.electronNative?.revealInFilePicker === 'function') {
+      const explicitUri = rawUri ? splitPathAndLineRange(rawUri).pathPart : '';
+      const cleanRawUri = explicitUri || (/^[a-z][a-z0-9+.-]*:\/\//i.test(cleanPath) ? cleanPath : '');
+      const normPath = /^file:\/\//i.test(cleanPath) ? (parseFileUriToPath(cleanPath).filePath || cleanPath) : cleanPath;
+      if (!normPath && !cleanRawUri) return false;
+      const res = await callOmniRpc('revealInFolder', {
+        path: normPath,
+        rawUri: cleanRawUri,
+        workspaceHint: discoverWorkspaceRoot(),
+      });
+      if (res?.ok) return true;
+      if (res?.offline === true && typeof W?.electronNative?.revealInFilePicker === 'function' && isSafeLocalRevealFallback(normPath, cleanRawUri)) {
         try {
-          await W.electronNative.revealInFilePicker(rawUri && /^file:\/\//i.test(rawUri) ? rawUri : toFileUri(cleanPath) || cleanPath);
+          await W.electronNative.revealInFilePicker(cleanRawUri && /^file:\/\//i.test(cleanRawUri) ? cleanRawUri : toFileUri(normPath) || normPath);
           return true;
         } catch (_) {}
       }
-      return Boolean((await callOmniRpc('revealInFolder', { path: cleanPath }))?.ok);
+      const s = getStrings();
+      const isRemoteErr = res?.code === 'REMOTE_PATH' || (!res?.code && isLikelyRemoteRevealTarget(normPath, cleanRawUri));
+      showOmniToast(isRemoteErr ? s.omniRevealRemoteUnsupported : s.omniRevealNotFound);
+      return false;
     }
 
     function insertFileMentionIntoComposer(filePath) {
@@ -2149,7 +2242,7 @@ cancelPendingPointerRaf(); cancelAuxLayoutSync(); disconnectAuxObserver();
 pendingScanRoots.clear(); scanWorkQueue.length = 0; scanWorkSet.clear(); scanWorkHead = 0; pendingTextNodes.clear();
 if (domObserver) { try { domObserver.disconnect(); } catch (_) {} domObserver = null; }
 if (removeRootAttrs && rootAttrObserver) { try { rootAttrObserver.disconnect(); } catch (_) {} rootAttrObserver = null; }
-closeContextMenu(); purgeLegacyOmniDock(); unwrapAllModifications();
+closeContextMenu(); clearOmniToast(); purgeLegacyOmniDock(); unwrapAllModifications();
 if (D) {
 D.removeEventListener('click', onDocClickCapture, true); D.removeEventListener('contextmenu', onDocContextMenu, true);
 D.removeEventListener('keydown', onDocKeyDown, true);

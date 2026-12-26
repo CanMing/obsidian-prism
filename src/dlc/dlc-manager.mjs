@@ -413,7 +413,8 @@ async function installFromRemote(packId, opts = {}) {
           : (Number(opts.timeoutMs) > 0 ? Math.min(Number(opts.timeoutMs), DEFAULT_DLC_MANIFEST_TIMEOUT_MS) : DEFAULT_DLC_MANIFEST_TIMEOUT_MS);
         pm = (await fetchRemoteCatalog(opts.manifestUrl || DLC_MANIFEST_URL, { ...opts, timeoutMs: catTimeoutMs, signal: sig })).packs.find((p) => strT(p?.id) === id) || null;
       } catch (err) {
-        return abt(can() ? 'install_cancelled' : String(err?.message || 'manifest_fetch_failed'), { catalogUnavailable: !can() });
+        const errCode = !can() && err?.code === 'dlc_loopback_blocked' ? 'dlc_loopback_blocked' : String(err?.message || 'manifest_fetch_failed');
+        return abt(can() ? 'install_cancelled' : errCode, { catalogUnavailable: !can(), ...(errCode === 'dlc_loopback_blocked' ? { code: errCode } : {}) });
       }
     }
     if (can()) return abt('install_cancelled');
@@ -433,7 +434,10 @@ async function installFromRemote(packId, opts = {}) {
       zBuf = await readResWithLimit(res, MAX_DLC_ZIP_BYTES, (r, h) => {
         if (!can()) { const t = h > 0 ? h : tot; upd('downloading', r, t, t > 0 ? Math.min(100, Math.round((r * 100) / t)) : 0); }
       });
-    } catch (err) { return abt(can() ? 'install_cancelled' : String(err?.message || 'pack_fetch_failed')); }
+    } catch (err) {
+      const errCode = !can() && err?.code === 'dlc_loopback_blocked' ? 'dlc_loopback_blocked' : String(err?.message || 'pack_fetch_failed');
+      return abt(can() ? 'install_cancelled' : errCode, errCode === 'dlc_loopback_blocked' ? { code: errCode } : undefined);
+    }
     if (can()) return abt('install_cancelled');
     const fTot = tot || zBuf.byteLength;
     upd('verifying', zBuf.byteLength, fTot, 100);
@@ -524,11 +528,12 @@ export async function installPack(packId, opts = {}) {
         return importOfflineZip(built.zipPath, { ...installOpts, [INTERNAL_PACK_OP]: true, expectedSha256: built.sha256, trustedUiReleases });
       } catch { /* No usable local archive. */ } finally { rmTree(outDir); }
     }
-    return fail('dlc_download_failed', { id, code: 'dlc_download_failed', reason: remote.error, humanError: {
+    const failCode = remote.error === 'dlc_loopback_blocked' ? 'dlc_loopback_blocked' : 'dlc_download_failed';
+    return fail(failCode, { id, code: failCode, reason: remote.error, ...(failCode === 'dlc_download_failed' ? { humanError: {
       what: '3D Periodic Keyboard install failed.',
       why: 'No pack is available.',
       action: `Import ${archive}.`,
-    } });
+    } } : {}) });
   });
 }
 

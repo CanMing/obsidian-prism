@@ -364,7 +364,7 @@ async function handleOmniBinding(rpc, entry, payload, executionContextId) {
   } else {
     try {
       const srv = await rpc.channelOrchestrator.ensureOmniServer();
-      result = await srv.handleRpcAction(action, mergedParams);
+      result = await srv.handleRpcAction(action, mergedParams, { entry });
     } catch (err) {
       result = { ok: false, error: sanitizeSecretText(err?.message || err) };
     }
