@@ -39,6 +39,7 @@ const callLifecycle = (name) => async ({ opts = {}, ...context } = {}) => {
 
 const SHA256_LOWER_RE = /^[0-9a-f]{64}$/;
 const INTERNAL_FILE_SHA256_MAP = Symbol('internalFileSha256Map');
+export const INTERNAL_ZIP_SHA256 = Symbol('internalZipSha256');
 
 function stripJsComments(source) {
   const len = source.length;
@@ -504,8 +505,9 @@ export function verifyTrustedEngineFiles(packId, files, opts = {}) {
 }
 
 export function prepareDlcZipInstall(zipBuf, opts, deps) {
-  const precomputedZipSha = typeof opts?.precomputedZipSha256 === 'string' && SHA256_LOWER_RE.test(opts.precomputedZipSha256)
-    ? opts.precomputedZipSha256
+  const internalZipSha = opts?.[INTERNAL_ZIP_SHA256];
+  const precomputedZipSha = typeof internalZipSha === 'string' && SHA256_LOWER_RE.test(internalZipSha)
+    ? internalZipSha
     : '';
   const actualSha = Buffer.isBuffer(zipBuf) ? (precomputedZipSha || deps.sha256Hex(zipBuf)) : '';
   const parsed = deps.parseSafeZipBuffer(zipBuf, {

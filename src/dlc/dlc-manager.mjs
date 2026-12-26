@@ -12,7 +12,7 @@ import { OFFICIAL_THEME_PACK_META, discoverStandaloneThemePacks, readVerifiedThe
 import { humanError } from './dlc-errors.mjs';
 import { finalizeUninstallSyncOrTail, finishUninstallAsync } from './dlc-uninstall.mjs';
 import {
-  DLC_PARADIGM_REGISTRY, LOCAL_BRIDGE_RECEIPT, OFFICIAL_PACK_KINDS,
+  DLC_PARADIGM_REGISTRY, INTERNAL_ZIP_SHA256, LOCAL_BRIDGE_RECEIPT, OFFICIAL_PACK_KINDS,
   commitValidatedDlcEntries, installLocalEnginePackage, prepareDlcZipInstall,
 } from './dlc-paradigm.mjs';
 import {
@@ -79,7 +79,6 @@ const rmTree = (p) => { if (p) try { fs.rmSync(p, { recursive: true, force: true
 const cloneClassic = () => ({ ...CLASSIC_THEME_MANIFEST, capabilities: { ...CLASSIC_THEME_MANIFEST.capabilities } });
 
 const INTERNAL_PACK_OP = Symbol('internalPackOp');
-const INTERNAL_ZIP_SHA256 = Symbol('internalZipSha256');
 const INSTALL_STATUS = new Map(), INFLIGHT_INSTALLS = new Map(), PACK_EPOCHS = new Map();
 const PACK_OP_QUEUES = new Map(), PACK_ACTIVE_OPS = new Map();
 const bumpEpoch = (k) => { const n = (PACK_EPOCHS.get(k) || 0) + 1; PACK_EPOCHS.set(k, n); return n; };
@@ -266,11 +265,11 @@ export async function deactivateDlcPackage(packId, opts = {}) {
 
 export function installVerifiedZipBuffer(zipBuf, opts = {}) {
   const internalZipSha = opts[INTERNAL_ZIP_SHA256];
-  const precomputedZipSha256 = typeof internalZipSha === 'string' && SHA256_HEX_RE.test(internalZipSha)
+  const trustedZipSha = typeof internalZipSha === 'string' && SHA256_HEX_RE.test(internalZipSha)
     ? internalZipSha
     : undefined;
   const validated = prepareDlcZipInstall(zipBuf, {
-    ...opts, precomputedZipSha256,
+    ...opts, ...(trustedZipSha ? { [INTERNAL_ZIP_SHA256]: trustedZipSha } : {}),
     sha256Verified: opts.sha256Verified === true, remoteCatalogVerified: opts.remoteCatalogVerified === true,
     allowOfficialBinaryOfflineImport: opts.allowOfficialBinaryOfflineImport === true,
   }, {

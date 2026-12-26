@@ -7,6 +7,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { performance } from 'node:perf_hooks';
 import {
+  INTERNAL_ZIP_SHA256,
   scanJs,
   prepareDlcZipInstall,
   validateDlcPackageFiles,
@@ -188,18 +189,23 @@ test('prepareDlcZipInstall and validateDlcPackageFiles deduplicate SHA-256 diges
   assert.equal(calls, 2);
   assert.equal(bytes, zipBuf.byteLength + payload.byteLength);
 
-  // 2) With precomputedZipSha256: 1 call (only 1x extracted exe), total with caller = 2 vs baseline 4 (50% cut)
+  // 2) With private INTERNAL_ZIP_SHA256 symbol: 1 call (only 1x extracted exe), total with caller = 2 vs baseline 4 (50% cut)
   calls = 0; bytes = 0;
-  const rWithPre = prepareDlcZipInstall(zipBuf, { ...baseOpts, precomputedZipSha256: zipSha }, deps);
-  assert.equal(rWithPre.ok, true);
-  assert.equal(rWithPre.actualSha, zipSha);
+  const rWithSym = prepareDlcZipInstall(zipBuf, { ...baseOpts, [INTERNAL_ZIP_SHA256]: zipSha }, deps);
+  assert.equal(rWithSym.ok, true);
+  assert.equal(rWithSym.actualSha, zipSha);
   assert.equal(calls, 1);
   assert.equal(bytes, payload.byteLength);
 
-  // 3) Malformed precomputedZipSha256 falls back to hashing zipBuf
+  // 3) Plaintext precomputedZipSha256 and malformed symbol value are IGNORED and fall back to hashing zipBuf
   calls = 0; bytes = 0;
-  const rBadPre = prepareDlcZipInstall(zipBuf, { ...baseOpts, precomputedZipSha256: zipSha.toUpperCase() }, deps);
-  assert.equal(rBadPre.ok, true);
+  const rPlainIgnored = prepareDlcZipInstall(zipBuf, { ...baseOpts, precomputedZipSha256: '0'.repeat(64) }, deps);
+  assert.equal(rPlainIgnored.ok, true);
+  assert.equal(rPlainIgnored.actualSha, zipSha);
+  assert.equal(calls, 2);
+  calls = 0; bytes = 0;
+  const rBadSym = prepareDlcZipInstall(zipBuf, { ...baseOpts, [INTERNAL_ZIP_SHA256]: zipSha.toUpperCase() }, deps);
+  assert.equal(rBadSym.ok, true);
   assert.equal(calls, 2);
 
   // 4) validateDlcPackageFiles directly deduplicates file hash across verifyTrustedEngineFiles
@@ -253,7 +259,16 @@ test('external callers cannot spoof precomputedZipSha256 or fileSha256Map, and 1
       'wallpaper-scene-engine': { zipSha256: [goodZipSha], files: { [rel]: [sha256Hex(tamperedPayload)] } },
     };
 
-    // External caller trying to pass fake precomputedZipSha256 directly to installVerifiedZipBuffer MUST still fail
+    // External caller trying to pass fake precomputedZipSha256 directly to prepareDlcZipInstall or installVerifiedZipBuffer MUST still fail
+    const spoofedPrepRes = prepareDlcZipInstall(tamperedZip, {
+      expectedPackId: 'wallpaper-scene-engine', expectedKind: 'engine-dlc',
+      platform: 'win32', arch: 'x64', trustedEngineReleases,
+      precomputedZipSha256: '0'.repeat(64),
+    }, { parseSafeZipBuffer, validateZipEntryPath, validateDlcPackManifest, sha256Hex });
+    assert.equal(spoofedPrepRes.ok, false);
+    assert.equal(spoofedPrepRes.code, 'dlc_untrusted_engine_binary');
+    assert.equal(spoofedPrepRes.reason, 'untrusted_zip_hash');
+
     const spoofedZipRes = installVerifiedZipBuffer(tamperedZip, {
       dlcDir, expectedPackId: 'wallpaper-scene-engine', expectedKind: 'engine-dlc',
       platform: 'win32', arch: 'x64', trustedEngineReleases,
