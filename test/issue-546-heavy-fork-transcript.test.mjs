@@ -11,6 +11,7 @@ import {
   enqueueLiveUsageSnapshot,
   getUsageDiskCacheScope,
   flushUsageDiskCache,
+  releaseIdleTelemetry,
 } from '../src/daemon/telemetry-cache.mjs';
 import { clearTranscriptCursorCache } from '../src/daemon/transcript-incremental-cursor.mjs';
 
@@ -179,6 +180,39 @@ test('Issue #546: heavy local circuit refreshes usage from transcript.jsonl with
     assert.equal(entry2.record.calls, 3);
     assert.equal(entry2.record.days[todayKey].total, 7000);
     flushUsageDiskCache(tel);
+  } finally {
+    clearTranscriptCursorCache();
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test('Issue #546 P1: releaseIdleTelemetry(true) during in-flight refreshHeavyLocalTranscriptUsage never resurrects cache or clobbers new lock', async () => {
+  clearTranscriptCursorCache();
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-546-epoch-'));
+  const cacheFile = path.join(tmpHome, 'usage-cache.json');
+  const logDir = path.join(tmpHome, '.gemini', 'antigravity', 'brain', CID_A, '.system_generated', 'logs');
+  fs.mkdirSync(logDir, { recursive: true });
+  fs.writeFileSync(path.join(logDir, 'transcript.jsonl'), makeTranscriptLine(5, '2026-12-26T10:00:00Z', 'gemini-4-carbon', 1000, 200), 'utf8');
+
+  const tel = {
+    _usageCore: usageCore,
+    _usageCachePath: cacheFile,
+    _localConversationHomeDir: tmpHome,
+    _entryStores: new Map(),
+    _usageDiskCache: new Map(),
+  };
+  const snap = { conversationId: CID_A, scopeKey: 'local', summary: { stepCount: 10 }, raw: { heavyCircuitOpen: true, numTotalSteps: 10, trajectory: { cascadeId: CID_A, steps: [], generatorMetadata: [] } } };
+  try {
+    const p = refreshHeavyLocalTranscriptUsage(tel, CID_A, 'local', snap, false);
+    releaseIdleTelemetry(tel, true);
+    const reentrantSentinel = new Set([CID_A.toLowerCase()]);
+    tel._heavyTxInFlight = reentrantSentinel;
+    const res = await p;
+    assert.equal(res, false);
+    assert.equal(tel._usageDiskCache, null, 'stale async refresh must NOT resurrect _usageDiskCache');
+    assert.equal(tel._heavyTxSigMap?.size || 0, 0, 'stale async refresh must NOT repopulate _heavyTxSigMap');
+    assert.equal(tel._usageCacheTimer || null, null, 'stale async refresh must NOT restart flush timer');
+    assert.equal(tel._heavyTxInFlight.has(CID_A.toLowerCase()), true, 'stale finally must NOT delete new epoch lock');
   } finally {
     clearTranscriptCursorCache();
     fs.rmSync(tmpHome, { recursive: true, force: true });

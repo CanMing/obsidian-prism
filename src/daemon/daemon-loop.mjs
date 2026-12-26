@@ -646,6 +646,7 @@ export class DaemonLoop {
         watchTargetDir, configPath, aiWatchFiles, ch,
         getCdp: () => this._getCdp?.(), isRunning: () => this.running, scheduleAiReload,
       });
+      this._nonDevWatch?.dispose?.();
       this._nonDevWatch = nonDevWatch;
       try {
         this.fsw = fs.watch(watchTargetDir, devWatch ? { recursive: true } : { persistent: false }, (_, filename) => {
