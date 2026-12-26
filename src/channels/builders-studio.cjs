@@ -306,7 +306,27 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
           if (item.name === 'periodic-i18n-9loc.js') continue;
           const buf = Buffer.isBuffer(item.content) ? item.content : fs.readFileSync(item.fullPath);
           const allowMemberProps = PERIODIC_PICKER_DATA_ONLY_MODULES.has(item.name);
-          const minPart = minifySingleSource(buf.toString('utf8'), { allowMemberProps });
+          const rawSrc = buf.toString('utf8');
+          let minPart = minifySingleSource(rawSrc, { allowMemberProps });
+          if (item.name === 'pbr-grain-assets.js' && minPart) {
+            try {
+              const tks = desugarInterpolatedTemplateTokens(mangleSafeLocals(tokenizeJs(rawSrc)));
+              const occ = scanModulePoolCandidates(tks, true), sel = [];
+              for (const [s, rl] of occ.entries()) {
+                const l = rl.filter((x) => x.origBytes > (x.kind === 'str' ? 2 : 4));
+                const sv = l.reduce((a, x) => a + x.origBytes - (x.kind === 'str' ? 2 : 4), 0);
+                if (l.length && sv > 3 + 0.52 * (Buffer.byteLength(s, 'utf8') + 1)) sel.push({ strVal: s, list: l, totalOrig: sv });
+              }
+              if (sel.length) {
+                sel.sort((a, b) => b.list.length - a.list.length || b.totalOrig - a.totalOrig);
+                const pk = applyModulePoolReplacements(tks, sel, (its, body) => {
+                  const srt = [...its].sort((a, b) => (a.strVal < b.strVal ? -1 : a.strVal > b.strVal ? 1 : 0));
+                  return `{const[${srt.map((x) => x.varName).join(',')}]=${packDeflateBase91Expr(srt.map((x) => x.strVal).join('\x7f'), { forceB91: true, sharedGlobal: false })}.split("\\x7f");${body}}`;
+                });
+                if (pk && Buffer.byteLength(pk, 'utf8') + 20 < Buffer.byteLength(minPart, 'utf8')) { new vm.Script(pk, { filename: item.name }); minPart = pk; }
+              }
+            } catch {}
+          }
           if (minPart) parts.push(minPart);
         }
         const minRuntime = parts.join(';\n');

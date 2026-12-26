@@ -157,6 +157,9 @@
       const bodyW = chatWeight === 'medium' ? '450' : '400';
       if (uiFontActive) {
         rules.push(`${H} body[data-agy-font]{font-variation-settings:normal !important;font-weight:${bodyW};--font-weight-normal:${bodyW};}`);
+        if (chatWeight === 'medium') {
+          rules.push(`${H} :is(code,pre,kbd,samp,.font-mono,.code-block,.xterm,.monaco-editor,.katex){font-weight:400;}`);
+        }
       }
       rules.push(
         `${H} :is(${RESP},.ag-prism-thought-overlay,[data-testid="agent-input-box"] :is([data-lexical-editor="true"],[contenteditable="true"],textarea,input)){font-variation-settings:normal !important;font-weight:${bodyW};--font-weight-normal:${bodyW};}`,

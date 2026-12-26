@@ -145,6 +145,9 @@
         rules.push(
           `html[data-ag-cs-style] body[data-agy-font]{font-variation-settings:normal !important;font-weight:${bw};--font-weight-normal:${bw};}`
         );
+        if (conf.chatFontWeight === 'medium') {
+          rules.push(`html[data-ag-cs-style] :is(code,pre,kbd,samp,.font-mono,.code-block,.xterm,.monaco-editor,.katex){font-weight:400;}`);
+        }
       }
       if (!chatStack) {
         const chatFont = uiStack
