@@ -332,3 +332,38 @@ test('10WH benchmarks: getFiber prefix cache, shared getStore BFS, and fresh V8 
   assert.ok(msSharedBfs < msNaiveBfs, 'shared getStore BFS must beat naive 10x BFS');
   hostBridgeMod.dispose();
 });
+
+test('REMOVE_EXPRESSION disposes __agHostBridge and deletes __agHostBridge & __agPrismStoreRef from window/globalThis', () => {
+  const { REMOVE_EXPRESSION } = require(path.join(ROOT, 'src', 'channels', 'teardown.cjs'));
+  let disposed = 0;
+  const fakeBridge = { dispose: () => { disposed += 1; } };
+  const fakeStore = { getState: () => ({}) };
+  const doc = {
+    documentElement: { attributes: [], removeAttribute() {}, getAttribute: () => null, style: { removeProperty() {} } },
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
+  const win = {
+    __agHostBridge: fakeBridge,
+    __agPrismStoreRef: fakeStore,
+    document: doc,
+    localStorage: { removeItem() {} },
+    sessionStorage: { removeItem() {} },
+  };
+  const ctx = vm.createContext({
+    window: win,
+    document: doc,
+    console,
+    Array, Object, Set, Map, WeakMap, RegExp, JSON, String, Number, Boolean, Symbol, Date, Math,
+  });
+  ctx.globalThis = ctx;
+  ctx.__agHostBridge = fakeBridge;
+  ctx.__agPrismStoreRef = fakeStore;
+  vm.runInContext(REMOVE_EXPRESSION, ctx, { filename: 'REMOVE_EXPRESSION', timeout: 3000 });
+  assert.equal(disposed, 1, 'REMOVE_EXPRESSION must call __agHostBridge.dispose() once');
+  assert.equal(win.__agHostBridge, undefined);
+  assert.equal(ctx.__agHostBridge, undefined);
+  assert.equal(win.__agPrismStoreRef, undefined);
+  assert.equal(ctx.__agPrismStoreRef, undefined);
+});
