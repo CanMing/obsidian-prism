@@ -15,17 +15,34 @@ const schema = require('../src/config/schema.cjs');
 const { THEME_PACK_SPECS } = require('../src/channels/channel-specs-theme-pack.cjs');
 const { buildThemePackChannel, THEME_PACK_REMOVE_EXPRESSION } = require('../src/channels/builders-ch30.cjs');
 
-test('v1.1.3 composerPrismRim defaults true across schema, example config, dock store/shell, and workspace tab', () => {
-  assert.equal(schema.DEFAULT_CONFIG.composerPrismRim, true);
-  assert.equal(schema.validateConfigEntry('composerPrismRim', true), true);
-  assert.equal(schema.validateConfigEntry('composerPrismRim', false), true);
+test('v1.1.4 composerPrismRim upgrades to on/silver/off enum with legacy boolean compat across schema and example config', () => {
+  assert.equal(schema.DEFAULT_CONFIG.composerPrismRim, 'on');
+  assert.equal(schema.validateConfigEntry('composerPrismRim', 'on'), true);
+  assert.equal(schema.validateConfigEntry('composerPrismRim', 'silver'), true);
   assert.equal(schema.validateConfigEntry('composerPrismRim', 'off'), true);
+  assert.equal(schema.validateConfigEntry('composerPrismRim', true), false);
+  assert.equal(schema.validateConfigEntry('composerPrismRim', false), false);
   assert.equal(schema.validateConfigEntry('composerPrismRim', 'invalid'), false);
-  assert.equal(schema.reconcileConfigAliases({ composerPrismRim: 'off' }).composerPrismRim, false);
-  assert.equal(schema.reconcileConfigAliases({ composerPrismRim: 'on' }).composerPrismRim, true);
+  assert.equal(schema.reconcileConfigAliases({ composerPrismRim: true }).composerPrismRim, 'on');
+  assert.equal(schema.reconcileConfigAliases({ composerPrismRim: 'true' }).composerPrismRim, 'on');
+  assert.equal(schema.reconcileConfigAliases({ composerPrismRim: 'rainbow' }).composerPrismRim, 'on');
+  assert.equal(schema.reconcileConfigAliases({ composerPrismRim: 'silver' }).composerPrismRim, 'silver');
+  assert.equal(schema.reconcileConfigAliases({ composerPrismRim: false }).composerPrismRim, 'off');
+  assert.equal(schema.reconcileConfigAliases({ composerPrismRim: 'false' }).composerPrismRim, 'off');
+  assert.equal(schema.reconcileConfigAliases({ composerPrismRim: 'off' }).composerPrismRim, 'off');
+  assert.equal(schema.reconcileConfigAliases({ composerPrismRim: 'on' }).composerPrismRim, 'on');
+  assert.deepEqual(schema.VALIDATORS.uiFontSize, ['default', '12px', '14px', '16px', '18px']);
+  assert.deepEqual(schema.VALIDATORS.chatFontWeight, ['standard', 'medium']);
+  assert.deepEqual(schema.VALIDATORS.spinnerTone, ['classic', 'camp']);
+  assert.equal(schema.DEFAULT_CONFIG.titlebarIconBlend, true);
+  assert.equal(schema.reconcileConfigAliases({ titlebarIconBlend: 'off' }).titlebarIconBlend, false);
+  assert.equal(schema.reconcileConfigAliases({ titlebarIconBlend: 'on' }).titlebarIconBlend, true);
 
   const exampleCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8'));
-  assert.equal(exampleCfg.composerPrismRim, true);
+  assert.equal(exampleCfg.composerPrismRim, 'on');
+  assert.equal(exampleCfg.spinnerTone, 'classic');
+  assert.equal(exampleCfg.chatFontWeight, 'standard');
+  assert.equal(exampleCfg.titlebarIconBlend, true);
 
   const dockStore = require('../vendor/prism-dock/dock-store.js');
   assert.equal(dockStore.DEFAULT_CONFIG.composerPrismRim, true);
