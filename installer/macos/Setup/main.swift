@@ -2093,11 +2093,7 @@ enum InstallerCore {
         if let allowed = resolveAllowedUsageCacheOverrideFile(envUsageCache, hostCfgDir: hostCfgDir, geminiRoot: geminiRoot) {
             let parentDir = (allowed.path as NSString).deletingLastPathComponent
             if !hasSymbolicLinkInChain(parentDir, stopRoot: allowed.stopRoot) {
-                for target in [allowed.path, allowed.path + ".wal.jsonl"] {
-                    if !isSymbolicLink(target) && isRegularFileNoSymlink(target) {
-                        try? fm.removeItem(atPath: target)
-                    }
-                }
+                for t in [allowed.path, allowed.path + ".wal.jsonl"] where !isSymbolicLink(t) && isRegularFileNoSymlink(t) { try? fm.removeItem(atPath: t) }
             }
         }
     }
