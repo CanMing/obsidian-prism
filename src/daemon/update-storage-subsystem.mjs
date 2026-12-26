@@ -238,12 +238,22 @@ export class UpdateStorageSubsystem {
         _testUpdateService.setChannel(initialUpdateChannel);
       } catch {}
     }
-    this.addonRegistry =
-      _testAddonRegistry ||
-      new AddonRegistry({
+    this._addonRegistryInstance = _testAddonRegistry || null;
+    this._addonsDirOpt = addonsDir || null;
+  }
+
+  get addonRegistry() {
+    if (!this._addonRegistryInstance) {
+      this._addonRegistryInstance = new AddonRegistry({
         rootDir: this.rootDir,
-        ...(addonsDir ? { addonsDir } : {}),
+        ...(this._addonsDirOpt ? { addonsDir: this._addonsDirOpt } : {}),
       });
+    }
+    return this._addonRegistryInstance;
+  }
+
+  set addonRegistry(value) {
+    this._addonRegistryInstance = value || null;
   }
 
   getCdp() { return this._getCdp(); }

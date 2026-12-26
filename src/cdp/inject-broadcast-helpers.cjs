@@ -1,7 +1,32 @@
 // inject.js 多窗口受控并发与 newDoc 脚本哈希去重辅助（保持 legacy monolith inject.js 瘦身达标，L0 零内部依赖）
 'use strict';
 
-const crypto = require('crypto');
+const runner = require('../channels/channel-runtime-runner.cjs');
+const {
+  hashScriptSource,
+  buildCh1NewDocPlan: buildCh1NewDocPlanLocal,
+  evaluateCh1NewDocSyncStep,
+} = runner;
+
+async function syncEntryNewDocScript(entry, prop, source) {
+  if (entry[prop]) {
+    const rmOk = await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry[prop] }).then(() => true, () => false);
+    if (!rmOk && !source) return entry[prop];
+    if (rmOk) entry[prop] = null;
+  }
+  if (!source) {
+    if (prop === 'scriptId' && entry.bootCfgScriptId) {
+      await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.bootCfgScriptId }).catch(() => {});
+      entry.bootCfgScriptId = null;
+      entry.lastCh1NewDocCoreHash = entry.lastCh1NewDocBootHash = entry.lastCh1NewDocHash = '';
+      entry._ch1NewDocSession = null;
+    }
+    return null;
+  }
+  const add = await entry.session.send('Page.addScriptToEvaluateOnNewDocument', { source }).catch(() => null);
+  if (add && add.identifier) entry[prop] = add.identifier;
+  return entry[prop];
+}
 
 async function runWithConcurrency(items, limit, worker) {
   const list = Array.isArray(items) ? items : [];
@@ -26,88 +51,41 @@ async function runWithConcurrency(items, limit, worker) {
   return results;
 }
 
-function buildCh1NewDocPlanLocal(mod, source) {
-  const s = typeof source === 'string' ? source : '';
-  if (!s) return { empty: true, split: false, source: '', fullHash: '' };
-  const parts = typeof mod?.splitCh1InjectExpression === 'function' ? mod.splitCh1InjectExpression(s) : null;
-  if (parts && parts.coreSource && parts.bootSource && parts.coreHash && parts.bootHash) {
-    return {
-      empty: false,
-      split: true,
-      source: s,
-      coreSource: parts.coreSource,
-      bootSource: parts.bootSource,
-      coreHash: parts.coreHash,
-      bootHash: parts.bootHash,
-      fullHash: `${parts.coreHash}:${parts.bootHash}`,
-    };
-  }
-  return {
-    empty: false,
-    split: false,
-    source: s,
-    fullHash: crypto.createHash('sha256').update(s, 'utf8').digest('hex'),
-  };
-}
-
-async function syncEntryNewDocScript(entry, prop, source) {
-  if (entry[prop]) {
-    const rmOk = await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry[prop] }).then(() => true, () => false);
-    if (!rmOk && !source) return entry[prop];
-    if (rmOk) entry[prop] = null;
-  }
-  if (!source) {
-    if (prop === 'scriptId' && entry.bootCfgScriptId) {
-      await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.bootCfgScriptId }).catch(() => {});
-      entry.bootCfgScriptId = null;
-      entry.lastCh1NewDocCoreHash = entry.lastCh1NewDocBootHash = entry.lastCh1NewDocHash = '';
-      entry._ch1NewDocSession = null;
-    }
-    return null;
-  }
-  const add = await entry.session.send('Page.addScriptToEvaluateOnNewDocument', { source }).catch(() => null);
-  if (add && add.identifier) entry[prop] = add.identifier;
-  return entry[prop];
-}
-
 async function syncCh1NewDocOnEntry(entry, plan) {
   if (!entry || !entry.session || entry.session.closed) return null;
-  if (plan.empty) {
+  const step = evaluateCh1NewDocSyncStep(entry, plan, entry.session);
+  if (step.action === 'empty') {
     await syncEntryNewDocScript(entry, 'scriptId', '');
     if (entry.bootCfgScriptId) await syncEntryNewDocScript(entry, 'bootCfgScriptId', '');
     entry.lastCh1NewDocCoreHash = entry.lastCh1NewDocBootHash = entry.lastCh1NewDocHash = '';
     entry._ch1NewDocSession = null;
     return null;
   }
-  const sessionChanged = Boolean(entry._ch1NewDocSession && entry._ch1NewDocSession !== entry.session);
-  if (plan.split) {
-    const needCore = Boolean(sessionChanged || !entry.scriptId || entry.lastCh1NewDocCoreHash !== plan.coreHash);
-    const needBoot = Boolean(needCore || !entry.bootCfgScriptId || entry.lastCh1NewDocBootHash !== plan.bootHash);
-    if (!needCore && !needBoot) return entry.scriptId;
-    if (needCore) {
-      const coreId = await syncEntryNewDocScript(entry, 'scriptId', plan.coreSource);
-      if (!coreId) {
-        entry.lastCh1NewDocCoreHash = entry.lastCh1NewDocBootHash = entry.lastCh1NewDocHash = '';
-        return null;
-      }
-      entry.lastCh1NewDocCoreHash = plan.coreHash;
-      entry._ch1NewDocSession = entry.session;
-      const bootId = await syncEntryNewDocScript(entry, 'bootCfgScriptId', plan.bootSource);
-      entry.lastCh1NewDocBootHash = bootId ? plan.bootHash : '';
-      entry.lastCh1NewDocHash = bootId ? plan.fullHash : '';
-      return coreId;
+  if (step.clearBoot) {
+    await syncEntryNewDocScript(entry, 'bootCfgScriptId', '');
+    entry.lastCh1NewDocBootHash = '';
+  }
+  if (step.action === 'skip') return entry.scriptId;
+  if (step.action === 'split-core-and-boot') {
+    const coreId = await syncEntryNewDocScript(entry, 'scriptId', plan.coreSource);
+    if (!coreId) {
+      entry.lastCh1NewDocCoreHash = entry.lastCh1NewDocBootHash = entry.lastCh1NewDocHash = '';
+      return null;
     }
+    entry.lastCh1NewDocCoreHash = plan.coreHash;
+    entry._ch1NewDocSession = entry.session;
+    const bootId = await syncEntryNewDocScript(entry, 'bootCfgScriptId', plan.bootSource);
+    entry.lastCh1NewDocBootHash = bootId ? plan.bootHash : '';
+    entry.lastCh1NewDocHash = bootId ? plan.fullHash : '';
+    return coreId;
+  }
+  if (step.action === 'split-boot-only') {
     const bootId = await syncEntryNewDocScript(entry, 'bootCfgScriptId', plan.bootSource);
     entry.lastCh1NewDocBootHash = bootId ? plan.bootHash : '';
     entry.lastCh1NewDocHash = bootId ? plan.fullHash : '';
     entry._ch1NewDocSession = entry.session;
     return entry.scriptId;
   }
-  if (entry.bootCfgScriptId) {
-    await syncEntryNewDocScript(entry, 'bootCfgScriptId', '');
-    entry.lastCh1NewDocBootHash = '';
-  }
-  if (!sessionChanged && entry.scriptId && entry.lastCh1NewDocHash === plan.fullHash) return entry.scriptId;
   const id = await syncEntryNewDocScript(entry, 'scriptId', plan.source);
   entry.lastCh1NewDocCoreHash = entry.lastCh1NewDocBootHash = '';
   entry.lastCh1NewDocHash = id ? plan.fullHash : '';
@@ -124,7 +102,7 @@ async function syncRuntimeChannelScriptsOnEntry(entry, items) {
       entry[sigKey] = '';
       return;
     }
-    const hash = crypto.createHash('sha256').update(src, 'utf8').digest('hex').slice(0, 24);
+    const hash = hashScriptSource(src, 24);
     if (entry[item.scriptKey] && entry[sigKey] === hash) return;
     const id = await syncEntryNewDocScript(entry, item.scriptKey, src);
     entry[sigKey] = id ? hash : '';
@@ -132,6 +110,7 @@ async function syncRuntimeChannelScriptsOnEntry(entry, items) {
 }
 
 module.exports = {
+  ...runner,
   runWithConcurrency,
   buildCh1NewDocPlanLocal,
   syncEntryNewDocScript,
