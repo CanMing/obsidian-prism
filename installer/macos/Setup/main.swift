@@ -2021,6 +2021,7 @@ enum InstallerCore {
                 "obsidian-prism-thought.json",
                 "obsidian-prism-thought-cache.json",
                 "obsidian-prism-usage-rollup-cache.json",
+                "obsidian-prism-usage-rollup-cache.json.wal.jsonl",
                 "obsidian-prism-storage-guard-state.json",
                 "obsidian-prism-sidebar.json",
                 "obsidian-prism-sidebar.json.lock",
@@ -2091,10 +2092,12 @@ enum InstallerCore {
         let envUsageCache = ProcessInfo.processInfo.environment["PRISM_USAGE_CACHE_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if let allowed = resolveAllowedUsageCacheOverrideFile(envUsageCache, hostCfgDir: hostCfgDir, geminiRoot: geminiRoot) {
             let parentDir = (allowed.path as NSString).deletingLastPathComponent
-            if !hasSymbolicLinkInChain(parentDir, stopRoot: allowed.stopRoot) &&
-               !isSymbolicLink(allowed.path) &&
-               isRegularFileNoSymlink(allowed.path) {
-                try? fm.removeItem(atPath: allowed.path)
+            if !hasSymbolicLinkInChain(parentDir, stopRoot: allowed.stopRoot) {
+                for target in [allowed.path, allowed.path + ".wal.jsonl"] {
+                    if !isSymbolicLink(target) && isRegularFileNoSymlink(target) {
+                        try? fm.removeItem(atPath: target)
+                    }
+                }
             }
         }
     }
