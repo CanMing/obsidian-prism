@@ -550,6 +550,45 @@ export function trimIncompleteUtf8Tail(buf) {
   return len;
 }
 
+export function stripExtendedWinPrefix(p) {
+  const s = String(p || '');
+  if (/^\\\\\?\\[a-zA-Z]:\\/.test(s)) {
+    return s.slice(4);
+  }
+  return s;
+}
+
+export function canonicalizeRealPathSync(targetPath) {
+  const raw = String(targetPath || '');
+  if (!raw) return raw;
+  const fn = typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native : fs.realpathSync;
+  try {
+    return stripExtendedWinPrefix(fn(raw));
+  } catch {
+    return path.resolve(raw);
+  }
+}
+
+export async function realpathNativeCleanAsync(targetPath) {
+  return stripExtendedWinPrefix(await fs.promises.realpath(targetPath));
+}
+
+export function etagMatchesHeader(ifNoneMatch, etag) {
+  if (!ifNoneMatch || !etag) return false;
+  const raw = String(ifNoneMatch).trim();
+  if (!raw) return false;
+  if (raw === '*') return true;
+  if (raw === etag) return true;
+  const normTarget = etag.startsWith('W/') ? etag.slice(2) : etag;
+  for (const part of raw.split(',')) {
+    const tok = part.trim();
+    if (!tok) continue;
+    const normTok = tok.startsWith('W/') ? tok.slice(2) : tok;
+    if (normTok === normTarget) return true;
+  }
+  return false;
+}
+
 export async function resolveSafeFileRealPath(absPath, { allowDir = false } = {}) {
   if (!absPath || isBlockedUncPath(absPath)) {
     const err = new Error('Blocked unsafe or remote UNC path');
@@ -563,7 +602,7 @@ export async function resolveSafeFileRealPath(absPath, { allowDir = false } = {}
   }
   let realTarget;
   try {
-    realTarget = await fs.promises.realpath(absPath);
+    realTarget = await realpathNativeCleanAsync(absPath);
   } catch (e) {
     const err = new Error('Target file not found');
     err.code = e?.code || 'ENOENT';
