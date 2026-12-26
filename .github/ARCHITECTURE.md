@@ -107,7 +107,7 @@
 *Atomic Upgrades & Strict User-Data Isolation*
 
 1. **四阶段原子落盘**：安装器、热同步（`src/platform/repo-sync.cjs`）与 CLI 安装工具（`tools/install-plugin.cjs`）统一经由 `src/platform/install-manifest.cjs` 的 `applyManifestAtomicUpgrade` 执行同卷 `.staging-*` 落盘与 SHA-256 校验、`.rollback-*` 快照、退避重试原子替换与失败完整回滚，严禁裸 `copyFileSync` 直覆破坏用户现场。
-2. **用户数据绝对保护与退役死文件自动清扫**：默认绝对保护 `config.json`、`custom.css`、`wallpapers/`、`backups/`、`repo-meta.json` 与本地对话归档红线目录；历史已退役旧文件统一登记在 `DEFAULT_OBSOLETE_PATHS`（`obsoletePaths`）中，升级时安全清扫且永不误伤现役文件与用户资产。
+2. **用户数据绝对保护与退役死文件自动清扫**：默认绝对保护 `config.json`、`custom.css`、`wallpapers/`、`backups/`、`repo-meta.json` 与本地对话归档红线目录；历史已退役旧文件统一登记在 `DEFAULT_OBSOLETE_PATHS`（`obsoletePaths`）中，升级时安全清扫且永不误伤现役文件与用户资产。自 `v1.1.3` 起壁纸模式收敛为 `slots.dark` 单主槽位 + 浅色自动柔光适配，`obsidian-prism-wallpaper.json` 中的 `slots.light` 与 `syncLightDarkSlot` 仅作为旧版降级兼容保留字段（Refs #548）。
 
 ---
 

@@ -313,13 +313,16 @@ async function handleUsageBinding(rpc, entry, payload, executionContextId) {
   const tel = rpc.telemetrySubsystem;
   const cfg = rpc.getCdp?.()?.readConfig?.() || {};
   let result = { ok: true, disabled: true, usage: null };
-  if (cfg.telemetryModule !== 'off' && cfg.telemetryModule !== false && !tel.isDisabled?.(cfg)) {
+  const telOff = cfg.telemetryModule === 'off' || cfg.telemetryModule === false || Boolean(tel.isDisabled?.(cfg));
+  const homeOk = (cfg.homeLayout || cfg.homeMode || 'studio') === 'studio' || (typeof cfg.themeId === 'string' && cfg.themeId !== '' && cfg.themeId !== 'classic');
+  const action = parsed.action || 'fetch-batch';
+  if (!telOff || (homeOk && (action === 'list-summaries' || action === 'fetch-batch'))) {
     tel.beginActivity();
     try {
       const scopeKey = typeof parsed.scopeKey === 'string' ? parsed.scopeKey.trim() : '';
-      const action = parsed.action || 'fetch-batch';
       result = await tel.fetchUsageRollupBatch(parsed.items, {
         action, includeSummaries: Boolean(parsed.includeSummaries), entry,
+        ...(telOff ? { localHistoryOnly: true } : {}),
         ...(action !== 'list-summaries' ? { cachedOnly: parsed.allowRemoteFetch !== true } : {}),
         ...(scopeKey ? { scopeKey } : {}),
       });
