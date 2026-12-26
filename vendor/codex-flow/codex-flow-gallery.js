@@ -622,13 +622,16 @@ return null;
 function syncTurns(turns,opts){
 if(dead||!isA(turns))return;
 const cid=chkConv(),ex=opts?.excludeMap,preMap=opts?.preScannedMap,dirty=opts?.dirtyTurns,po=Boolean(opts?.processOnly),lK=St(getLang()||'en');
-const activeTurn=resolveActiveTurn(turns,opts),sameTurns=Boolean(dirty&&prevTurns.length===turns.length&&turns.every((el,idx)=>el===prevTurns[idx]));
+const activeTurn=resolveActiveTurn(turns,opts),forceFull=Boolean(opts?.forceFull),prevLen=prevTurns.length;
+let prefixSame=Boolean(dirty&&!forceFull&&prevLen>0&&turns.length>=prevLen);
+if(prefixSame){for(let i=0;i<prevLen;i++)if(turns[i]!==prevTurns[i]){prefixSame=false;break;}}
+const sameTurns=prefixSame&&turns.length===prevLen;
 prevTurns=turns.slice();
 for(let i=0;i<turns.length;i++){
 const te=turns[i],fe=turns.length-1-i,xs=ex?.get?.(te),p=ts.get(te),expF=fe<AUTO_EXPAND_RECENT_TURNS,xsN=xs?.size||0;
 const isStreaming=Boolean(te&&(te===activeTurn||ga(te,'data-ag-turn-running')==='1')),isDirty=Boolean(dirty&&dirty.has(te));
-const st=isStreaming?null:stM.get(te);
-if(st&&!isDirty&&(!p||!p.rootEl||live(p.rootEl))&&((sameTurns&&st.cid===cid&&st.po===po&&st.lK===lK&&st.exp===expF&&st.xs===xsN)||st.sK===turnSig(te,cid,po,lK,fe)))continue;
+const st=(isStreaming||forceFull)?null:stM.get(te),canReuse=sameTurns||(prefixSame&&i<prevLen-1);
+if(st&&!isDirty&&(!p||!p.rootEl||live(p.rootEl))&&((canReuse&&st.cid===cid&&st.po===po&&st.lK===lK&&st.exp===expF&&st.xs===xsN)||st.sK===turnSig(te,cid,po,lK,fe)))continue;
 if(isStreaming)stM.delete(te);
 const setSt=()=>{if(!isStreaming)stM.set(te,{sK:turnSig(te,cid,po,lK,fe),cid,po,lK,exp:expF,xs:xsN});};
 const pre=preMap?.get?.(te),raw=isA(pre)?pre:collectTurnImages(te),col=xs?.size?raw.filter((c)=>!xs.has(c.canonKey)):raw;

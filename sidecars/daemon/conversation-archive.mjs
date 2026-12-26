@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import _fa from '../../src/utils/fs-atomic.cjs';
 import _sl from '../../src/utils/service-locale.cjs';
 import _sm from '../../src/utils/service-messages-storage.cjs';
+import _fsSafe from '../../src/utils/fs-safe.cjs';
 import {
   ARCHIVE_LOCK_TTL_MS,
   isArchiveOwnerProcessAlive,
@@ -91,6 +92,7 @@ import {
   runWithWinLockRetrySync,
   detectConservativeBrainSubagentsSync,
 } from './brain-archive.mjs';
+import { detectConservativeBrainSubagentsAsync } from './brain-fallback-detect.mjs';
 export {
   ARCHIVE_LOCK_TTL_MS,
   isArchiveOwnerProcessAlive,
@@ -148,6 +150,16 @@ const {
 } = _fa;
 const { resolveServiceLocale, detectSystemServiceLocale } = _sl;
 const { getStorageMessage: sMsg, sanitizeBatchEchoText } = _sm;
+const { isTrustedWindowsGeminiRootJunction } = _fsSafe;
+
+async function safeBrainDirStatAsync(dir, { fsImpl = fs, platform = process.platform } = {}) {
+  const lst = await fsImpl.promises.lstat(dir);
+  if (!lst || !lst.isSymbolicLink()) return lst;
+  if (isTrustedWindowsGeminiRootJunction(dir, { platform, fsImpl })) {
+    return fsImpl.promises.stat(dir);
+  }
+  return lst;
+}
 
 const GUID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const DB_FILE_RE = /^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\.db(?:-(wal|shm))?$/i;
@@ -855,11 +867,12 @@ export async function scanConversationStorageAsync({
       id: g.id,
       activityMs: Math.max(g.dbMtimeMs || 0, g.walNonEmptyMtimeMs || 0) || g.mtimeMs || 0,
     }));
-    const fbEntries = detectConservativeBrainSubagentsSync({
+    const fbEntries = await detectConservativeBrainSubagentsAsync({
       brainDir: resolvedBrainDir,
       items: fbItems,
       now,
       minAgeMs: safeSubHours * 3600000,
+      statRootFn: safeBrainDirStatAsync,
     });
     if (Object.keys(fbEntries).length > 0) {
       catalogEntries = fbEntries;
