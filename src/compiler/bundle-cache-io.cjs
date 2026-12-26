@@ -125,6 +125,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
       { rel: 'src/runtime/i18n-tr-locale.js', fullPath: path.join(rootDir, 'src', 'runtime', 'i18n-tr-locale.js'), optional: true },
       { rel: 'src/runtime/i18n-vi-locale.js', fullPath: path.join(rootDir, 'src', 'runtime', 'i18n-vi-locale.js'), optional: true },
       { rel: 'src/runtime/i18n-pt-br-locale.js', fullPath: path.join(rootDir, 'src', 'runtime', 'i18n-pt-br-locale.js'), optional: true },
+      { rel: 'src/runtime/i18n-ru-locale.js', fullPath: path.join(rootDir, 'src', 'runtime', 'i18n-ru-locale.js'), optional: true },
     ];
     for (const partName of RUNTIME_PARTS) {
       files.push({ rel: partName, fullPath: path.join(rootDir, partName), optional: false });

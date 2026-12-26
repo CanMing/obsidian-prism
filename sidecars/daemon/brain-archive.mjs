@@ -646,6 +646,7 @@ const WATCHER_UNCLAIMED_MSG = Object.freeze({
   tr: 'Yerel Prism Watcher arşiv görevini 6,5 sn içinde devralmadı; Watcher çalıştığından emin olup tekrar deneyin.',
   vi: 'Prism Watcher cục bộ không nhận tác vụ lưu trữ ngoại tuyến trong 6,5 giây; hãy kiểm tra Watcher đang chạy rồi thử lại.',
   'pt-BR': 'O Prism Watcher local não assumiu a tarefa de arquivamento offline em 6,5 s; verifique se o Watcher está ativo e tente novamente.',
+  ru: 'Локальный Prism Watcher не принял задачу офлайн-архивирования за 6,5 с; убедитесь, что Watcher запущен, и повторите.',
 });
 
 export function getWatcherHandoffUnclaimedMessage(lang = 'en') {

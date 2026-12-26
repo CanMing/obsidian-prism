@@ -75,6 +75,7 @@ namespace AgyClaudeStyle.Installer
             "tr",
             "vi",
             "pt-BR",
+            "ru",
         };
 
         public static readonly string[] OnOffValues = new string[]

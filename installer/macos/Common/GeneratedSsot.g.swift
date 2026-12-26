@@ -70,6 +70,7 @@ enum GeneratedSsot {
         "tr",
         "vi",
         "pt-BR",
+        "ru",
     ]
 
     static let onOffValues: [String] = [

@@ -12,7 +12,7 @@ const cdp = require(path.join(ROOT, 'cdp.js'));
 const CH1_HARD_LIMIT = 450000;
 const BRIDGE_HARD_LIMIT = 36864;
 const CONFIG_REFRESH_HARD_LIMIT = 6144;
-const TARGET_LOCALES = ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR'];
+const TARGET_LOCALES = ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR', 'ru'];
 
 function listTrackedFiles() {
   try {
@@ -190,7 +190,7 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     assert.equal(row.enabled, false);
     assert.equal(row.bytes, 0);
   }
-  for (const hostLoc of ['tr', 'vi', 'pt-BR']) {
+  for (const hostLoc of ['tr', 'vi', 'pt-BR', 'ru']) {
     const locI18nCfg = { ...allEnabledCfg, language: hostLoc, hostLocalization: 'on' };
     for (const id of ['hostI18n', 'swarmI18n']) {
       const ch = cdp.findChannel(id);

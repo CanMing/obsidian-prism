@@ -424,6 +424,7 @@ export async function checkStorageGuardAndNotify(upd, _testOverrides = null) {
     tr: 'Kapat',
     vi: 'Đóng',
     'pt-BR': 'Fechar',
+    ru: 'Закрыть',
   };
   const pressureLevel = Number(health.memoryPressureLevel || 0) || 0;
   const gomemlimitCurrent = typeof health.gomemlimitCurrent === 'string' ? health.gomemlimitCurrent : '';
