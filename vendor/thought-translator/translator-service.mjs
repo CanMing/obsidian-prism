@@ -397,7 +397,21 @@ const ALWAYS_THINKING_ERR_RE =
   /(?:始终思考|不支持关闭思考|cannot\s+disable\s+thinking|always[\s-]?think|reasoning_effort|\blow\b[\s\S]{0,24}\b(?:high|medium|max)\b)/i;
 const LOW_REASONING_EFFORT_PARAMS = Object.freeze({ reasoning_effort: 'low' });
 
-export function buildNoThinkingParams(model, baseUrl = '') {
+const GEMINI_LOW_THINKING_CONFIG = Object.freeze({ thinkingConfig: Object.freeze({ includeThoughts: false, thinkingLevel: 'LOW' }) });
+
+export function buildGeminiThinkingConfig(model) {
+  const m = String(model || '').trim().toLowerCase().replace(/^models\//, '');
+  if (!m) return null;
+  if (/(?:^|[-/])gemini-(?:1\.5|2\.0)(?:[-_.]|$)/.test(m)) return null;
+  if (/(?:^|[-/])gemini-3(?:\.\d+)?-flash/.test(m)) return { thinkingConfig: { includeThoughts: false, thinkingLevel: 'MINIMAL' } };
+  if (/(?:^|[-/])gemini-(?:4|helium)(?:[-_.]|$)|(?:^|[-/])gemini-3(?:\.\d+)?-pro/.test(m)) return { thinkingConfig: { includeThoughts: false, thinkingLevel: 'LOW' } };
+  if (/(?:^|[-/])gemini-2\.5-pro/.test(m)) return { thinkingConfig: { includeThoughts: false, thinkingBudget: 128 } };
+  if (/(?:^|[-/])gemini-2\.5-/.test(m)) return { thinkingConfig: { includeThoughts: false, thinkingBudget: 0 } };
+  return null;
+}
+
+export function buildNoThinkingParams(model, baseUrl = '', protocol = 'openai-compat') {
+  if (protocol === 'gemini') return buildGeminiThinkingConfig(model);
   const m = String(model || '').trim().toLowerCase();
   if (!m) return null;
   const isOllamaPort = /:11434(?:\/|$)/.test(String(baseUrl || ''));
@@ -1823,6 +1837,7 @@ export class ThoughtTranslatorService {
       const basePrefix = /\/v\d+(?:alpha|beta)?$/i.test(baseUrl) ? baseUrl : `${baseUrl}/v1beta`;
       const url = `${basePrefix}/models/${encodeURIComponent(model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
       const gc = { ...(temperature !== undefined ? { temperature } : {}), ...(maxTokens !== undefined ? { maxOutputTokens: maxTokens } : {}) };
+      if (extraBody?.thinkingConfig && typeof extraBody.thinkingConfig === 'object') gc.thinkingConfig = extraBody.thinkingConfig;
       const body = {
         ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
         contents: nonSys.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
@@ -1840,12 +1855,12 @@ export class ThoughtTranslatorService {
     if (!data || typeof data !== 'object') return '';
     if (protocol === 'anthropic') {
       return Array.isArray(data.content)
-        ? data.content.filter((b) => b && (b.type === 'text' || typeof b.text === 'string')).map((b) => b.text || '').join('')
+        ? data.content.filter((b) => b && b.type !== 'thinking' && (b.type === 'text' || typeof b.text === 'string')).map((b) => b.text || '').join('')
         : '';
     }
     if (protocol === 'gemini') {
       const parts = data?.candidates?.[0]?.content?.parts;
-      return Array.isArray(parts) ? parts.map((p) => p?.text || '').join('') : '';
+      return Array.isArray(parts) ? parts.filter((p) => p && p.thought !== true && typeof p.text === 'string').map((p) => p.text).join('') : '';
     }
     return data?.choices?.[0]?.message?.content || data?.choices?.[0]?.text || '';
   }
@@ -1868,8 +1883,8 @@ export class ThoughtTranslatorService {
       }
       if (protocol === 'anthropic' && obj?.type === 'message_stop') return 2;
       const d = protocol === 'anthropic'
-        ? (typeof obj?.delta?.text === 'string' ? obj.delta.text : '')
-        : Array.isArray(obj?.candidates?.[0]?.content?.parts) ? obj.candidates[0].content.parts.map((p) => p?.text || '').join('') : '';
+        ? (obj?.delta?.type !== 'thinking_delta' && typeof obj?.delta?.text === 'string' ? obj.delta.text : '')
+        : Array.isArray(obj?.candidates?.[0]?.content?.parts) ? obj.candidates[0].content.parts.filter((p) => p && p.thought !== true && typeof p.text === 'string').map((p) => p.text).join('') : '';
       if (d) { if (!s.sawAngleTag && d.includes('<')) s.sawAngleTag = true; s.acc += d; return 1; }
       return 0;
     };
@@ -1909,20 +1924,21 @@ export class ThoughtTranslatorService {
     return s;
   }
 
-  async _sendWithThinkingFallback(noThinkKey, defaultExtra, sendFn, useRejectedCache = true) {
+  async _sendWithThinkingFallback(noThinkKey, defaultExtra, sendFn, useRejectedCache = true, protocol = 'openai-compat') {
     const hasOverride = Boolean(noThinkKey && this._thinkingParamOverrides?.has(noThinkKey));
     const rejected = Boolean(useRejectedCache && noThinkKey && this._noThinkRejectedKeys?.has(noThinkKey));
     const initialExtra = hasOverride ? this._thinkingParamOverrides.get(noThinkKey) : rejected ? null : defaultExtra;
     let res = await sendFn(initialExtra);
     if (!res.ok && initialExtra && (res.status === 400 || res.status === 422)) {
       const errSnippet = await this._readResponseTextBounded(res, 1024).catch(() => '');
-      const needsLowEffort =
-        initialExtra.reasoning_effort !== 'low' && ALWAYS_THINKING_ERR_RE.test(errSnippet);
-      if (needsLowEffort) {
-        res = await sendFn(LOW_REASONING_EFFORT_PARAMS);
+      const fallbackExtra = protocol === 'gemini'
+        ? (initialExtra?.thinkingConfig?.thinkingLevel === 'MINIMAL' ? GEMINI_LOW_THINKING_CONFIG : null)
+        : (initialExtra.reasoning_effort !== 'low' && ALWAYS_THINKING_ERR_RE.test(errSnippet) ? LOW_REASONING_EFFORT_PARAMS : null);
+      if (fallbackExtra) {
+        res = await sendFn(fallbackExtra);
         if (res.ok && noThinkKey && this._thinkingParamOverrides) {
           if (this._thinkingParamOverrides.size >= 64) this._thinkingParamOverrides.clear();
-          this._thinkingParamOverrides.set(noThinkKey, LOW_REASONING_EFFORT_PARAMS);
+          this._thinkingParamOverrides.set(noThinkKey, fallbackExtra);
           this._noThinkRejectedKeys?.delete(noThinkKey);
           return res;
         }
@@ -1944,7 +1960,7 @@ export class ThoughtTranslatorService {
 
   async requestChatCompletion({ baseUrl, apiKey = '', protocol = 'openai-compat', model, messages = [], temperature = 0.2, maxTokens, signal = null, timeoutMs = 15000, extraBody = null, proxyOverride = null, allowInsecureHttp = undefined, maxResponseBytes = 4 * 1024 * 1024 } = {}) {
     const proto = normalizeAiProtocol(protocol, baseUrl);
-    const useExtra = proto === 'openai-compat' && Boolean(extraBody);
+    const useExtra = (proto === 'openai-compat' || proto === 'gemini') && Boolean(extraBody);
     const reqOpts = allowInsecureHttp !== undefined ? { allowInsecureHttp: Boolean(allowInsecureHttp) } : null;
     let activeAbort = null;
     const clearAbort = () => { if (activeAbort) { activeAbort.cleanup(); activeAbort = null; } };
@@ -1956,9 +1972,9 @@ export class ThoughtTranslatorService {
       return this._request(req.url, { method: 'POST', headers: req.headers, redirect: 'error', body: JSON.stringify(req.body), signal: effSignal }, proxyOverride, reqOpts);
     };
     try {
-      const noThinkKey = useExtra ? `${baseUrl}|${model}` : '';
+      const noThinkKey = useExtra ? (proto === 'openai-compat' ? `${baseUrl}|${model}` : `${proto}|${baseUrl}|${model}`) : '';
       const res = useExtra
-        ? await this._sendWithThinkingFallback(noThinkKey, extraBody, send, false)
+        ? await this._sendWithThinkingFallback(noThinkKey, extraBody, send, false, proto)
         : await send(null);
       const text = await this._readResponseTextBounded(res, maxResponseBytes);
       if (!res.ok) return { ok: false, status: res.status, error: `HTTP ${res.status}: ${redactSecrets(text.slice(0, 240), apiKey)}` };
@@ -2027,7 +2043,7 @@ export class ThoughtTranslatorService {
         baseUrl, apiKey, protocol, model,
         messages: [{ role: 'user', content: getTranslatorMessage('testPrompt', lang) }],
         temperature: 0.2, maxTokens: 160, timeoutMs: 15000,
-        extraBody: buildNoThinkingParams(model, baseUrl),
+        extraBody: buildNoThinkingParams(model, baseUrl, normalizeAiProtocol(protocol, baseUrl)),
         proxyOverride: effProxy,
         allowInsecureHttp,
       });
@@ -2819,7 +2835,7 @@ export class ThoughtTranslatorService {
     const userContent = `<thought_source>\n${cleanedSource}\n</thought_source>`;
 
     const proto = normalizeAiProtocol(protocol, baseUrl);
-    const noThinkParams = proto === 'openai-compat' ? buildNoThinkingParams(model, baseUrl) : null;
+    const noThinkParams = (proto === 'openai-compat' || proto === 'gemini') ? buildNoThinkingParams(model, baseUrl, proto) : null;
 
     let activeAbort = null;
     const cleanupActiveAbort = () => {
@@ -2853,10 +2869,10 @@ export class ThoughtTranslatorService {
       }, useProxy === false ? { proxyMode: 'direct' } : null, { allowInsecureHttp });
     };
 
-    const noThinkKey = noThinkParams ? `${baseUrl}|${model}` : '';
+    const noThinkKey = noThinkParams ? (proto === 'openai-compat' ? `${baseUrl}|${model}` : `${proto}|${baseUrl}|${model}`) : '';
     try {
       const res = noThinkParams
-        ? await this._sendWithThinkingFallback(noThinkKey, noThinkParams, sendCompletion)
+        ? await this._sendWithThinkingFallback(noThinkKey, noThinkParams, sendCompletion, true, proto)
         : await sendCompletion(null);
 
       if (!res.ok) {
@@ -3164,7 +3180,7 @@ export class ThoughtTranslatorService {
             temperature: 0.1,
             signal: abortController.signal,
             timeoutMs: 30000,
-            extraBody: buildNoThinkingParams(model, baseUrl),
+            extraBody: buildNoThinkingParams(model, baseUrl, normalizeAiProtocol(protocol, baseUrl)),
             proxyOverride: useProxy === false ? { proxyMode: 'direct' } : null,
             allowInsecureHttp,
           });
