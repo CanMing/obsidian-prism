@@ -13,6 +13,7 @@ const { COMPOSER_DRAFTS_REMOVE_EXPRESSION } = require('./builders-ch25.cjs');
 const { MASCOT_BOND_REMOVE_EXPRESSION } = require('./builders-mascot-bond.cjs');
 const { THEME_PACK_REMOVE_EXPRESSION } = require('./builders-ch30.cjs');
 const { CONV_REORDER_REMOVE_EXPRESSION } = require('./builders-addons.cjs');
+const { HOLIDAY_SNOW_REMOVE_EXPRESSION } = require('./builder-holiday-snow.cjs');
 const {
   buildExternalPulseShadowCleanupSnippet,
   buildHiddenExternalRestoreSnippet,
@@ -735,6 +736,7 @@ const CHANNEL_TEARDOWN_MAP = Object.freeze({
   nativeSkin: require('./builders-ch28-ch29.cjs').NATIVE_SKIN_REMOVE_EXPRESSION,
   themePack: THEME_PACK_REMOVE_EXPRESSION,
   convReorder: CONV_REORDER_REMOVE_EXPRESSION,
+  holidaySnow: HOLIDAY_SNOW_REMOVE_EXPRESSION,
 });
 
 module.exports = {
@@ -769,5 +771,6 @@ module.exports = {
   CODEX_FLOW_REMOVE_EXPRESSION: require('./builders-ch27.cjs').CODEX_FLOW_REMOVE_EXPRESSION,
   THEME_PACK_REMOVE_EXPRESSION,
   CONV_REORDER_REMOVE_EXPRESSION,
+  HOLIDAY_SNOW_REMOVE_EXPRESSION,
   CHANNEL_TEARDOWN_MAP,
 };

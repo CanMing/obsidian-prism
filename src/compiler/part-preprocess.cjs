@@ -42,7 +42,6 @@ const RUNTIME_PARTS = [
   'src/runtime/markdown-single-tilde-guard.js',
   'src/runtime/font-customizer.js',
   'src/runtime/titlebar-overlay.js',
-  'src/runtime/holiday-snow-enhancer.js',
   'src/runtime/ripple-worker.js',
   'src/runtime/strict-input-focus.js',
   'src/runtime/battery-power-guard.js',
