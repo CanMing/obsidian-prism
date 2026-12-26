@@ -6,24 +6,38 @@
 
   const U = G.__agPrismProjectPartitionsUi || null;
   const CHANGE_THROTTLE_MS = 160, SIDEBAR_SEL = '[data-testid="conversation-list-sidebar"]';
-  const safe = U?.safe || ((fn) => { try { return fn(); } catch { return undefined; } });
+  const safe = U?.safe || ((fn) => { try { return fn(); } catch {} });
   const cssEsc = U?.cssEsc || ((s) => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&')));
   const isFn = U?.isFn || ((v) => typeof v === 'function');
-  const qs = U?.qs || ((n, s) => n?.querySelector?.(s) || null);
+  const qs = U?.qs || ((n, s) => n?.querySelector?.(s) || null), qsa = (n, s) => (isFn(n?.querySelectorAll) ? safe(() => n.querySelectorAll(s)) || [] : 0);
   const ga = U?.ga || ((n, k) => n?.getAttribute?.(k));
-  const isObj = (v) => !!(v && typeof v === 'object'), isStr = (v) => typeof v === 'string', isArr = Array.isArray;
-  const trimStr = (v) => (isStr(v) ? v.trim() : '');
+  const isBool = (v) => typeof v === 'boolean', isObj = (v) => !!(v && typeof v === 'object'), isStr = (v) => typeof v === 'string', isArr = Array.isArray, isFin = Number.isFinite;
+  const trimStr = (v) => (isStr(v) ? v.trim() : ''), str = (v) => String(v || '');
   const selDrop = (id) => `${SIDEBAR_SEL} [data-sidebar-section-drop-id="${cssEsc(id)}"]`;
   const hasId = (col, id) => !!(col && id && (isFn(col.has) ? col.has(id) : isArr(col) ? col.includes(id) : isFn(col.getState) ? (col.getState()?.has?.(id) || col.getState()?.includes?.(id)) : isObj(col) && col[id]));
-  const isRunStatus = (v) => /^(?:2|4|BUSY)$|RUNNING$/.test(String(v || ''));
+  const isRunStatus = (v) => /^(?:2|4|BUSY)$|RUNNING$/.test(str(v));
   const readSummaries = (st) => st?.trajectorySummaries?.summaries || st?.conversation?.summaries || null;
+  const scanW = (rt, rm) => {
+    const m = rm && new Map(), l = ['[data-status="question"],[aria-label*="question" i],[aria-label*="回复"]', '[data-testid="attention-dot"],[data-testid="attention-count"],[data-tone="amber"],[data-agent-state="waiting"],[data-status="approval"]', '[data-tone="error"]'];
+    let b = 0, k = 0;
+    for (; k < 3; k++) {
+      for (const n of qsa(rt, l[k]) || [qs(rt, l[k])]) {
+        const w = n && !n.closest?.('.ag-cs-conv-state-badge') && (rm ? n.closest?.('[data-testid="conversation-row-sidebar"]') : rt);
+        const i = w && (!rm || (w !== n && ga(w, 'data-cascade-id')));
+        if (i && (!rm || rm.get(i) === w) && !isDomNodeHidden(n, w)) {
+          if (m) m.set(i, (m.get(i) || 0) | 1 << k); else { b |= 1 << k; break; }
+        }
+      }
+    }
+    return m || b;
+  };
   const findFiber = (node, prefix = '__reactFiber$') => {
     const fk = node && Object.keys(node).find((k) => k.startsWith(prefix) || (prefix === '__reactContainer$' && k.startsWith('__reactFiber$')));
     return fk ? node[fk] : null;
   };
 
   function normalizeUriKey(raw) {
-    let s = isStr(raw) ? raw.trim() : '';
+    let s = trimStr(raw);
     if (!s) return '';
     if (/^file:\/\//i.test(s)) {
       s = s.slice(7);
@@ -33,7 +47,7 @@
     if (s.startsWith('\\\\?\\')) s = s.slice(4);
     const wsl = s.match(/^\/mnt\/([a-zA-Z])(?:\/(.*))?$/);
     if (wsl) {
-      const rest = String(wsl[2] || '').replace(/\/+/g, '/').replace(/^\/+|\/+$/g, '');
+      const rest = str(wsl[2]).replace(/\/+/g, '/').replace(/^\/+|\/+$/g, '');
       return `${wsl[1].toLowerCase()}:/${rest.toLowerCase()}`;
     }
     s = s.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/g, '');
@@ -44,18 +58,18 @@
     if (raw == null || raw === '') return 0;
     if (typeof raw === 'bigint' || typeof raw === 'number') {
       const n = Number(raw);
-      return Number.isFinite(n) && n > 0 ? Math.floor(n < 1e11 ? n * 1000 : n) : 0;
+      return isFin(n) && n > 0 ? Math.floor(n < 1e11 ? n * 1000 : n) : 0;
     }
     if (isStr(raw)) {
-      const s = raw.trim();
+      const s = trimStr(raw);
       if (!s) return 0;
       if (/^\d+(?:\.\d+)?$/.test(s)) return parseTsMs(Number(s));
       const p = Date.parse(s);
-      return Number.isFinite(p) && p > 0 ? p : 0;
+      return isFin(p) && p > 0 ? p : 0;
     }
     if (isObj(raw)) {
       const sec = Number(raw.seconds ?? raw.sec), nanos = Number(raw.nanos || 0);
-      if (Number.isFinite(sec) && sec > 0) return Math.floor(sec * 1000 + (Number.isFinite(nanos) ? nanos / 1e6 : 0));
+      if (isFin(sec) && sec > 0) return Math.floor(sec * 1000 + (isFin(nanos) ? nanos / 1e6 : 0));
     }
     return 0;
   }
@@ -76,7 +90,7 @@
     return uris;
   }
 
-  function resolveProjectRemoteMeta(proj, pms, doc, urisOpt = null) {
+  function resolveProjectRemoteMeta(proj, pms, doc, urisOpt = null, hm = null) {
     const id = trimStr(proj?.id), bt = Number(proj?.backendType), hasSet = (s) => hasId(s, id), loc = trimStr(proj?.locationId);
     const resources = isArr(proj?.projectResources?.resources) ? proj.projectResources.resources : [], uris = urisOpt || collectProjectUris(proj);
     let provider = '', isSsh = false;
@@ -85,7 +99,7 @@
     checkRt(rawRt);
     for (const r of resources) if (r?.type?.case === 'remoteResource' || isObj(r?.type?.value)) checkRt(r?.type?.value?.type);
     for (const u of uris) if (/^vscode-remote:\/\/ssh-remote\+/i.test(u)) isSsh = true;
-    const nativeHdr = id && doc ? qs(doc, `${selDrop(id)} [data-testid="project-header"]`) : null;
+    const nativeHdr = id && doc ? (hm ? hm.get(id) || null : qs(doc, `${selDrop(id)} [data-testid="project-header"]`)) : null;
     const natIcon = trimStr(ga(nativeHdr, 'data-project-icon')), locationId = loc || trimStr(ga(nativeHdr, 'data-location-id'));
     const isExplicitCloud = bt === 2 || bt === 3 || hasSet(pms?.cloudProjectIds) || hasSet(pms?.enterpriseProjectIds) || natIcon === 'cloud' || !!rawRt || !!provider;
     const isRc = bt === 4 || hasSet(pms?.remoteControlProjectIds) || natIcon === 'remote_control' || (!isExplicitCloud && !!(locationId && locationId !== 'local'));
@@ -98,7 +112,7 @@
   function classifyWaitingStep(ws) {
     const inter = ws?.requestedInteraction?.interaction || ws?.interaction || ws;
     const k = String(inter?.case || ws?.interactionCase || ws?.kind || '').replace(/^requested_?interaction_?|_/gi, '').toLowerCase();
-    const tn = String(ws?.toolName || ws?.tool?.name || ws?.name || '');
+    const tn = str(ws?.toolName || ws?.tool?.name || ws?.name);
     const res = inter?.value?.resource || ws?.resource;
     if (k === 'askquestion' || /^ask_(?:user_)?question$|^request_user_input$/i.test(tn)) return 'question';
     if (/^(?:(?:open|execute|capture|click|confirm)browser|browseraction)/.test(k) || (k === 'permission' && /^custom$/i.test(res?.action || '') && /^computer_confirm:/i.test(res?.target || ''))) return 'takeover';
@@ -108,7 +122,7 @@
   function isLiveAgentIdle(agentMgr, cid) {
     const st = cid && isFn(agentMgr?.peek) ? safe(() => agentMgr.peek(cid)?.getState?.()) : null;
     if (!isObj(st) || isRunStatus(st.status) || st.hasRunningSubagents || st.hasActiveChildren) return false;
-    return st.status === 1 || /IDLE$/.test(String(st.status || '')) || st.fullyIdle === true;
+    return st.status === 1 || /IDLE$/.test(str(st.status)) || st.fullyIdle === true;
   }
 
   function isRunningConversation(s, agentMgr = null, cid = '') {
@@ -122,12 +136,12 @@
       if (cur.nodeType !== 1) break;
       if (cur.hidden === true || cur.hasAttribute?.('hidden') || ga(cur, 'data-ag-br-status-replaced') === '1') return true;
       const st = cur.style;
-      if (st && (st.visibility === 'hidden' || st.getPropertyValue?.('visibility') === 'hidden' || st.display === 'none' || st.getPropertyValue?.('display') === 'none')) return true;
+      if (st) { const g = (p, v) => st[p] === v || st.getPropertyValue?.(p) === v; if (g('visibility', 'hidden') || g('display', 'none')) return true; }
     }
     return false;
   }
 
-  function resolveWaitingState(s, nativeRow, cid = '', idx = null, capErrs = null) {
+  function resolveWaitingState(s, nativeRow, cid = '', idx = null, capErrs = null, df = -1) {
     let kind = '', isErr = false;
     if (isObj(s)) {
       if (isArr(s.waitingSteps)) for (const ws of s.waitingSteps) {
@@ -138,14 +152,10 @@
       const oc = typeof s.openCardCount === 'bigint' ? Number(s.openCardCount) : Number(s.openCardCount || 0);
       if (!kind && (hasId(idx?.hasWaitingSteps, cid) || oc > 0)) kind = 'approval';
       const tr = s.latestExecutorTerminationReason;
-      isErr = !!(tr === 1 || /ERROR$/.test(String(tr || '')) || s.hasError || (cid && capErrs?.[cid]));
+      isErr = !!(tr === 1 || /ERROR$/.test(str(tr)) || s.hasError || (cid && capErrs?.[cid]));
     }
-    if (nativeRow && (isFn(nativeRow.querySelectorAll) || isFn(nativeRow.querySelector))) {
-      const hit = (sel) => (isFn(nativeRow.querySelectorAll) ? Array.from(nativeRow.querySelectorAll(sel)) : [qs(nativeRow, sel)]).some((n) => n && !n.closest?.('.ag-cs-conv-state-badge') && !isDomNodeHidden(n, nativeRow));
-      if (!kind && hit('[data-status="question"],[aria-label*="question" i],[aria-label*="回复"]')) kind = 'question';
-      else if (!kind && hit('[data-testid="attention-dot"],[data-testid="attention-count"],[data-tone="amber"],[data-agent-state="waiting"],[data-status="approval"]')) kind = 'approval';
-      if (!kind && !isErr && hit('[data-tone="error"]')) isErr = true;
-    }
+    if (df < 0 && nativeRow) df = scanW(nativeRow);
+    if (df > 0 && !kind) { kind = df & 1 ? 'question' : df & 2 ? 'approval' : ''; isErr = isErr || !!(df & 4); }
     return { waiting: !!kind, waitingKind: kind, error: !kind && isErr };
   }
 
@@ -185,6 +195,7 @@
   }
 
   function createHostBridge({ win, doc, hostStore = null, hostServices = null, hostRouter = null, hostClient = null, hostAgentMgr = null, onHostChange = null }) {
+    const getPms = () => services?.core?.projectManagementService, getSt = () => safe(() => store?.getState?.());
     let store = hostStore, services = hostServices, router = hostRouter, client = hostClient, agentMgr = hostAgentMgr;
     let storeUnsub = null, pmsUnsub = null, bridgeUnsub = null, disposed = false, snapReady = false;
     let lastSums = null, lastProjs = null, lastPath = '', changeTm = 0, changePending = false, lastNotifyAt = 0;
@@ -193,11 +204,10 @@
     const nativeCbMap = new Map(), nativeExpMap = new Map();
 
     function readSnap() {
-      const st = safe(() => store?.getState?.());
       return {
-        sums: readSummaries(st),
-        projs: safe(() => services?.core?.projectManagementService?.projectsStateProvider?.getState?.()) || null,
-        path: String(win?.location?.pathname || ''),
+        sums: readSummaries(getSt()),
+        projs: safe(() => getPms()?.projectsStateProvider?.getState?.()) || null,
+        path: str(win?.location?.pathname),
       };
     }
 
@@ -228,7 +238,7 @@
       if (disposed) return;
       if (!snapReady && (store || services)) syncSnap();
       if (store && !storeUnsub && isFn(store.subscribe)) storeUnsub = store.subscribe(() => emitChange(false));
-      const pms = services?.core?.projectManagementService;
+      const pms = getPms();
       if (pms && !pmsUnsub && isFn(pms.onDidAnyProjectChange)) {
         const disp = safe(() => pms.onDidAnyProjectChange(() => emitChange(false)));
         if (isFn(disp?.dispose)) pmsUnsub = () => safe(() => disp.dispose());
@@ -275,8 +285,8 @@
           if (it?.type === 'header' && isStr(it.id) && it.id.startsWith('header-')) {
             const pid = it.id.slice(7);
             order.set(pid, idx++);
-            if (typeof it.expanded === 'boolean') nativeExpMap.set(pid, it.expanded);
-            else if (typeof it.collapsed === 'boolean' || typeof it.isCollapsed === 'boolean') nativeExpMap.set(pid, !(it.collapsed ?? it.isCollapsed));
+            if (isBool(it.expanded)) nativeExpMap.set(pid, it.expanded);
+            else if (isBool(it.collapsed) || isBool(it.isCollapsed)) nativeExpMap.set(pid, !(it.collapsed ?? it.isCollapsed));
           }
         }
         return order;
@@ -287,21 +297,26 @@
       if (!pid) return null;
       const ae = ga(qs(doc, `${selDrop(pid)} [data-testid="project-header"]`), 'aria-expanded');
       if (ae === 'true' || ae === 'false') { const v = ae === 'true'; nativeExpMap.set(pid, v); return v; }
-      const st = safe(() => store?.getState?.()), sb = st?.sidebar || st?.conversation;
+      const st = getSt(), sb = st?.sidebar || st?.conversation;
       const hasK = (c) => (!c ? null : isFn(c.has) ? c.has(pid) : isArr(c) ? c.includes(pid) : isObj(c) && pid in c ? !!c[pid] : null);
       for (const ck of ['collapsedSections', 'collapsedProjects', 'collapsedProjectIds']) {
-        const h = hasK(sb?.[ck]); if (typeof h === 'boolean') return !h;
+        const h = hasK(sb?.[ck]); if (isBool(h)) return !h;
       }
-      const ex = hasK(sb?.expandedProjects); if (typeof ex === 'boolean') return ex;
+      const ex = hasK(sb?.expandedProjects); if (isBool(ex)) return ex;
       readProjOrder();
       return nativeExpMap.has(pid) ? nativeExpMap.get(pid) : null;
     }
 
     function readProjects() {
       probe();
-      const result = [], seen = new Set(), pms = services?.core?.projectManagementService, provider = pms?.projectsStateProvider;
+      const result = [], seen = new Set(), pms = getPms(), provider = pms?.projectsStateProvider;
       const fromHostCatalog = isFn(provider?.getState), list = safe(() => provider?.getState?.()) || [];
       if (isArr(list)) {
+        const hm = new Map();
+        for (const s of (list.length && qsa(qs(doc, SIDEBAR_SEL), '[data-sidebar-section-drop-id]')) || []) {
+          const i = ga(s, 'data-sidebar-section-drop-id'), h = i && !hm.has(i) && qs(s, '[data-testid="project-header"]');
+          if (h) hm.set(i, h);
+        }
         for (const entry of list) {
           if (!isObj(entry)) continue;
           const proj = isObj(entry.project) ? entry.project : entry, id = trimStr(proj.id);
@@ -314,9 +329,9 @@
             if (k && !pathKeys.includes(k)) pathKeys.push(k);
             if (!localUri && (/^file:\/\//i.test(rawUri) || /^[a-zA-Z]:[\\/]/.test(rawUri) || /^\/(?!\/)/.test(rawUri))) localUri = rawUri;
           }
-          const rm = resolveProjectRemoteMeta(proj, pms, doc, rawUris);
+          const rm = resolveProjectRemoteMeta(proj, pms, doc, rawUris, hm);
           if (rm.remoteKind) localUri = '';
-          result.push({ id, name: String(proj.name || proj.label || id).trim(), pathKeys, localUri, ...rm, raw: proj });
+          result.push({ id, name: str(proj.name || proj.label || id).trim(), pathKeys, localUri, ...rm, raw: proj });
         }
       }
       const nativeOrder = readProjOrder();
@@ -331,9 +346,10 @@
         map.set(p.id, []);
         for (const k of p.pathKeys) { if (!pathToProjectIds.has(k)) pathToProjectIds.set(k, []); pathToProjectIds.get(k).push(p.id); }
       }
-      const st = safe(() => store?.getState?.()), summaries = readSummaries(st) || {};
+      const st = getSt(), summaries = readSummaries(st) || {};
       const indexes = st?.trajectorySummaries?.indexes || {}, capErrs = st?.remoteCapacityErrors?.byConversation || {};
       const convBridge = win?.__agPrismConvStateBridge || G.__agPrismConvStateBridge;
+      let ri, sc, wf;
       for (const [cid, s] of Object.entries(summaries)) {
         if (!cid || !isVisibleConversation(s)) continue;
         const matched = new Set(), tm = s.trajectoryMetadata, ann = s.annotations;
@@ -346,16 +362,26 @@
           }
         }
         if (!matched.size) continue;
-        const nativeRow = findNativeRow(cid), br = isFn(convBridge?.resolve) ? safe(() => convBridge.resolve(cid, s, nativeRow)) : null;
-        const stInfo = br || resolveWaitingState(s, nativeRow, cid, indexes, capErrs);
+        if (!ri) {
+          sc = qs(doc, SIDEBAR_SEL) || doc;
+          const ns = qsa(sc, '[data-cascade-id]');
+          ri = ns ? new Map() : 1;
+          if (ns) for (const e of ns) {
+            const i = ga(e, 'data-testid') === 'conversation-row-sidebar' && ga(e, 'data-cascade-id');
+            if (i && !ri.has(i)) ri.set(i, e);
+          }
+        }
+        const nativeRow = ri === 1 ? findNativeRow(cid) : ri.get(cid) || null;
+        const br = isFn(convBridge?.resolve) ? safe(() => convBridge.resolve(cid, s, nativeRow)) : null;
+        const stInfo = br || resolveWaitingState(s, nativeRow, cid, indexes, capErrs, ri === 1 ? -1 : (wf || (wf = ri.size ? scanW(sc, ri) : new Map())).get(cid) || 0);
         const waiting = !!stInfo.waiting, waitingKind = stInfo.waitingKind || '';
         const running = !waiting && (br ? br.running : isRunningConversation(s, agentMgr, cid));
         const error = !waiting && !running && !!stInfo.error;
         const unread = !!(ann?.markedAsUnread || (br ? br.unread : s.hasUnread || hasId(indexes?.serverUnread, cid)));
         const item = {
-          cascadeId: cid, title: String(ann?.title || s.summary || s.title || '').trim() || untitledLabel,
+          cascadeId: cid, title: str(ann?.title || s.summary || s.title).trim() || untitledLabel,
           updatedAt: parseTsMs(s.lastModifiedTime) || parseTsMs(s.updatedAt) || parseTsMs(s.createdTime) || 0,
-          pinned: !!ann?.pinned, unread, conversationGroupId: String(ann?.conversationGroupId || ''),
+          pinned: !!ann?.pinned, unread, conversationGroupId: str(ann?.conversationGroupId),
           running, waiting, waitingKind, error, task: !!(br?.task && !waiting), convState: br?.state || '',
         };
         for (const pid of matched) map.get(pid).push(item);
@@ -365,9 +391,9 @@
     }
 
     function getActiveCascadeId() {
-      const m = String(win?.location?.pathname || '').match(/\/c\/([^/?#]+)/);
+      const m = str(win?.location?.pathname).match(/\/c\/([^/?#]+)/);
       if (m && m[1]) return safe(() => decodeURIComponent(m[1])) || m[1];
-      return String(ga(qs(doc, '[data-testid="conversation-row-sidebar"][data-selected="true"]'), 'data-cascade-id') || '').trim();
+      return str(ga(qs(doc, '[data-testid="conversation-row-sidebar"][data-selected="true"]'), 'data-cascade-id')).trim();
     }
 
     function navigateViaHost(routerArgs, fallbackHref) {
@@ -394,7 +420,7 @@
     function captureAllNativeProjectCallbacks() {
       const list = qs(doc, SIDEBAR_SEL);
       if (!list) return;
-      for (const r of list.querySelectorAll('[data-sidebar-section-drop-id]')) {
+      for (const r of qsa(list, '[data-sidebar-section-drop-id]') || []) {
         const pid = ga(r, 'data-sidebar-section-drop-id');
         if (pid && pid !== 'main-section-header' && pid !== 'standalone' && qs(r, '[data-testid="project-header"]')) captureCallbacksFromRow(pid, r);
       }
@@ -428,7 +454,7 @@
     function isConversationOpenInPane(cid) {
       if (!cid) return false;
       probe();
-      const rootNode = safe(() => store?.getState?.()?.multiConvoLayout?.rootNode);
+      const rootNode = getSt()?.multiConvoLayout?.rootNode;
       if (isObj(rootNode)) {
         for (const stack = [rootNode]; stack.length;) {
           const n = stack.pop();
@@ -457,7 +483,7 @@
     const unarchiveConversation = (cid) => setAnn(cid, { archived: false });
     const togglePinConversation = (cid, next, gid = '') => setAnn(cid, next && gid ? { pinned: true, conversationGroupId: '' } : { pinned: !!next });
     const setConversationUnread = (cid, unread) => (!unread && tryNative(cid, 'mark-read') ? Promise.resolve(OK) : setAnn(cid, { markedAsUnread: !!unread }));
-    const renameConversation = (cid, raw) => { const title = String(raw || '').trim().slice(0, 200); return title ? setAnn(cid, { title }) : failP(); };
+    const renameConversation = (cid, raw) => { const title = str(raw).trim().slice(0, 200); return title ? setAnn(cid, { title }) : failP(); };
 
     async function stopConversation(cid) {
       if (!cid) return FAIL;
@@ -486,7 +512,7 @@
     }
 
     function copyText(text) {
-      const s = String(text || '');
+      const s = str(text);
       if (!s) return false;
       probe();
       const cb = services?.editor?.clipboardService;
@@ -568,7 +594,7 @@
 
   const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const hasOwn = Object.prototype.hasOwnProperty;
-  const normKey = (k) => { const s = isStr(k) ? k.trim().slice(0, 128) : ''; return s && !FORBIDDEN_KEYS.has(s) ? s : ''; };
+  const normKey = (k) => { const s = trimStr(k).slice(0, 128); return s && !FORBIDDEN_KEYS.has(s) ? s : ''; };
   const copySafeMap = (src, pickVal) => {
     const out = Object.create(null);
     if (!isObj(src) || isArr(src)) return out;
@@ -591,15 +617,15 @@
     if (isArr(parsed.partitions)) {
       for (const p of parsed.partitions) {
         if (partitions.length >= 100) break;
-        const id = isStr(p?.id) ? p.id.trim().slice(0, 80) : '', name = isStr(p?.name) ? p.name.trim().slice(0, 60) : '';
+        const id = trimStr(p?.id).slice(0, 80), name = trimStr(p?.name).slice(0, 60);
         if (!id || !name || validIds.has(id)) continue;
         validIds.add(id);
-        partitions.push({ id, name, collapsed: Boolean(p.collapsed) });
+        partitions.push({ id, name, collapsed: !!p.collapsed });
       }
     }
     return {
       version: 1, partitions,
-      projectToPartition: copySafeMap(parsed.projectToPartition, (v) => { const id = isStr(v) ? v.trim().slice(0, 80) : ''; return validIds.has(id) ? id : undefined; }),
+      projectToPartition: copySafeMap(parsed.projectToPartition, (v) => { const id = trimStr(v).slice(0, 80); return validIds.has(id) ? id : undefined; }),
       expandedProjects: copySafeMap(parsed.expandedProjects, (v) => (v ? true : undefined)),
     };
   }
@@ -608,17 +634,17 @@
     const parts = [enabled ? '1' : '0', lang, activeCid || ''];
     for (const p of state.partitions) {
       const pList = projectsByPart.get(p.id) || [];
-      parts.push(`P:${p.id}:${p.name}:${+Boolean(p.collapsed)}:${pList.length}`);
+      parts.push(`P:${p.id}:${p.name}:${+!!p.collapsed}:${pList.length}`);
       if (p.collapsed) continue;
       for (const proj of pList) {
-        const exp = Boolean(state.expandedProjects && hasOwn.call(state.expandedProjects, proj.id) && state.expandedProjects[proj.id]), sa = showAllConvsFor.has(proj.id);
+        const exp = !!(state.expandedProjects && hasOwn.call(state.expandedProjects, proj.id) && state.expandedProjects[proj.id]), sa = showAllConvsFor.has(proj.id);
         parts.push(`J:${proj.id}:${proj.name}:${proj.projectIcon || ''}:${proj.remoteKind || ''}:${+exp}:${+sa}`);
         if (!exp) continue;
         const convs = convsByProject.get(proj.id) || [], lim = sa ? convs.length : Math.min(convs.length, maxVisibleConvs);
         parts.push(`N:${convs.length}`);
         for (let i = 0; i < lim; i++) {
           const c = convs[i];
-          parts.push(`C:${c.cascadeId}:${c.title}:${+Boolean(c.pinned)}:${+Boolean(c.unread)}:${+Boolean(c.running)}:${c.waiting ? (c.waitingKind || 1) : 0}:${+Boolean(c.error)}:${c.running ? '' : formatRelativeTime(c.updatedAt, nowLabel)}`);
+          parts.push(`C:${c.cascadeId}:${c.title}:${+!!c.pinned}:${+!!c.unread}:${+!!c.running}:${c.waiting ? (c.waitingKind || 1) : 0}:${+!!c.error}:${c.running ? '' : formatRelativeTime(c.updatedAt, nowLabel)}`);
         }
       }
     }

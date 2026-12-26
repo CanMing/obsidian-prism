@@ -89,22 +89,23 @@ const ex=fa([e.el,e.ce],[SID_A,PID_A,GRP_A]),gk=pin?'pinned':ex?`proj:${ex}`:ah;
 let g=bm.get(gk);if(!g){g={m:'v',gk,ce:cv,he:null,items:[]};bm.set(gk,g);gs.push(g);}
 g.items.push({el:e.el,cid:e.cid,ce:e.ce,ny:e.ny,t:rTitle(e.el,e.ce)});}
 return gs;}
-function fWrap(ce,l){let c=ce;while(c?.parentElement&&c.parentElement!==l){const p=c.parentElement;if(isAln(p)||isHdr(p)||p.querySelectorAll?.(CID_S)?.length>1)break;c=p;}return c;}
 function fGrpK(p,it,ce,fi){
 if(ga(it,PIN_A)==='true'||ga(ce,PIN_A)==='true'||ga(p,'data-pinned-section')==='true')return'pinned';
 const s=clEl(p,`[${DROP_A}],[${SID_A}],[${PID_A}],[data-section-id],[data-pinned-section="true"],[${GRP_A}]`);
 if(s){if(ga(s,'data-pinned-section')==='true')return'pinned';const d=fa([s],[DROP_A,SID_A,PID_A,'data-section-id',GRP_A]);if(d)return`flow:${d}`;}
 const t=ga(p,TID_A);return t?`flow:${t}`:`flow:g${fi}`;}
 function colF(l,sk){
-const ns=[...(l?.querySelectorAll?.(CID_S)||[])],bp=new Map();let sq=0;
+const ns=[...(l?.querySelectorAll?.(CID_S)||[])],cc=new Map(),bp=new Map();let sq=0;
+for(const n of ns)for(let x=n.parentElement,c;x&&x!==l&&(c=cc.get(x)||0)<2;x=x.parentElement)cc.set(x,c+1);
 for(const ce of ns){
 if(isAln(ce)||sk?.contains?.(ce))continue;const cid=String(ga(ce,CID_A)||'').trim();if(!cid)continue;
-const w=fWrap(ce,l),p=w?.parentElement;if(!w||!p||isHdr(w))continue;
-const ni=[...(p.children||[])].indexOf(w);if(ni<0)continue;
-let pm=bp.get(p);if(!pm){pm=new Map();bp.set(p,pm);}
-const gk=fGrpK(p,w,ce,++sq);let g=pm.get(gk);if(!g){g={m:'f',gk,ce:p,he:p,items:[]};pm.set(gk,g);}
-if(!g.items.some(x=>x.cid===cid))g.items.push({el:w,cid,ce,ni,t:rTitle(w,ce)});}
-const out=[];for(const pm of bp.values())for(const g of pm.values()){g.items.sort((a,b)=>a.ni-b.ni);out.push(g);}return out;}
+let w=ce,p;while((p=w.parentElement)&&p!==l&&!(cc.get(p)>1||isAln(p)||isHdr(p)))w=p;
+if(!(p=w.parentElement)||(w===ce&&isHdr(w)))continue;
+let e=bp.get(p);if(!e){const cm=new Map(),ks=p.children||[];for(let i=0;i<ks.length;i++)if(!cm.has(ks[i]))cm.set(ks[i],i);bp.set(p,e=[new Map(),cm]);}
+const ni=e[1].get(w)??-1;if(ni<0)continue;
+const gk=fGrpK(p,w,ce,++sq);let g=e[0].get(gk);if(!g)e[0].set(gk,g=[{m:'f',gk,ce:p,he:p,items:[]},new Set()]);
+if(!g[1].has(cid)){g[1].add(cid);g[0].items.push({el:w,cid,ce,ni,t:rTitle(w,ce)});}}
+const out=[];for(const[pm]of bp.values())for(const[g]of pm.values()){g.items.sort((a,b)=>a.ni-b.ni);out.push(g);}return out;}
 function colAll(){const l=q(SB_SEL);if(!l)return[];const vc=findVC(l);return[...(vc?colV(vc):[]),...colF(l,vc)];}
 function apGrp(g){
 const e=st.groups[g.gk],tn=now();let dirty=false;
