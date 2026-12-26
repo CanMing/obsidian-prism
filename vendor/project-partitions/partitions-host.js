@@ -291,9 +291,17 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
       return nativeExpMap.has(pid) ? nativeExpMap.get(pid) : null;
     }
 
+    function isHiddenSidecarProject(proj, id, nativeOrder) {
+      if (!isObj(proj?.sidecar)) return false;
+      if (nativeOrder && nativeOrder.size > 0) return !nativeOrder.has(id);
+      const sid = trimStr(proj.sidecar.sidecarId);
+      const hasRes = !!(proj.path || proj.rootPath || proj.uri?.fsPath || (isArr(proj?.projectResources?.resources) && proj.projectResources.resources.length));
+      return !hasRes && (!sid || sid.includes('/'));
+    }
+
     function readProjects() {
       probe();
-      const result = [], seen = new Set(), pms = getPms(), provider = pms?.projectsStateProvider;
+      const result = [], seen = new Set(), nativeOrder = readProjOrder(), pms = getPms(), provider = pms?.projectsStateProvider;
       const fromHostCatalog = isFn(provider?.getState), list = safe(() => provider?.getState?.()) || [];
       if (isArr(list)) {
         const hm = new Map();
@@ -304,7 +312,7 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
         for (const entry of list) {
           if (!isObj(entry)) continue;
           const proj = isObj(entry.project) ? entry.project : entry, id = trimStr(proj.id);
-          if (!id || seen.has(id) || id === 'outside-of-project' || isObj(proj.sidecar)) continue;
+          if (!id || seen.has(id) || id === 'outside-of-project' || isHiddenSidecarProject(proj, id, nativeOrder)) continue;
           seen.add(id);
           const rawUris = collectProjectUris(proj), pathKeys = [];
           let localUri = '';
@@ -318,7 +326,6 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
           result.push({ id, name: str(proj.name || proj.label || id).trim(), pathKeys, localUri, ...rm, raw: proj });
         }
       }
-      const nativeOrder = readProjOrder();
       if (nativeOrder.size > 0) result.sort((a, b) => (nativeOrder.get(a.id) ?? 1e9) - (nativeOrder.get(b.id) ?? 1e9) || a.name.localeCompare(b.name));
       return { projects: result, seenIds: seen, fromHostCatalog };
     }
