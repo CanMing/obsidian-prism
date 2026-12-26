@@ -47,6 +47,7 @@
     de: 'Original|Original ausblenden|MT-Fallback|KI nicht verfügbar; maschineller Fallback|Neu übersetzen|Übersetzung unvollständig|↻ Erneut|Übersetze…|KI-Feinschliff…|Streaming…|Abschluss…|Proxy oder Netzwerk nicht erreichbar|Rate-Limit (Abkühlung)|API-Schlüssel- oder Auth-Fehler|Zeitüberschreitung|Hintergrunddienst offline|Proxy-Fehler · Erneut|Rate-Limit · Erneut|Auth-Fehler · Erneut|Zeitlimit · Erneut|Offline · Erneut|Fehlgeschlagen · Erneut|Erste {0}k / {1}k Zeichen übersetzt|Gratis-MT-Limit erreicht (Proxy wechseln oder Direktverbindung)|MT-Limit · Erneut|Klartext-HTTP blockiert|HTTP blockiert · Erneut'.split('|'),
     tr: 'Ham|Ham Gizle|Yedek|YZ kullanılamıyor; makine yedeği|Yeniden çevir|Çeviri tamamlanmadı|↻ Tekrar|Çevriliyor…|YZ iyileştiriyor…|Akışta…|Sonlanıyor…|Proxy veya ağ erişilemiyor|Hız sınırı (beklemede)|API anahtarı veya kimlik hatası|Çeviri zaman aşımına uğradı|Arka plan servisi çevrimdışı|Proxy hatası · Tekrar|Hız sınırı · Tekrar|Kimlik hatası · Tekrar|Zaman aşımı · Tekrar|Çevrimdışı · Tekrar|Başarısız · Tekrar|İlk {0}k / {1}k karakter çevrildi|Ücretsiz MT hız sınırı (düğümü değiştirin veya doğrudan bağlanın)|MT sınırı · Tekrar|Düz HTTP engellendi|HTTP engelli · Tekrar'.split('|'),
     vi: 'Gốc|Ẩn gốc|Dự phòng|AI không khả dụng; dùng dịch máy|Dịch lại|Bản dịch chưa xong|↻ Thử lại|Đang dịch…|AI đang trau chuốt…|Đang truyền…|Đang hoàn tất…|Không thể kết nối proxy/mạng|Bị giới hạn tốc độ (đang chờ)|Lỗi API key hoặc xác thực|Quá thời gian dịch|Dịch vụ nền ngoại tuyến|Lỗi proxy · Thử lại|Giới hạn · Thử lại|Lỗi xác thực · Thử lại|Hết giờ · Thử lại|Ngoại tuyến · Thử lại|Thất bại · Thử lại|Đã dịch {0}k / {1}k ký tự đầu|Dịch máy miễn phí bị giới hạn (đổi proxy hoặc dùng trực tiếp)|Giới hạn MT · Thử lại|HTTP thường bị chặn. Hãy dùng HTTPS.|HTTP thường · Thử lại'.split('|'),
+    ru: 'Оригинал|Скрыть оригинал|Резерв|ИИ недоступен; автоперевод|Перевести снова|Перевод не завершён|↻ Повтор|Перевод…|Шлифовка ИИ…|Поток…|Завершение…|Прокси или сеть недоступны|Лимит запросов (пауза)|Ошибка API-ключа или входа|Тайм-аут перевода|Фоновый сервис не в сети|Ошибка прокси · Повтор|Лимит · Повтор|Ошибка входа · Повтор|Тайм-аут · Повтор|Офлайн · Повтор|Сбой · Повтор|Переведено {0}k / {1}k симв.|Лимит бесплатного MT (смените прокси или напрямую)|Лимит MT · Повтор|HTTP без шифрования заблокирован. Используйте HTTPS.|HTTP заблокирован · Повтор'.split('|'),
     'pt-BR': 'Original|Ocultar original|Reserva MT|IA indisponível; tradução automática|Retraduzir|Tradução incompleta|↻ Tentar de novo|Traduzindo…|IA refinando…|Transmitindo…|Concluindo…|Proxy ou rede inacessível|Limite de taxa (aguardando)|Erro de chave API ou autenticação|Tempo de tradução esgotado|Serviço em segundo plano offline|Erro de proxy · Tentar|Limite de taxa · Tentar|Erro de auth · Tentar|Tempo esgotado · Tentar|Offline · Tentar|Falhou · Tentar|Primeiros {0}k / {1}k caracteres traduzidos|Limite na MT gratuita (troque o nó ou use conexão direta)|Limite MT · Tentar|HTTP simples bloqueado. Use HTTPS.|HTTP simples · Tentar'.split('|'),
   };
 
@@ -228,6 +229,7 @@
     if (/^tr(?:\b|-)/.test(s) || s === 'turkish' || s === 'türkçe') return 'tr';
     if (/^vi(?:\b|-)/.test(s) || s === 'vietnamese' || s === 'tiếng việt' || s === 'tieng viet') return 'vi';
     if (/^pt(?:-br)?(?:\b|-)/.test(s) || s === 'portuguese' || s === 'português' || s === 'portugues') return 'pt-BR';
+    if (/^ru(?:\b|-)/.test(s) || s === 'russian' || s === 'русский' || s === 'russkiy') return 'ru';
     return /^en(?:\b|-)/.test(s) || s === 'english' ? 'en' : '';
   }
   function resolveActiveLang(explicitLang) {
@@ -432,13 +434,13 @@ trackedWaitPanels.delete(panel);
   }
 
   function countScripts(str) {
-    let lw = 0, lc = 0, cjk = 0, kana = 0, han = 0, run = 0;
+    let lw = 0, lc = 0, cjk = 0, kana = 0, han = 0, cyr = 0, run = 0;
     for (let i = 0, n = str.length; i < n; i++) {
       const c = str.charCodeAt(i);
       if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) { lc++; if (++run === 3) lw++; }
-      else { run = 0; if (c >= 0x4e00 && c <= 0x9fa5) cjk++; else if (c >= 0x3040 && c <= 0x30ff) kana++; else if (c >= 0xac00 && c <= 0xd7af) han++; }
+      else { run = 0; if (c >= 0x4e00 && c <= 0x9fa5) cjk++; else if (c >= 0x3040 && c <= 0x30ff) kana++; else if (c >= 0xac00 && c <= 0xd7af) han++; else if (c >= 0x0400 && c <= 0x04ff) cyr++; }
     }
-    return { lw, lc, cjk, kana, han };
+    return { lw, lc, cjk, kana, han, cyr };
   }
 
   function hasForeignProseParagraph(prose, tl) {
@@ -448,12 +450,14 @@ trackedWaitPanels.delete(panel);
       if (!para) continue;
       const c = countScripts(para);
       if (tl === 'ja') {
-        if ((c.lw >= 6 && c.kana < c.lw * 1.5) || (c.cjk >= 12 && c.kana === 0)) return true;
+        if ((c.lw >= 6 && c.kana < c.lw * 1.5) || (c.cjk >= 12 && c.kana === 0) || c.cyr >= 6) return true;
       } else if (tl === 'ko') {
-        if ((c.lw >= 6 && c.han < c.lw * 1.5) || (c.cjk >= 12 && c.han === 0) || c.kana >= 6) return true;
+        if ((c.lw >= 6 && c.han < c.lw * 1.5) || (c.cjk >= 12 && c.han === 0) || c.kana >= 6 || c.cyr >= 6) return true;
+      } else if (tl === 'ru') {
+        if ((c.lw >= 6 && c.cyr < c.lw * 1.5) || c.cjk + c.kana + c.han >= 4) return true;
       } else if (tl === 'en') {
-        if (c.cjk + c.kana + c.han >= 4) return true;
-      } else if ((c.lw >= 6 && c.cjk < c.lw * 1.5) || c.kana >= 6 || c.han >= 6) {
+        if (c.cjk + c.kana + c.han + c.cyr >= 4) return true;
+      } else if ((c.lw >= 6 && c.cjk < c.lw * 1.5) || c.kana >= 6 || c.han >= 6 || c.cyr >= 6) {
         return true;
       }
     }
@@ -473,35 +477,40 @@ trackedWaitPanels.delete(panel);
     if (!prose.trim()) return true;
 
     const c = countScripts(prose);
-    const totalAlpha = c.lc + c.cjk + c.kana + c.han;
+    const totalAlpha = c.lc + c.cjk + c.kana + c.han + c.cyr;
 
     if (tl === 'en') {
-      if (c.cjk + c.kana + c.han >= 4) return false;
+      if (c.cjk + c.kana + c.han + c.cyr >= 4) return false;
       if (totalAlpha < 4) return true;
-      return c.cjk + c.kana + c.han < 4;
+      return c.cjk + c.kana + c.han + c.cyr < 4;
     }
 
     if (totalAlpha < 10) return true;
 
     if (tl === 'ja') {
-      if (c.lw >= 8 || hasForeignProseParagraph(prose, 'ja')) return false;
+      if (c.lw >= 8 || c.cyr >= 6 || hasForeignProseParagraph(prose, 'ja')) return false;
       return c.kana >= 8;
     }
 
     if (tl === 'ko') {
-      if (c.lw >= 8 || hasForeignProseParagraph(prose, 'ko')) return false;
+      if (c.lw >= 8 || c.cyr >= 6 || hasForeignProseParagraph(prose, 'ko')) return false;
       return c.han >= 8;
+    }
+
+    if (tl === 'ru') {
+      if (c.lw >= 8 || c.cjk >= 4 || c.kana >= 4 || c.han >= 4 || hasForeignProseParagraph(prose, 'ru')) return false;
+      return c.cyr >= 8;
     }
 
     if (tl === 'es' || tl === 'fr' || tl === 'de' || tl === 'tr' || tl === 'vi' || tl === 'pt-BR') return false;
 
-    if (c.lw >= 8 || c.kana >= 6 || c.han >= 6 || hasForeignProseParagraph(prose, tl)) {
+    if (c.lw >= 8 || c.kana >= 6 || c.han >= 6 || c.cyr >= 6 || hasForeignProseParagraph(prose, tl)) {
       return false;
     }
 
     if (tl === 'zh-TW') return false;
 
-    return c.lw < 6 && c.kana < 4 && c.han < 4 && c.cjk >= 6;
+    return c.lw < 6 && c.kana < 4 && c.han < 4 && c.cyr < 4 && c.cjk >= 6;
   }
 
   function sliceThoughtForSafeSend(rawText) {
@@ -558,13 +567,15 @@ trackedWaitPanels.delete(panel);
     const cjk = (prose.match(/[\u4e00-\u9fa5]/g) || []).length;
     const kana = (prose.match(/[\u3040-\u30ff]/g) || []).length;
     const han = (prose.match(/[\uac00-\ud7af]/g) || []).length;
-    if (tl === 'en') return cjk + kana + han >= 2;
+    const cyr = (prose.match(/[\u0400-\u04FF]/g) || []).length;
+    if (tl === 'en') return cjk + kana + han + cyr >= 2;
     const hasPascalTok = skipZhCn && tokens.some((t) => /^[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*$/.test(t));
     const hasLatin = latinWords >= 2 || (latinWords === 1 && tokens.length > 0 && (TOOL_VERB_RE.test(prose) || hasPascalTok));
-    if (tl === 'ja') return hasLatin || (cjk >= 4 && kana === 0);
-    if (tl === 'ko') return hasLatin || cjk >= 4 || kana >= 3;
-    if (skipZhCn && tl === 'zh-CN' && cjk >= 2 && latinWords < 2 && kana === 0 && han === 0) return false;
-    return hasLatin || kana >= 3 || han >= 3 || ((tl === 'es' || tl === 'fr' || tl === 'de' || tl === 'tr' || tl === 'vi' || tl === 'pt-BR') && cjk >= 2);
+    if (tl === 'ja') return hasLatin || (cjk >= 4 && kana === 0) || cyr >= 3;
+    if (tl === 'ko') return hasLatin || cjk >= 4 || kana >= 3 || cyr >= 3;
+    if (tl === 'ru') return hasLatin || cjk + kana + han >= 2;
+    if (skipZhCn && tl === 'zh-CN' && cjk >= 2 && latinWords < 2 && kana === 0 && han === 0 && cyr === 0) return false;
+    return hasLatin || kana >= 3 || han >= 3 || cyr >= 3 || ((tl === 'es' || tl === 'fr' || tl === 'de' || tl === 'tr' || tl === 'vi' || tl === 'pt-BR') && cjk >= 2);
   }
 
   function isTitleCandidate(raw, targetLang = currentLang) {

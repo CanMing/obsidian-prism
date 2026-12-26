@@ -64,7 +64,7 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
     if (!fs.existsSync(clientPath) || !fs.existsSync(settingsUiPath)) {
       return { sig: '', minClient: '', minSettingsUi: '', codeHash: '' };
     }
-    const clientParts = ['tool-step-verbs.js', 'thought-markdown-pills.js', 'thought-stream-dom.js', 'thought-client.js']
+    const clientParts = ['tool-step-verbs.js', 'thought-markdown-pills.js', 'thought-stream-dom.js', 'thought-client.js', 'thought-settings-i18n-ru.js']
       .map((name) => ({ rel: `vendor/thought-translator/${name}`, fullPath: thFile(name) }))
       .filter((entry) => entry.fullPath === clientPath || fs.existsSync(entry.fullPath));
     const sig = `v2|${clientParts.map((f) => getFileSig(f.fullPath)).join('|')}|${getFileSig(settingsUiPath)}`;
