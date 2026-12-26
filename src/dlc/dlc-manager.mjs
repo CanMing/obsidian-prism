@@ -12,7 +12,7 @@ import { OFFICIAL_THEME_PACK_META, discoverStandaloneThemePacks, readVerifiedThe
 import { humanError } from './dlc-errors.mjs';
 import { finalizeUninstallSyncOrTail, finishUninstallAsync } from './dlc-uninstall.mjs';
 import {
-  DLC_PARADIGM_REGISTRY, LOCAL_BRIDGE_RECEIPT, OFFICIAL_PACK_KINDS,
+  DLC_PARADIGM_REGISTRY, INTERNAL_ZIP_SHA256, LOCAL_BRIDGE_RECEIPT, OFFICIAL_PACK_KINDS,
   commitValidatedDlcEntries, installLocalEnginePackage, prepareDlcZipInstall,
 } from './dlc-paradigm.mjs';
 import {
@@ -264,8 +264,13 @@ export async function deactivateDlcPackage(packId, opts = {}) {
 }
 
 export function installVerifiedZipBuffer(zipBuf, opts = {}) {
+  const internalZipSha = opts[INTERNAL_ZIP_SHA256];
+  const trustedZipSha = typeof internalZipSha === 'string' && SHA256_HEX_RE.test(internalZipSha)
+    ? internalZipSha
+    : undefined;
   const validated = prepareDlcZipInstall(zipBuf, {
-    ...opts, sha256Verified: opts.sha256Verified === true, remoteCatalogVerified: opts.remoteCatalogVerified === true,
+    ...opts, ...(trustedZipSha ? { [INTERNAL_ZIP_SHA256]: trustedZipSha } : {}),
+    sha256Verified: opts.sha256Verified === true, remoteCatalogVerified: opts.remoteCatalogVerified === true,
     allowOfficialBinaryOfflineImport: opts.allowOfficialBinaryOfflineImport === true,
   }, {
     parseSafeZipBuffer, validateZipEntryPath, validateDlcPackManifest, sha256Hex,
@@ -450,7 +455,7 @@ async function installFromRemote(packId, opts = {}) {
       return fail('theme_auto_update_disabled');
     }
     const res = installVerifiedZipBuffer(zBuf, {
-      ...opts, [INTERNAL_PACK_OP]: true, remoteCatalogVerified: true,
+      ...opts, [INTERNAL_PACK_OP]: true, [INTERNAL_ZIP_SHA256]: act, remoteCatalogVerified: true,
       expectedPackId: id, expectedKind: pm.kind ?? opts.expectedKind ?? null, source: 'remote', sha256: act,
     });
     upd(res.ok ? 'done' : 'error', zBuf.byteLength, fTot, 100, res.ok ? '' : (res.error || 'dlc_extract_failed'));
@@ -484,7 +489,7 @@ export function importOfflineZip(zipPath, opts = {}) {
   const allowBin = opts.allowEngineBinaries !== false && (opts.allowEngineBinaries ?? true);
   const allowOfficialBinaryOfflineImport = !opts.expectedSha256 && opts.allowOfficialBinaryOfflineImport !== false;
   const res = installVerifiedZipBuffer(zipBuf, {
-    ...opts, remoteCatalogVerified: false, source: 'offline', sha256: actualSha, sha256Verified,
+    ...opts, [INTERNAL_ZIP_SHA256]: actualSha, remoteCatalogVerified: false, source: 'offline', sha256: actualSha, sha256Verified,
     allowOfficialBinaryOfflineImport, allowEngineBinaries: allowBin,
   });
   if (res.ok) setInstallState(statusKey(res.id, opts), res.id, 'done', zipBuf.byteLength, zipBuf.byteLength, 100);
