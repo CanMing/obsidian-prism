@@ -69,11 +69,12 @@ const pj = (raw) => { if (!raw || !isS(raw)) return null; try { const p = JSON.p
 
 const ALIAS_PAIRS = [['homeLayout', 'homeMode'], ['placeholderStyle', 'promptStyle'], ['language', 'lang'], ['homeRipple', 'ripple', 1], ['composerRestyle', 'composer', 1], ['sidebarRestyle', 'sidebar', 1]];
 const ONOFF_STR_KEYS = spB('telemetryModule|effortSliderModule|effortMemory|omniModule|sidebarStudio|autoUpdate|sidebarNavFold|projectPartitions|batterySaver');
-const BF_KEYS = spB('sidebarCompact|codeLigatures|autoArchiveOnExit|ignoreReducedMotion'), BT_KEYS = ['homeGlow', 'smoothCaret', 'contextMenu'], K_SIF = 'strictInputFocus', K_AI = 'ambientIntensity', K_TM = 'telemetryMetrics', K_TSC = 'telemetrySpeedCard', K_PM = 'performanceMode', K_PP = 'periodicModelPicker', K_CS = 'compatSeeded', K_HL = 'homeLayout', K_CR = 'convRipple', K_SRST = 'sidebarRestyle', K_PS = 'placeholderStyle', K_FR = '__fromFile';
+const BF_KEYS = spB('sidebarCompact|codeLigatures|autoArchiveOnExit|ignoreReducedMotion'), BT_KEYS = ['homeGlow', 'smoothCaret', 'contextMenu', 'titlebarIconBlend'], K_SIF = 'strictInputFocus', K_AI = 'ambientIntensity', K_TM = 'telemetryMetrics', K_TSC = 'telemetrySpeedCard', K_PM = 'performanceMode', K_PP = 'periodicModelPicker', K_CS = 'compatSeeded', K_HL = 'homeLayout', K_CR = 'convRipple', K_SRST = 'sidebarRestyle', K_PS = 'placeholderStyle', K_FR = '__fromFile';
 const PICK_SETS = new Map();
 const pickOf = (v, s, d) => { let set = PICK_SETS.get(s); if (!set) PICK_SETS.set(s, set = new Set(spB(s))); return set.has(v) ? v : d; };
 const normConvRipple = (v) => (v === true || v === 'true' || v === 'on' ? 'medium' : pickOf(v, 'subtle|medium|full', 'off'));
 const normPeriodicPicker = (v) => (v === false || v === 'false' || v === 'off' ? 'off' : v === 'keyboard3d' || v === '3d' ? 'keyboard3d' : 'standard');
+const normPrismRim = (v) => { const s = isS(v) ? lcw(v.trim()) : ''; return s === 'silver' ? 'silver' : (v === false || s === 'false' || s === 'off' ? 'off' : 'on'); };
 
 const normPerfMode = (v) => (v === 'eco' || v === 'performance' ? 'performance' : v === 'quality' ? 'quality' : 'balanced');
 
@@ -96,7 +97,8 @@ BT_KEYS.forEach((k) => { out[k] = !isOff(out[k]); });
 ['chatFontCustom', 'codeFontCustom'].forEach((k) => { out[k] = isS(out[k]) ? out[k].replace(/[\0\r\n]/g, '').slice(0, 160) : ''; });
 [...ONOFF_STR_KEYS.slice(2, 4), K_SIF].forEach((k) => { out[k] = toOnOff(!isOff(out[k])); });
 out[K_PP] = normPeriodicPicker(out[K_PP]);
-for (const s of spB('lightPreset:alabaster:crystal;darkAuraStyle:neon:prism;chatFontWeight:medium:standard;thoughtTrigger:expand:preload;scrollBottomMotion:instant:smooth;thoughtView:bilingual:immersive;linkTarget:external:builtin;updateChannel:beta:stable;telemetryQuotaMode:both:compact;telemetryVialMode:bar:vial', ';')) { const [k, a, b] = spB(s, ':'); out[k] = out[k] === a ? a : b; }
+out.composerPrismRim = normPrismRim(out.composerPrismRim);
+for (const s of spB('lightPreset:alabaster:crystal;darkAuraStyle:neon:prism;chatFontWeight:medium:standard;spinnerTone:camp:classic;thoughtTrigger:expand:preload;scrollBottomMotion:instant:smooth;thoughtView:bilingual:immersive;linkTarget:external:builtin;updateChannel:beta:stable;telemetryQuotaMode:both:compact;telemetryVialMode:bar:vial', ';')) { const [k, a, b] = spB(s, ':'); out[k] = out[k] === a ? a : b; }
 const rl = (x) => { const t = x !== 'auto' && isS(x) ? x.trim() : ''; return t && /^yue|cantonese/i.test(t) ? 'zh-CN' : t; }, rawLang = rl(out.language) || rl(out.lang);
 rawLang && (out.language = out.lang = rawLang);
 return out;
@@ -111,6 +113,7 @@ for (const [a, b, isB] of ALIAS_PAIRS) if (!isB) a in patch ? (patch[b] = patch[
 else if (a in patch || b in patch) { const on = !isOff(a in patch ? patch[a] : patch[b]); patch[a] = on; patch[b] = toOnOff(on); }
 K_CR in patch && (patch[K_CR] = normConvRipple(patch[K_CR]));
 K_PP in patch && (patch[K_PP] = normPeriodicPicker(patch[K_PP]));
+'composerPrismRim' in patch && (patch.composerPrismRim = normPrismRim(patch.composerPrismRim));
 BF_KEYS.forEach((k) => isS(patch[k]) && (patch[k] = patch[k] === 'on' || patch[k] === 'true'));
 BT_KEYS.forEach((k) => isS(patch[k]) && (patch[k] = patch[k] !== 'off' && patch[k] !== 'false'));
 [...ONOFF_STR_KEYS, K_SIF].forEach((k) => typeof patch[k] === 'boolean' && (patch[k] = toOnOff(patch[k])));
@@ -185,12 +188,12 @@ const markAllDirty = () => setAllDirty(true);
 const resolveWireSettingPair = (k, v) => {
 const base = baseCfg || {};
 for (const [a, b, s] of ALIAS_PAIRS) if (k === a && b in base && !(a in base)) return [b, s ? toOnOff(v) : v];
-return incS(spB('sidebarCompact|smoothCaret|contextMenu'), k) && isS(base[k]) ? [k, toOnOff(v)] : k === K_PP ? [k, normPeriodicPicker(v)] : (incS(ONOFF_STR_KEYS, k) || k === K_SIF) && typeof v === 'boolean' ? [k, toOnOff(v)] : k === 'palette' && v === 'claude' ? [k, 'warm'] : [k, k === 'mascot' && v === 'dual' ? 'crab' : v];
+return incS(spB('sidebarCompact|smoothCaret|contextMenu'), k) && isS(base[k]) ? [k, toOnOff(v)] : k === K_PP ? [k, normPeriodicPicker(v)] : k === 'composerPrismRim' ? [k, normPrismRim(v)] : (incS(ONOFF_STR_KEYS, k) || k === K_SIF) && typeof v === 'boolean' ? [k, toOnOff(v)] : k === 'palette' && v === 'claude' ? [k, 'warm'] : [k, k === 'mascot' && v === 'dual' ? 'crab' : v];
 };
 
 const routeConfigDirtyFlags = (prevCfg, nextCfg, patch) => {
 dirtyFlags.g = true;
-for (const e of spB('tcr:performanceMode|batterySaver|themeId;tc:accentTone;cr:motionLevel|ignoreReducedMotion|language;t:themeOverride|palette|lightPreset|ambientIntensity|darkAura|darkAuraStyle|cornerStyle|chatFont|chatFontCustom|chatFontWeight|uiFontSize|uiFont|uiFontCustom|codeFont|codeFontCustom|codeLigatures;c:composerRestyle|composerPrismRim|placeholderStyle|mascot|smoothCaret|telemetryModule;r:homeLayout|homeRipple|homeGlow|convRipple;s:sidebarRestyle|sidebarCompact|sidebarNavFold;l,tk:thoughtTranslate|thoughtTrigger|thoughtView', ';')) {
+for (const e of spB('tcr:performanceMode|batterySaver|themeId;tc:accentTone|composerPrismRim;cr:motionLevel|ignoreReducedMotion|language;t:themeOverride|palette|lightPreset|ambientIntensity|darkAura|darkAuraStyle|cornerStyle|chatFont|chatFontCustom|chatFontWeight|uiFontSize|uiFont|uiFontCustom|codeFont|codeFontCustom|codeLigatures|spinnerTone|titlebarIconBlend;c:composerRestyle|placeholderStyle|mascot|smoothCaret|telemetryModule;r:homeLayout|homeRipple|homeGlow|convRipple;s:sidebarRestyle|sidebarCompact|sidebarNavFold;l,tk:thoughtTranslate|thoughtTrigger|thoughtView', ';')) {
 const [fs, ks] = spB(e, ':');
 if (spB(ks).some((k) => prevCfg[k] !== nextCfg[k] || O.hasOwn(patch, k))) for (const f of incS(fs, ',') ? spB(fs, ',') : fs) dirtyFlags[f] = true;
 }
@@ -259,7 +262,7 @@ return acc !== 'follow' ? acc : pal === 'warm' || (pal === 'obsidian' && !isDark
 
 const _extT = (v) => !!(v && v !== 'classic');
 const isExtTheme = () => ga(de(), 'data-ag-theme-id') === 'borealis' || _extT(hostBr()?.getThemeId ? hostBr().getThemeId(D) : ga(de(), 'data-ag-theme-id')) || _extT(cfg.themeId);
-const isMascotEnabled = () => !isExtTheme() && cfg.features?.mascot !== false && cfg.mascot !== 'off' && cfg.mascot !== false, isStudioHome = () => !isExtTheme() && cfg.homeLayout === 'studio', isCompOn = () => !isExtTheme() && cfg.composerRestyle !== false, isPrismRimOn = () => isCompOn() && cfg.composerPrismRim !== false, isCaretOn = () => !isExtTheme() && cfg.smoothCaret !== false;
+const isMascotEnabled = () => !isExtTheme() && cfg.features?.mascot !== false && cfg.mascot !== 'off' && cfg.mascot !== false, isStudioHome = () => !isExtTheme() && cfg.homeLayout === 'studio', isCompOn = () => !isExtTheme() && cfg.composerRestyle !== false, getPrismRimMode = () => (!isCompOn() ? 'off' : normPrismRim(cfg.composerPrismRim)), isPrismRimOn = () => getPrismRimMode() !== 'off', isCaretOn = () => !isExtTheme() && cfg.smoothCaret !== false;
 
 let _rmFn = null;
 let _rmMql = null;
@@ -701,8 +704,9 @@ if (isExtTheme()) return cur && (dstr(cur), delete W.__agPrismSnowEnhancer);
 if (destroyed) return cur && (dstr(cur), delete W.__agPrismSnowEnhancer);
 cur && cur.getStatus?.().status !== 'destroyed' ? cur.syncState?.() : (W.__agPrismSnowEnhancer = gMod('__agPrismSnowEnhancerFactory')?.mountHolidaySnowEnhancer?.({ root: W, doc: D, getDomBus: () => getDomBus(), onVisibilityChange: () => { if (!destroyed) qSync('c'); } }));
 };
-const getThemeKey = () => `${getEffPal()}|${getLightPreset()}|${isDarkTheme() ? 'd' : 'l'}|${thOv()}|${getAccentTone()}|${cfg[K_AI] || '100'}|${cfg.darkAura}|${cfg.darkAuraStyle}|${getCornerStyle()}`;
-const CS_BASE_S = 'style|theme|theme-override|palette|light-preset|motion|perf-mode|target-fps|telemetry|telemetry-quota|effort-slider|effort-memory|thought-translate|accent|corners|scroll-bottom|code-font|ligatures|ambient|dark-aura|dark-aura-style|home|composer|logo-ink|sidebar|sidebar-compact|sb-fold|lang|telemetry-metrics|telemetry-speed-card|telemetry-card-order|telemetry-vial-mode|telemetry-vial';
+W.__agPrismSyncSnowEnh = syncSnowEnh;
+const getThemeKey = () => `${getEffPal()}|${getLightPreset()}|${isDarkTheme() ? 'd' : 'l'}|${thOv()}|${getAccentTone()}|${cfg[K_AI] || '100'}|${cfg.darkAura}|${cfg.darkAuraStyle}|${getCornerStyle()}|${getPrismRimMode()}`;
+const CS_BASE_S = 'style|theme|theme-override|palette|light-preset|motion|perf-mode|target-fps|telemetry|telemetry-quota|effort-slider|effort-memory|thought-translate|accent|corners|scroll-bottom|code-font|ligatures|ambient|dark-aura|dark-aura-style|home|composer|prism-rim|spinner-tone|tb-icon-blend|logo-ink|sidebar|sidebar-compact|sb-fold|lang|telemetry-metrics|telemetry-speed-card|telemetry-card-order|telemetry-vial-mode|telemetry-vial';
 const CS_BASE_K = spB(CS_BASE_S);
 let lastRootSig = '', lastExtTheme = false;
 const bindMot = () => safe(() => motionEngine?.bindMicroInteractions?.(W)) || null;
@@ -710,7 +714,7 @@ function applyRootAttrs(forceAbsorbed) {
 const html = de(); if (!html) return;
 const lang = getLang(), natL = readNatI18n(), mLv = getMotLvl(), pm = effPm(), themeOv = thOv(), thStr = isDarkTheme() ? 'dark' : 'light';
 const tel = getTelemetryMode(), cn = getCornerStyle(), cf = cfg.codeFont || 'default', lig = isOn(cfg.codeLigatures) ? '1' : '0', igRm = !!cfg.ignoreReducedMotion, tvOn = getThoughtTranslateMode() !== 'off', tv = tvOf(), scOn = isCaretOn(), om = onOffMode('omniModule'), lt = ltOf(), vm = vmOf();
-const tc = telCfg(), csV = ['1', thStr, themeOv, getEffPal(), getLightPreset(), mLv, pm, getTargetFps(), tel, tc[0], aoMode('effortSliderModule'), onOffMode('effortMemory'), getThoughtTranslateMode(), getAccentTone(), cn, cfg.scrollBottomMotion, cf, lig, String(getAmbientFloat()), cfg.darkAura, cfg.darkAuraStyle, cfg[K_HL], cfg.composer, cfg.logoInk === 'foreground' ? 'foreground' : 'accent', cfg.sidebar, toOnOff(cfg.sidebarCompact), cfg.sidebarNavFold, lang, tc[1], tc[2], tc[3], vm, vm];
+const tc = telCfg(), csV = ['1', thStr, themeOv, getEffPal(), getLightPreset(), mLv, pm, getTargetFps(), tel, tc[0], aoMode('effortSliderModule'), onOffMode('effortMemory'), getThoughtTranslateMode(), getAccentTone(), cn, cfg.scrollBottomMotion, cf, lig, String(getAmbientFloat()), cfg.darkAura, cfg.darkAuraStyle, cfg[K_HL], cfg.composer, getPrismRimMode(), cfg.spinnerTone === 'camp' ? 'camp' : 'classic', toOnOff(cfg.titlebarIconBlend !== false), cfg.logoInk === 'foreground' ? 'foreground' : 'accent', cfg.sidebar, toOnOff(cfg.sidebarCompact), cfg.sidebarNavFold, lang, tc[1], tc[2], tc[3], vm, vm];
 const mtKey = [lang, cfg.chatFont, cfg.chatFontCustom, cfg.chatFontWeight, cfg.uiFontSize, cfg.uiFont, cfg.uiFontCustom, cf, cfg.codeFontCustom, lig, cn, +isCompOn(), pm].join('|');
 const rootSig = [csV, mtKey, natL, om, lt, cfg.sidebarStudio, +igRm, +isBatterySavingActive(), +tvOn, tv, +scOn, +isExtTheme(), +(cfg[K_SRST] !== false), +ha(html, BLUR_ATTR), +ha(html, 'data-ag-pp-open'), +!!D.hidden, cfg.customCss || ''].join('|');
 if (!forceAbsorbed && rootSig === lastRootSig && ga(html, 'data-ag-cs-style') === '1') { syncAbsorbedModules(false); return; }
@@ -733,7 +737,7 @@ safe(() => wMod('__agPrismCssMgr')?.sync?.(cfg));
 syncSnowEnh(); syncAbsorbedModules(forceAbsorbed);
 tA(html, 'data-ag-prism-thought-view', tvOn, tv); syncCaretListeners(scOn);
 const extTh = isExtTheme();
-if (extTh !== lastExtTheme) { lastExtTheme = extTh; safe(() => { rippleCtl.sync?.(); convAuraCtl.sync?.(); if (extTh) { motionBinding?.unbind?.(); motionBinding = null; rmAll('.ag-cs-sidebar-glide-pill'); raCs('sidebar-collapsed|theme-override', html); raAll('data-ag-cs-row-running'); scCtl.flushAllStreamArtifacts?.(true); restoreAllHostAnimatedIcons(); unmountCrab(); homeStudioCtl.unmountPanelSeat?.(); syncTitleBarOv(true); } else { if (lcStarted && !motionBinding && isFn(W.addEventListener)) motionBinding = bindMot(); dirtyFlags.f = true; } invRim(); }); }
+if (extTh !== lastExtTheme) { lastExtTheme = extTh; safe(() => { rippleCtl.sync?.(); convAuraCtl.sync?.(); if (extTh) { motionBinding?.unbind?.(); motionBinding = null; rmAll('.ag-cs-sidebar-glide-pill'); raCs('sidebar-collapsed|theme-override', html); raAll('data-ag-cs-row-running'); raAll('data-ag-cs-row-camp'); scCtl.flushAllStreamArtifacts?.(true); restoreAllHostAnimatedIcons(); unmountCrab(); homeStudioCtl.unmountPanelSeat?.(); syncTitleBarOv(true); } else { if (lcStarted && !motionBinding && isFn(W.addEventListener)) motionBinding = bindMot(); dirtyFlags.f = true; } invRim(); }); }
 if (tel !== lastAppliedTelemetry) { const p = lastAppliedTelemetry; lastAppliedTelemetry = tel; p && ensurePulseBridge(tel !== 'off'); }
 const rfO = () => { rippleCtl.refreshTheme?.(); convAuraCtl.sync?.(); convAuraCtl.refreshTheme?.(); invRim(); }, mKey = `${mLv}|${+igRm}|${pm}`;
 if (mKey !== lastAppliedMotion) { const p = lastAppliedMotion; lastAppliedMotion = mKey; p && safe(() => rippleCtl.sync?.()); rfO(); p && (dirtyFlags.c = true, syncHostAnimatedIcons(null), syncDs(), syncMP(latestPrimaryModelInfo)); }
@@ -1060,9 +1064,14 @@ isPrimary && (primaryModelInfo = mInfo);
 const cardCv = cl(card, S_CV), cardPane = cl(card, '[data-tiling-pane]'), paneBrand = mInfo.brand || 'gemini';
 cardCv && paneModelMap.set(cardCv, mInfo);
 [cardCv, cardPane].forEach((el) => el && setAttrIfChanged(el, 'data-ag-cs-pane-camp', paneBrand));
+const cardCid = ga(cardCv, K_CID) || ga(cl(card, `[${K_CID}]`), K_CID) || '';
+if (cardCid) {
+const escCid = typeof CSS !== 'undefined' && isFn(CSS.escape) ? CSS.escape(cardCid) : cardCid.replace(/["\\]/g, '\\$&');
+qaE(D, `${S_SBR}[${K_CID}="${escCid}"],.ag-prism-part-conv-row[${K_CID}="${escCid}"]`, (row) => setAttrIfChanged(row, 'data-ag-cs-row-camp', paneBrand));
+}
 const cleanLbl = mg.readButtonLabelWithoutGlyph(modelBtn);
 if (cleanLbl) {
-const modelSig = `${mInfo.brand}:${lcw(mg.normalizeModelEffortLabel?.(cleanLbl) ?? cleanLbl)}`, cardCid = ga(cardCv, K_CID) || ga(cl(card, `[${K_CID}]`), K_CID) || '', cardCtx = basePathCtx + (cardCid ? '#' + cardCid : ''), dd = ga(modelBtn, 'data-disabled'), prev = lastModelByCard.get(card);
+const modelSig = `${mInfo.brand}:${lcw(mg.normalizeModelEffortLabel?.(cleanLbl) ?? cleanLbl)}`, cardCtx = basePathCtx + (cardCid ? '#' + cardCid : ''), dd = ga(modelBtn, 'data-disabled'), prev = lastModelByCard.get(card);
 (!prev || prev.ctx !== cardCtx || modelSig !== prev.sig) && (lastModelByCard.set(card, { sig: modelSig, ctx: cardCtx }), prev && prev.ctx === cardCtx && !(modelBtn.disabled || ha(modelBtn, 'disabled') || ga(modelBtn, 'aria-disabled') === 'true' || (dd != null && dd !== 'false')) && (isPrimary && (modelShifted = 1), isMotionUltra() && scCtl.triggerHeroDFiberPulse?.(card, modelBtn, mInfo.brand)));
 }
 }
@@ -2159,7 +2168,7 @@ destroy() {
 teardownCore();
 hostBr()?.invalidate?.('cid');
 for (const k of spB('Telemetry|EffortSlider|Thought|Omni|Sidebar|PeriodicStub|PeriodicPicker|ProjectPartitions|HostI18n|Wallpaper|Suggester|SnowEnhancer')) dstr(wp(k));
-dW('PrismSnowEnhancer|PrismPeriodicStub|PrismPeriodicStubFactory|PeriodicPendingOpen|PeriodicFullLoaded|PeriodicStubHash', '__ag');
+dW('PrismSnowEnhancer|PrismSyncSnowEnh|PrismPeriodicStub|PrismPeriodicStubFactory|PeriodicPendingOpen|PeriodicFullLoaded|PeriodicStubHash', '__ag');
 safe(() => wp('InlineDiff')?.unbindHooks?.());
 dstr(ownedCtxMenu || getCtx());
 const sc = scCtl;
@@ -2172,7 +2181,7 @@ qaE(D, S_IBX, (e) => rp(e, A_SN));
 hasSnowOff = false;
 qaE(D, '[data-ag-row-stagger]', (e) => { ra(e, 'data-ag-row-stagger'); rp(e, '--ag-row-i'); });
 qaE(D, `${S_OVL},.agy-fastpick,${_ts('context-menu-popup')},${_ts('context-menu-submenu-popup')},[data-ag-cs-overview-shell]`, (e) => { rp(e, '--ag-origin-x'); rp(e, '--ag-origin-y'); });
-raCs('effort|snow-off|placeholder|orch-active|model-overlay|aux-dual|overview-shell|prism-mirror|prism-reflect|settings-dlg|settings-nav|nav-active|conv-seat|conv-ripple-host|vp-wrap|swapping|vp-live|home-sheet|row-running|menu-open|auto-unfolded|outer-open|caustic|fiber-camp|pane-camp|sonar|stage-glide|liftoff-bubble|thought-streaming|spark-streaming|prism-cv|code-folded|bg-cmd-wrap|input-layer|hdr-open|rich-pre|glide-item|crab-anchor|bleed|rz');
+raCs('effort|snow-off|placeholder|orch-active|model-overlay|aux-dual|overview-shell|prism-mirror|prism-reflect|settings-dlg|settings-nav|nav-active|conv-seat|conv-ripple-host|vp-wrap|swapping|vp-live|home-sheet|row-running|row-camp|menu-open|auto-unfolded|outer-open|caustic|fiber-camp|pane-camp|sonar|stage-glide|liftoff-bubble|thought-streaming|spark-streaming|prism-cv|code-folded|bg-cmd-wrap|input-layer|hdr-open|rich-pre|glide-item|crab-anchor|bleed|rz');
 for (const a of spB('has-sep|pv-warn|ag-sp-running|ag-no-thead')) raAll('data-' + a);
 for (const m of [getDomBus(), getMascotHop(), ...spB('FontCustomizer|ReducedMotionGuard|StrictInputFocus|BatteryPowerGuard').map((k) => wMod('__agPrism' + k))]) safe(() => m?.dispose?.(D, W));
 safe(() => { gMod('__agPrismSettingsPanel')?.destroy?.(D); dW('SettingsReady|OpenSettings|ToggleSettings', '__ag'); });

@@ -9,7 +9,8 @@ const RIM_PALETTES = Object.fromEntries((
 'cobalt|0=rgba(240,249,255,.96)/.26=#7CE2FF/.56=#4285F4/.86=#1B49B2/1=rgba(27,73,178,0)|0=#0EA5E9/.26=#0284C7/.56=#2563EB/.86=#4F46E5/1=;' +
 'iris|0=rgba(245,243,255,.95)/.26=#DDD6FE/.56=#A58AF8/.86=#6D28D9/1=rgba(109,40,217,0)|0=#8B5CF6/.26=#7C3AED/.56=#9333EA/.86=#DB2777/1=;' +
 'amber|0=rgba(255,251,235,.95)/.26=#FDE68A/.56=#F2B84B/.86=#D97706/1=rgba(217,119,6,0)|0=#F59E0B/.26=#D97706/.56=#EA580C/.86=#B45309/1=;' +
-'mono|0=rgba(248,250,252,.92)/.28=#E2E8F0/.6=#94A3B8/.88=#64748B/1=rgba(100,116,139,0)|0=#334155/.28=#475569/.6=#64748B/.88=#94A3B8/1='
+'mono|0=rgba(248,250,252,.92)/.28=#E2E8F0/.6=#94A3B8/.88=#64748B/1=rgba(100,116,139,0)|0=#334155/.28=#475569/.6=#64748B/.88=#94A3B8/1=;' +
+'silver|0=rgba(255,255,255,.98)/.26=#F1F5F9/.58=#CBD5E1/.88=rgba(203,213,225,.28)/1=rgba(203,213,225,0)|0=rgba(255,255,255,.98)/.24=#E2E8F0/.54=#94A3B8/.84=#64748B/1='
 ).split(';').map((b) => {
 const [k, d, l] = b.split('|');
 const p = (x) => { let q = ''; return x.split('/').map((t) => { const [u, v] = t.split('='); return [+u, v ? (q = v) : q + '00']; }); };
@@ -91,6 +92,7 @@ const onWpVars = alive((ev) => {
 });
 const readAmb = () => parseAmbientScale(gAmb ? gAmb() : gh(CS + 'ambient'));
 const toneKeyOf = (dark) => {
+  if (gh(CS + 'prism-rim') === 'silver') return 'silver';
   const t = gAcc?.() || gh(CS + 'accent') || 'follow';
   if (t === 'mono' || t === 'cobalt' || t === 'iris' || t === 'amber') return t;
   const p = gh(CS + 'palette') || 'obsidian';
@@ -222,7 +224,7 @@ const paintRim = (e, active, lx, ly, radius, dark, toneKey = 'default', amb = 1)
   if (dragOff()) return true;
   if (!e || !e.ctx || !e.cv || !e.rect) return false;
   if (!active || amb <= 0.001) { clrEnt(e); return true; }
-  const isM = !!e.mm, isRB = !isM && !!e.rb, isRT = !isM && !!e.rt, ip = e.ip || 0, sbR = isRB && !ip, wpA = wpOn(), actWp = wpA ? wpSpec : null;
+  const isM = !!e.mm, isRB = !isM && !!e.rb, isRT = !isM && !!e.rt, ip = e.ip || 0, sbR = isRB && !ip, wpA = wpOn(), isSilver = toneKey === 'silver', actWp = wpA && !isSilver ? wpSpec : null;
   const effA = mx(0, mn(1, amb * (!isM && toneKey === 'mono' ? (actWp ? 0.96 : 0.58) : 1)));
   if (!isRB && !isRT) {
     const dEdge = edgeD(lx, ly, e.rect.width, e.rect.height);
@@ -241,9 +243,9 @@ const paintRim = (e, active, lx, ly, radius, dark, toneKey = 'default', amb = 1)
   const w = mx(4, rn((e.rect.width + ip) * dpr));
   const h = mx(4, rn((e.rect.height + ip) * dpr));
   const cssR = e.br >= 0 ? e.br : 10, dk = dark ? 1 : 0;
-  const wpFb = dark && !actWp && wpA;
+  const wpFb = dark && !actWp && wpA && !isSilver;
   const tkK = `${dk}|${toneKey}|${actWp ? wpSig : (wpFb ? 1 : '')}`;
-  const sig = `${w}|${h}|${radius}|${isM ? `${dk}|m|` : tkK}|${isRB ? 'b' : isRT ? 't' : ''}|${effA.toFixed(3)}|${cssR}|${ip}`;
+  const sig = `${w}|${h}|${radius}|${isM ? `${dk}|m|${isSilver ? 's' : ''}` : tkK}|${isRB ? 'b' : isRT ? 't' : ''}|${effA.toFixed(3)}|${cssR}|${ip}`;
   const stC = e.cv.style, hCv = stC?.display === 'none' || stC?.visibility === 'hidden' || stC?.opacity === '0';
   if (!e.cl && !hCv && e.cv.width === w && e.cv.height === h && e._s === sig && ab(lx - e._x) < 0.5 && ab(ly - e._y) < 0.5) return true;
   if (hCv && stC) { if (stC.display === 'none') stC.display = ''; if (stC.visibility === 'hidden') stC.visibility = ''; if (stC.opacity === '0') stC.opacity = ''; }
@@ -286,8 +288,8 @@ const clipBox = (x, y, cw, ch, cr, drawFn) => { ctx.save(); strokeRR(ctx, x, y, 
         if (isFn(ctx.translate) && isFn(ctx.createLinearGradient)) drawRefl(e, ctx, gx, gy, w, h, dpr, dark, effA, e.rect.width, e.rect.height, lx, ly);
       });
     }
-    const mSt = dark ? [0, rW('.95'), .24, 'rgba(232,240,252,0.56)', .54, 'rgba(186,202,228,.18)', .85, 'rgba(148,168,198,.03)', 1, rz('148,168,198')] : [0, '#0EA5E9', .26, '#2563EB', .56, '#7C3AED', .84, 'rgba(2,132,199,.38)', 1, '#0284C700'];
-    strokeRad('ms', `${gr}|${dk}`, gx, gy, gr, (dark ? 1.35 : 1.45) * dpr, dark ? effA : mn(.88, effA * .84), (x, y, rad) => radG(ctx, x, y, rad, mSt));
+    const mSt = dark ? [0, rW('.95'), .24, 'rgba(232,240,252,0.56)', .54, 'rgba(186,202,228,.18)', .85, 'rgba(148,168,198,.03)', 1, rz('148,168,198')] : (isSilver ? [0, '#FFFFFF', .26, '#CBD5E1', .56, '#94A3B8', .84, 'rgba(100,116,139,.38)', 1, '#64748B00'] : [0, '#0EA5E9', .26, '#2563EB', .56, '#7C3AED', .84, 'rgba(2,132,199,.38)', 1, '#0284C700']);
+    strokeRad('ms', `${gr}|${dk}|${isSilver ? 's' : ''}`, gx, gy, gr, (dark ? 1.35 : 1.45) * dpr, dark ? effA : mn(.88, effA * .84), (x, y, rad) => radG(ctx, x, y, rad, mSt));
     return resA();
   }
 

@@ -45,10 +45,17 @@ test('v1.1.4 composerPrismRim upgrades to on/silver/off enum with legacy boolean
   assert.equal(exampleCfg.titlebarIconBlend, true);
 
   const dockStore = require('../vendor/prism-dock/dock-store.js');
-  assert.equal(dockStore.DEFAULT_CONFIG.composerPrismRim, true);
+  assert.equal(dockStore.DEFAULT_CONFIG.composerPrismRim, 'on');
+  assert.equal(dockStore.DEFAULT_CONFIG.spinnerTone, 'classic');
+  assert.equal(dockStore.DEFAULT_CONFIG.chatFontWeight, 'standard');
+  assert.equal(dockStore.DEFAULT_CONFIG.titlebarIconBlend, true);
+  assert.equal(dockStore.normCfgVal('composerPrismRim', true), 'on');
+  assert.equal(dockStore.normCfgVal('composerPrismRim', 'rainbow'), 'on');
+  assert.equal(dockStore.normCfgVal('composerPrismRim', 'silver'), 'silver');
+  assert.equal(dockStore.normCfgVal('composerPrismRim', false), 'off');
 
   const wsSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-workspace.js'), 'utf8');
-  assert.match(wsSrc, /composerPrismRim\|wsComposerPrismRim\|1\|\|composer input rainbow prism rim/);
+  assert.match(wsSrc, /composerPrismRim\|wsComposerPrismRim\|1\|\|composer input rainbow silver glass prism rim/);
   assert.match(wsSrc, /composerPrismRim:!rB\(cfg,'composerRestyle',true\)/);
 
   const cjk = require('../vendor/prism-dock/dock-i18n-v3-cjk.js');
@@ -61,9 +68,10 @@ test('v1.1.4 composerPrismRim upgrades to on/silver/off enum with legacy boolean
   }
 
   const uiRuntimeSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
-  assert.match(uiRuntimeSrc, /c:composerRestyle\|composerPrismRim\|placeholderStyle/);
-  assert.match(uiRuntimeSrc, /isPrismRimOn = \(\) => isCompOn\(\) && cfg\.composerPrismRim !== false/);
-  assert.match(uiRuntimeSrc, /const wantPrismBox = isPrismRimOn\(\) && isLmCard\(card\)/);
+  assert.match(uiRuntimeSrc, /tc:accentTone\|composerPrismRim/);
+  assert.match(uiRuntimeSrc, /getPrismRimMode = \(\) => \(!isCompOn\(\) \? 'off' : normPrismRim\(cfg\.composerPrismRim\)\)/);
+  assert.match(uiRuntimeSrc, /isPrismRimOn = \(\) => getPrismRimMode\(\) !== 'off'/);
+  assert.match(uiRuntimeSrc, /isPrismRimOn\(\) && isLmCard\(card\)/);
   assert.match(uiRuntimeSrc, /const allow = isPrismRimOn\(\) && ga\(de\(\), 'data-ag-prism-mode'\) !== 'chat'/);
 });
 
