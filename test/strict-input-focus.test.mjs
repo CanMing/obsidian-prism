@@ -732,3 +732,142 @@ test('11. Touchscreen >=1800ms auth window survives synthetic mousedown & TextIn
   }
   assert.equal(env.getListenerBalance(), 0, 'destroy() must remove all listeners including contextmenu and window blur');
 });
+
+test('12. Issue #550: repeated Alt+Tab / minimize across >1000ms preserves main, subagent, and /btw composer focus without opening unauthorized stealback', () => {
+  const env = createFocusEnv();
+  let docFocused = true;
+  env.doc.hasFocus = () => docFocused;
+  env.doc.visibilityState = 'visible';
+
+  // Add /btw side-panel composer & outer conversation-view wrapper to mirror host DOM
+  const convWrap = new env.MockHTMLElement('div');
+  convWrap.setAttribute('data-testid', 'conversation-view');
+  convWrap.setAttribute('tabindex', '-1');
+  env.doc.body.appendChild(convWrap);
+  const btwBox = new env.MockHTMLElement('div');
+  btwBox.setAttribute('id', 'antigravity.agentSidePanelInputBox');
+  const btwInput = new env.MockHTMLElement('div');
+  btwInput.setAttribute('contenteditable', 'true');
+  btwInput.setAttribute('role', 'textbox');
+  btwBox.appendChild(btwInput);
+  env.doc.body.appendChild(btwBox);
+
+  const dispatchDocEv = (target, evObj) => {
+    for (const h of env.docListeners.get(evObj.type) || []) h({ target, composedPath: () => [target], ...evObj });
+  };
+  const guard = strictFocus.mountStrictInputFocus({ win: env.win, doc: env.doc, now: env.getNow });
+
+  try {
+    // 1) User clicks main composer, types for 3500ms (> 1000ms authWindowMs)
+    env.triggerPointerDown(env.mainEditor);
+    env.mainEditor.focus();
+    assert.equal(env.doc.activeElement, env.mainEditor);
+    env.advance(3500);
+
+    // 1st Alt+Tab away (focusout relatedTarget=null BEFORE win.blur, doc.activeElement still mainEditor)
+    dispatchDocEv(env.mainEditor, { type: 'focusout', relatedTarget: null });
+    docFocused = false;
+    env.win.dispatchEvent({ type: 'blur' });
+
+    // 1st Alt+Tab back with transient wrapper focusin before native composer focusin
+    env.advance(2000);
+    docFocused = true;
+    env.win.dispatchEvent({ type: 'focus' });
+    dispatchDocEv(convWrap, { type: 'focusin' });
+    env.triggerAutoFocus(env.mainEditor);
+    assert.equal(env.doc.activeElement, env.mainEditor, '1st Alt+Tab back must preserve main composer focus despite transient wrapper focusin');
+    assert.equal(guard.getStats().blockedCount, 0);
+
+    // 2) Wait 5000ms (0 new clicks, well past 1000ms authWindowMs) -> 2nd Alt+Tab away & back (win.blur BEFORE focusout + programmatic .focus() restore)
+    env.advance(5000);
+    docFocused = false;
+    env.win.dispatchEvent({ type: 'blur' });
+    dispatchDocEv(env.mainEditor, { type: 'focusout', relatedTarget: null });
+    env.advance(4000);
+    docFocused = true;
+    env.doc.activeElement = env.doc.body;
+    env.win.dispatchEvent({ type: 'focus' });
+    dispatchDocEv(env.doc.body, { type: 'focusin' });
+    env.mainEditor.focus();
+    assert.equal(env.doc.activeElement, env.mainEditor, '2nd Alt+Tab back must keep caret in main composer');
+    assert.equal(guard.getStats().blockedCount, 0);
+
+    // 3) Wait 6000ms -> 3rd cycle via minimize/restore visibilitychange (hidden -> visible)
+    env.advance(6000);
+    env.doc.visibilityState = 'hidden';
+    dispatchDocEv(env.doc, { type: 'visibilitychange' });
+    dispatchDocEv(env.mainEditor, { type: 'focusout', relatedTarget: null });
+    env.advance(3000);
+    env.doc.visibilityState = 'visible';
+    dispatchDocEv(env.doc, { type: 'visibilitychange' });
+    env.triggerAutoFocus(env.mainEditor);
+    assert.equal(env.doc.activeElement, env.mainEditor, '3rd minimize/restore cycle must keep caret in main composer');
+    assert.equal(guard.getStats().blockedCount, 0);
+
+    // 4) Parity for subagent-tab-composer & /btw composer, strictly scoped to the blurred composer
+    for (const [label, targetEl, otherEl] of [
+      ['subagent', env.subTextarea, env.mainEditor],
+      ['/btw', btwInput, env.mainEditor],
+    ]) {
+      env.triggerPointerDown(targetEl);
+      targetEl.focus();
+      assert.equal(env.doc.activeElement, targetEl);
+      env.advance(3000);
+      dispatchDocEv(targetEl, { type: 'focusout', relatedTarget: null });
+      docFocused = false;
+      env.win.dispatchEvent({ type: 'blur' });
+      env.advance(2000);
+      docFocused = true;
+      env.doc.activeElement = env.doc.body;
+      env.win.dispatchEvent({ type: 'focus' });
+      // Another composer must NOT hijack the window-resume authorization
+      otherEl.focus();
+      assert.equal(env.doc.activeElement, env.doc.body, `${label} Alt+Tab resume must not authorize a different composer`);
+      // The originally focused composer restores cleanly
+      env.triggerAutoFocus(targetEl);
+      assert.equal(env.doc.activeElement, targetEl, `${label} composer must restore focus cleanly after Alt+Tab`);
+    }
+
+    // 5) Security invariants: clicking outside or pressing Enter before Alt+Tab revokes auth and stays blocked on return
+    env.triggerPointerDown(env.sidebarRow);
+    env.doc.activeElement = env.sidebarRow;
+    env.advance(2000);
+    docFocused = false;
+    env.win.dispatchEvent({ type: 'blur' });
+    env.advance(1500);
+    docFocused = true;
+    env.win.dispatchEvent({ type: 'focus' });
+    env.mainEditor.focus();
+    assert.equal(env.doc.activeElement, env.sidebarRow, 'Explicit outside click before Alt+Tab must keep composer focus blocked on return');
+
+    // Explicit click outside during the window-resume window immediately cancels resume auth
+    env.triggerPointerDown(env.mainEditor);
+    env.mainEditor.focus();
+    env.advance(2500);
+    docFocused = false;
+    env.win.dispatchEvent({ type: 'blur' });
+    env.advance(1000);
+    docFocused = true;
+    env.win.dispatchEvent({ type: 'focus' });
+    env.triggerPointerDown(env.sidebarRow);
+    env.doc.activeElement = env.sidebarRow;
+    env.mainEditor.focus();
+    assert.equal(env.doc.activeElement, env.sidebarRow, 'Clicking outside during resume window must revoke composer resume auth');
+
+    // Enter send before Alt+Tab must NOT be resurrected by Alt+Tab back
+    env.triggerPointerDown(env.mainEditor);
+    env.mainEditor.focus();
+    env.triggerKeyDown({ key: 'Enter' });
+    env.mainEditor.blur();
+    docFocused = false;
+    env.win.dispatchEvent({ type: 'blur' });
+    env.advance(200);
+    docFocused = true;
+    env.win.dispatchEvent({ type: 'focus' });
+    env.mainEditor.focus();
+    assert.equal(env.doc.activeElement, env.doc.body, 'Enter send before Alt+Tab must keep composer focus blocked on return');
+  } finally {
+    guard.destroy();
+  }
+  assert.equal(env.getListenerBalance(), 0, 'destroy() must remove visibilitychange and window focus listeners cleanly');
+});
