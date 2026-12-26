@@ -32,6 +32,7 @@ const {
   buildExternalPulseShadowCleanupSnippet,
   buildHiddenExternalRestoreSnippet,
 } = require('./external-telemetry-restore.cjs');
+const { optimizePackedTelemetryCode } = require('./telemetry-post-opt.cjs');
 
 const TELEMETRY_FILES = Object.freeze([
   'vial-core.js',
@@ -404,6 +405,7 @@ function compileMergedTelemetryPayload(entries, rootDir) {
     ['/side[_-]?question__([0-9a-f-]{36})/i', '__rx7'],
     ['/^(?:ssh|remote|wsl|dev-container):/i', '__rx8'],
     ['/\\b(?:flex|inline-flex|agy-composer-footer)\\b/', '__rx9'],
+    ['/\\bantigravity\\b/i', '__rx10'],
   ];
   for (const [pat, name] of rxList) {
     const parts = combinedInner.split(pat);
@@ -598,6 +600,7 @@ if((needDomMarkerOnReady||!doc.documentElement)&&doc.addEventListener)return doc
         }
       }
       if (packed && Buffer.byteLength(packed, 'utf8') + 20 < Buffer.byteLength(baseline, 'utf8')) {
+        packed = optimizePackedTelemetryCode(packed);
         new vm.Script(packed, { filename: 'telemetry-channel-bundle.js' });
         return packed;
       }
