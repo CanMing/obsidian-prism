@@ -13,6 +13,10 @@ import {
   BLOCKED_EXTERNAL_EXEC_EXTS,
   isBlockedUncPath,
   isSensitiveFilePath,
+  hasWindowsShortNameSegment,
+  canonicalizeRealPathSync,
+  realpathNativeCleanAsync,
+  etagMatchesHeader,
   detectPreviewKind,
   lookupMimeType,
   parseRawPathInput,
@@ -207,14 +211,15 @@ export class OmniServer {
   _registerSandboxDir(realRootDir) {
     const now = Date.now();
     this._pruneExpiredSandboxMounts(now);
-    const mountId = crypto.createHash('sha256').update(realRootDir).digest('hex').slice(0, 16);
+    const canonicalRoot = canonicalizeRealPathSync(realRootDir);
+    const mountId = crypto.createHash('sha256').update(canonicalRoot).digest('hex').slice(0, 16);
     if (this.sandboxMounts.has(mountId)) {
       this.sandboxMounts.delete(mountId);
     } else if (this.sandboxMounts.size >= MAX_SANDBOX_MOUNTS) {
       const oldestKey = this.sandboxMounts.keys().next().value;
       if (oldestKey !== undefined) this.sandboxMounts.delete(oldestKey);
     }
-    this.sandboxMounts.set(mountId, { realRootDir, expiresAt: now + this.sandboxTtlMs });
+    this.sandboxMounts.set(mountId, { realRootDir: canonicalRoot, expiresAt: now + this.sandboxTtlMs });
     return mountId;
   }
 
@@ -315,20 +320,26 @@ export class OmniServer {
     res.end(body);
   }
 
-  async _serveFileStream(req, res, absPath, { isSandbox = false } = {}) {
+  async _serveFileStream(req, res, absPath, { isSandbox = false, resolved: preResolved = null } = {}) {
     let realTarget;
     let st;
-    try {
-      const resolved = await resolveSafeFileRealPath(absPath, { allowDir: false });
-      realTarget = resolved.realTarget;
-      st = resolved.stat;
-    } catch (err) {
-      const code = err?.statusCode || (err?.code === 'ENOENT' ? 404 : 400);
-      return this._sendJson(res, code, { ok: false, error: err?.message || 'File unavailable' });
+    if (preResolved && preResolved.realTarget && preResolved.stat) {
+      realTarget = preResolved.realTarget;
+      st = preResolved.stat;
+    } else {
+      try {
+        const resolved = await resolveSafeFileRealPath(absPath, { allowDir: false });
+        realTarget = resolved.realTarget;
+        st = resolved.stat;
+      } catch (err) {
+        const code = err?.statusCode || (err?.code === 'ENOENT' ? 404 : 400);
+        return this._sendJson(res, code, { ok: false, error: err?.message || 'File unavailable' });
+      }
     }
 
     const ext = path.extname(realTarget).toLowerCase();
     const mime = MIME_BY_EXT[ext] || 'application/octet-stream';
+    const isSandboxHtmlDoc = isSandbox && (ext === '.html' || ext === '.htm' || ext === '.xhtml');
     const baseHeaders = {
       'Content-Type': mime,
       'Accept-Ranges': 'bytes',
@@ -338,7 +349,6 @@ export class OmniServer {
       'Access-Control-Expose-Headers': 'Accept-Ranges, Content-Range, Content-Length',
       'X-Content-Type-Options': 'nosniff',
     };
-    const isSandboxHtmlDoc = isSandbox && (ext === '.html' || ext === '.htm' || ext === '.xhtml');
     if (isSandboxHtmlDoc) {
       delete baseHeaders['X-Content-Type-Options'];
       baseHeaders['Content-Security-Policy'] = SANDBOX_HTML_CSP;
@@ -355,6 +365,17 @@ export class OmniServer {
       });
       res.end();
       return;
+    }
+
+    if (!rangeInfo) {
+      const etagSuffix = isSandboxHtmlDoc ? '-sb' : '';
+      const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}${etagSuffix}"`;
+      baseHeaders.ETag = etag;
+      if (etagMatchesHeader(req.headers['if-none-match'], etag)) {
+        res.writeHead(304, baseHeaders);
+        res.end();
+        return;
+      }
     }
 
     const isHead = req.method === 'HEAD';
@@ -499,23 +520,36 @@ export class OmniServer {
         if (!relToRoot || relToRoot.startsWith('..') || path.isAbsolute(relToRoot)) {
           return this._sendJson(res, 403, { ok: false, error: 'Sandbox path traversal blocked' });
         }
-        if (isSensitiveFilePath(candidate)) {
+        if (isBlockedUncPath(candidate) || isSensitiveFilePath(candidate)) {
           return this._sendJson(res, 403, { ok: false, error: 'Access to sensitive file blocked' });
         }
         let realTarget;
         try {
-          realTarget = await fs.promises.realpath(candidate);
+          realTarget = await realpathNativeCleanAsync(candidate);
         } catch {
           return this._sendJson(res, 404, { ok: false, error: 'Sandbox asset not found' });
         }
-        if (isSensitiveFilePath(realTarget)) {
+        if (isBlockedUncPath(realTarget) || hasWindowsShortNameSegment(realTarget) || isSensitiveFilePath(realTarget)) {
           return this._sendJson(res, 403, { ok: false, error: 'Access to sensitive file blocked' });
         }
         const realRel = path.relative(realRoot, realTarget);
         if (!realRel || realRel.startsWith('..') || path.isAbsolute(realRel)) {
           return this._sendJson(res, 403, { ok: false, error: 'Sandbox symlink escape blocked' });
         }
-        return await this._serveFileStream(req, res, realTarget, { isSandbox: true });
+        let st;
+        try {
+          st = await fs.promises.stat(realTarget);
+        } catch (err) {
+          const code = err?.code === 'ENOENT' ? 404 : 400;
+          return this._sendJson(res, code, { ok: false, error: 'Sandbox asset not found' });
+        }
+        if (!st.isFile()) {
+          return this._sendJson(res, 400, { ok: false, error: 'Target is not a regular file' });
+        }
+        return await this._serveFileStream(req, res, realTarget, {
+          isSandbox: true,
+          resolved: { realTarget, stat: st },
+        });
       }
 
       // 2. 主鉴权令牌常量时间校验（沙盒子令牌在此 100% 拒绝）
