@@ -258,18 +258,20 @@ if((needDomMarkerOnReady||!document.documentElement)&&typeof document.addEventLi
         let minRuntime = '(_h,_cl)=>{__BODY__}'.replace('__BODY__', () => minifyJs(buildCombined(baseEnh)));
         try {
           const tokens = desugarInterpolatedTemplateTokens(foldStaticCssConstTokens(tokenizeJs(combined)));
-          const occurrences = scanModulePoolCandidates(tokens, false);
+          const occurrences = scanModulePoolCandidates(tokens, true);
           const selected = [];
-          for (const [strVal, list] of occurrences.entries()) {
+          for (const [strVal, rawList] of occurrences.entries()) {
+            const list = rawList.filter((x) => (x.kind === 'str' ? x.origBytes > 2 : x.origBytes > 4));
+            if (!list.length) continue;
             const valBytes = Buffer.byteLength(strVal, 'utf8');
-            const totalOrig = list.reduce((s, x) => s + x.origBytes, 0);
-            const hasStrLit = list.some((x) => x.kind === 'str');
-            if ((list.length >= 2 && totalOrig > valBytes * 0.35 + 4 + list.length * 2) || (hasStrLit && valBytes >= 8)) {
-              selected.push({ strVal, list, totalOrig });
+            const save = list.reduce((s, x) => s + x.origBytes - (x.kind === 'str' ? 2 : 4), 0);
+            const hc = 3 + 0.52 * (valBytes + 1);
+            if (save > hc) {
+              selected.push({ strVal, list, totalOrig: save - hc });
             }
           }
           if (selected.length > 0) {
-            selected.sort((a, b) => b.list.length - a.list.length || b.totalOrig - a.totalOrig);
+            selected.sort((a, b) => (a.strVal < b.strVal ? -1 : a.strVal > b.strVal ? 1 : 0));
             const packed = applyModulePoolReplacements(tokens, selected, (activeItems, bodyCode) => {
               const varNames = activeItems.map((x) => x.varName);
               const joined = activeItems.map((x) => x.strVal).join('\x7f');

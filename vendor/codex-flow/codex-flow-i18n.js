@@ -1,11 +1,11 @@
-// Obsidian Prism -- Ch27 Codex Flow 11-Locale Dictionary (vendor/codex-flow/codex-flow-i18n.js)
+// Obsidian Prism -- Ch27 Codex Flow 12-Locale Dictionary (vendor/codex-flow/codex-flow-i18n.js)
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
   if (!G) return;
 
   const SUPPORTED_LOCALES = Object.freeze([
-    'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR',
+    'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR', 'ru',
   ]);
 
   const KEYS = [
@@ -29,6 +29,7 @@
     tr: '{n} dosya okundu|{n} komut calistirildi|{n} dosya duzenlendi|{n} arama yapildi|{n} adim tamamlandi| · |Adim detaylarini genislet|Adim detaylarini daralt|{n} gorsel|{n} tane daha goster|Galeriyi daralt|Yakinlastir|Uzaklastir|Sigdir|100%|Tek|Yan yana|Perde|Alintila ve sor|Kenar cubugunda ac|Kapat|Onceki gorsel|Sonraki gorsel|Giris kutusuna eklendi|"{name}" gorseli hakkinda: |Gorsel kullanilamiyor|Gorseli kopyala|Gorsel kopyalandi|Klasorde goster|Kopyalama basarisiz|Islem gorselleri · {n}|Onizlemeyi goster|{n} satir ici gorsel|Tam boyut',
     vi: 'Da doc {n} tep|Da chay {n} lenh|Da sua {n} tep|Da tim kiem {n} lan|Da hoan thanh {n} buoc| · |Mo rong chi tiet buoc|Thu gon chi tiet buoc|{n} hinh anh|Hien them {n} anh|Thu gon thu vien|Phong to|Thu nho|Vua khung|100%|Don|Song song|Keo man|Trich dan & hoi|Mo o thanh ben|Dong|Anh truoc|Anh tiep|Da chen vao o nhap|Ve hinh anh "{name}": |Khong the tai anh|Sao chep anh|Da sao chep anh|Hien thi trong thu muc|Loi sao chep|Anh qua trinh · {n}|Hien xem truoc|{n} anh noi tuyen|Xem lon',
     'pt-BR': '{n} arquivos lidos|{n} comandos executados|{n} arquivos editados|{n} buscas executadas|{n} etapas concluidas| · |Expandir detalhes das etapas|Recolher detalhes das etapas|{n} imagens|Mostrar mais {n}|Recolher galeria|Ampliar|Reduzir|Ajustar|100%|Unica|Lado a lado|Cortina|Citar e perguntar|Abrir na barra lateral|Fechar|Imagem anterior|Proxima imagem|Inserido na caixa de entrada|Sobre a imagem "{name}": |Imagem indisponivel|Copiar imagem|Imagem copiada|Mostrar na pasta|Falha ao copiar|Imagens de processo · {n}|Mostrar previa|{n} imagens integradas|Ver maior',
+    ru: 'Прочитано файлов: {n}|Выполнено команд: {n}|Изменено файлов: {n}|Поисков: {n}|Выполнено шагов: {n}| · |Показать детали шагов|Скрыть детали шагов|Изображений: {n}|Показать ещё {n}|Свернуть галерею|Увеличить|Уменьшить|Вписать|100%|Одно|Рядом|Шторка|Цитировать и спросить|Открыть сбоку|Закрыть|Предыдущее|Следующее|Вставлено в поле ввода|По поводу изображения «{name}»: |Изображение недоступно|Копировать|Скопировано|Показать в папке|Ошибка копирования|Изображения процесса · {n}|Показать превью|Встроенных фото: {n}|Открыть целиком',
   };
 
   const DICT = {};
@@ -59,6 +60,7 @@
     if (/^tr|^(turkish|türkçe|turkce)$/.test(s)) return 'tr';
     if (/^vi|^vietnamese$/.test(s)) return 'vi';
     if (/^pt|^portuguese$/.test(s)) return 'pt-BR';
+    if (/^ru|^(russian|русский)$/.test(s)) return 'ru';
     return 'en';
   }
 

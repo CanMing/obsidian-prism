@@ -481,7 +481,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
   const CH12_ALL_UI_KEYS = [...CH12_UI_KEYS, 'swarmSplitFmt', 'showMoreFmt'];
 
   // Ch12 strips telemetry-only helpers and slices L8_T/HOME_BOOKS to active locale(s) (cfgSig tracks language).
-  const L8_COLS = ['zh-CN','zh-TW','en','ja','ko','es','fr','de','tr','vi','pt-BR'];
+  const L8_COLS = ['zh-CN','zh-TW','en','ja','ko','es','fr','de','tr','vi','pt-BR','ru'];
   function stripTelemetryOnlyUsageCoreForCh12(ucSrc, keepLangs) {
     const ks = new Set(keepLangs);
     const lIdx = new Set(L8_COLS.map((c, i) => (ks.has(c) ? i : -1)).filter((i) => i >= 0));

@@ -16,7 +16,7 @@
     const de = () => Q?.documentElement, ra = (i) => gA(de(), KS[i]), rA0 = (k) => gA(de(), k), bag = S.getBag(W), ms = mx(250, +opts.pollIntervalMs || 2e3), rAF = W.requestAnimationFrame?.bind(W);
     const dp = (k, f) => f || W[k] || G[k], skM = () => dp('__agPrismCapsuleSkin', opts.skin) || BN.K0, scM = () => dp('__agCsTelemetrySpeedCard'), sqM = () => dp('__agCsSideQuestionCid');
     const stg = () => opts.storage || W.localStorage, lay = () => dp(PLK, opts.cardLayout), pM = () => scM()?.parseMetrics?.(ra(14)) || null;
-    const lI = () => scM()?.localeIndex?.(rA0(LG), W) ?? 2, T = (i) => BN.L0[i][lI()], TP = (i) => BN.LP0[i][lI()];
+    const lI = () => scM()?.localeIndex?.(rA0(LG), W) ?? 2, T = (i) => BN.L0[i][lI()] ?? BN.L0[i][2], TP = (i) => BN.LP0[i][lI()] ?? BN.LP0[i][2];
     const rVm = (v) => (/^(bar|vial)$/.test(v) ? v : ''), gE = (k, s, d) => (v => (s.split('|').includes(v) ? v : d))(rA0(k));
     const gM = () => (cT(() => W.__agPrismReducedMotion?.() ?? (rA0(IR) !== '1' && W.matchMedia?.('(prefers-reduced-motion:reduce)')?.matches)) ? 'off' : gE(MO, 'off|subtle|standard', 'ultra'));
     const g1 = () => gE(PL, 'warm', 'obsidian'), gP = () => (!z.d && g1() === 'warm' ? 'alabaster' : gE(LP, 'alabaster', 'crystal')), g2 = () => gE(AT, 'cobalt|iris|amber|mono', 'follow'), g4 = () => gE(TF, '60|120|native', '180');

@@ -189,10 +189,10 @@ function createCodexMockDom() {
   return { doc, win, localStorageMock, winListeners, docListeners };
 }
 
-test('mascot-bond-i18n supports 11 locales with 0 CJK in non-CJK locales, 0 yue, 0 forbidden terms, 0 HTML sinks & ASCII CSS', () => {
+test('mascot-bond-i18n supports 12 locales with 0 CJK in non-CJK locales, 0 yue, 0 forbidden terms, 0 HTML sinks & ASCII CSS', () => {
   const bondI18n = require('../src/runtime/mascot-bond-i18n.js');
-  const CANONICAL_11 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR'];
-  const NON_CJK = ['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR'];
+  const CANONICAL_11 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR', 'ru'];
+  const NON_CJK = ['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR', 'ru'];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const FORBIDDEN_RE = /八方旅人|octopath/i;
   const TRADEMARK_RE = /claude|gemini|gpt|deepseek/i;
@@ -204,19 +204,20 @@ test('mascot-bond-i18n supports 11 locales with 0 CJK in non-CJK locales, 0 yue,
   assert.equal(bondI18n.normalizeLocale('tr-TR'), 'tr');
   assert.equal(bondI18n.normalizeLocale('vi-VN'), 'vi');
   assert.equal(bondI18n.normalizeLocale('pt-BR'), 'pt-BR');
+  assert.equal(bondI18n.normalizeLocale('ru-RU'), 'ru');
   assert.equal(bondI18n.normalizeLocale('zh-HK'), 'zh-TW');
   assert.equal(bondI18n.normalizeLocale('auto'), 'en');
 
-  assert.deepEqual(bondI18n.TABLE.mascotSpeciesCrab, ['火蟹', '火蟹', 'Ember Crab', '炎ガニ', '화염 크랩', 'Cangrejo', 'Crabe ardent', 'Feuerkrabbe', 'Ateş Yengeci', 'Cua Lửa', 'Caranguejo']);
-  assert.deepEqual(bondI18n.TABLE.mascotSpeciesCat, ['暗影猫', '暗影貓', 'Shadow Cat', 'シャドウ猫', '그림자 캣', 'Gato sombra', "Chat d'ombre", 'Schattenkatze', 'Gölge Kedi', 'Mèo Bóng', 'Gato Sombra']);
-  assert.deepEqual(bondI18n.TABLE.mascotSpeciesDragon, ['星尘龙', '星塵龍', 'Stardust Dragon', '星屑ドラゴン', '별빛 드래곤', 'Dragón estelar', 'Dragon stellaire', 'Sternendrache', 'Yıldız Ejderi', 'Rồng Sao', 'Dragão Estelar']);
-  assert.deepEqual(bondI18n.TABLE.mascotSpeciesWhale, ['深海鲸', '深海鯨', 'Abyssal Whale', '深海クジラ', '심해 고래', 'Ballena abisal', 'Baleine abyssale', 'Tiefseewal', 'Derin Balina', 'Cá Voi Sâu', 'Baleia Abissal']);
+  assert.deepEqual(bondI18n.TABLE.mascotSpeciesCrab, ['火蟹', '火蟹', 'Ember Crab', '炎ガニ', '화염 크랩', 'Cangrejo', 'Crabe ardent', 'Feuerkrabbe', 'Ateş Yengeci', 'Cua Lửa', 'Caranguejo', 'Краб']);
+  assert.deepEqual(bondI18n.TABLE.mascotSpeciesCat, ['暗影猫', '暗影貓', 'Shadow Cat', 'シャドウ猫', '그림자 캣', 'Gato sombra', "Chat d'ombre", 'Schattenkatze', 'Gölge Kedi', 'Mèo Bóng', 'Gato Sombra', 'Кот тени']);
+  assert.deepEqual(bondI18n.TABLE.mascotSpeciesDragon, ['星尘龙', '星塵龍', 'Stardust Dragon', '星屑ドラゴン', '별빛 드래곤', 'Dragón estelar', 'Dragon stellaire', 'Sternendrache', 'Yıldız Ejderi', 'Rồng Sao', 'Dragão Estelar', 'Дракон']);
+  assert.deepEqual(bondI18n.TABLE.mascotSpeciesWhale, ['深海鲸', '深海鯨', 'Abyssal Whale', '深海クジラ', '심해 고래', 'Ballena abisal', 'Baleine abyssale', 'Tiefseewal', 'Derin Balina', 'Cá Voi Sâu', 'Baleia Abissal', 'Кит']);
 
   const keys = Object.keys(bondI18n.TABLE);
   assert.equal(keys.length, 57, 'mascot-bond-i18n.js TABLE must add 0 new keys (57 canonical keys)');
   assert.ok(keys.includes('mascotCodexBtn') && keys.includes('mc_chroma_cat_clue') && keys.includes('mascotCodexClose'));
   for (const k of keys) {
-    assert.equal(bondI18n.TABLE[k].length, 11, `TABLE.${k} must have 11 locale columns`);
+    assert.equal(bondI18n.TABLE[k].length, 12, `TABLE.${k} must have 12 locale columns`);
   }
 
   for (const loc of CANONICAL_11) {

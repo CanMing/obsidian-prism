@@ -856,7 +856,7 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
     '[data-ag-cs-composer="on"]:not([data-ag-cs-telemetry="off"]) .agy-composer-footer>:is(#ag-prism-pulse-bar,[data-ag-prism-pulse-bar]):not([hidden]):not([data-ag-prism-hidden="1"])',
     ':is(.agy-composer-footer,[data-testid="input-box-bottom-toolbar"]){position:relative !important;z-index:32 !important;}',
     ':is(#ag-prism-pulse-bar,[data-ag-prism-pulse-bar]):not([data-layout="blocked"]){z-index:36 !important;}',
-    '[data-ag-cs-composer="off"] .surface-composer-card>.ag-cs-prism-rim-cv{display:none !important;',
+    '[data-ag-cs-composer="off"] :is([data-ag-cs-prism-reflect="bottom"],[data-ag-cs-prism-reflect="top"],.agy-scroll-bottom,.surface-composer-card)>.ag-cs-prism-rim-cv{display:none!important;',
     '&:not([data-ag-cs-home="off"]) .agy-home{',
     '[data-ag-cs-sidebar="on"][data-ag-cs-sidebar-compact="on"]',
     '[data-ag-cs-sidebar="on"][data-ag-cs-sidebar-collapsed="1"]',
@@ -1711,7 +1711,7 @@ test('D13: inline diff escapes narrow 255px inner block to full-width 754px step
     assert.ok(css.includes('[data-ag-overview-running="1"]'), 'Overview shell must support subagent running ambient halo');
     assert.ok(css.includes('[data-ag-sub-running="1"]'), 'Running subagent row must support softened nebula ambient wash');
     assert.ok(css.includes('background:var(--_rb) !important'), 'Sidebar running conversation row preserves classic --_rb rail');
-    assert.ok(css.includes('[data-ag-cs-prism-mirror="1"]>.ag-cs-prism-rim-cv'), 'Overview mirror rim canvas selector must exist');
+    assert.ok(css.includes('[data-ag-cs-prism-mirror="1"],[data-testid="step-plan"],.ag-cs-home-panel)>.ag-cs-prism-rim-cv'), 'Overview mirror rim canvas selector must exist');
     assert.ok(css.includes('[data-testid="permissions-sandbox-hint"],& [data-ag-perm-sandbox-sep="1"]'), 'Permissions menu must hide sandbox boilerplate & separator');
 
     // Verify subagent running ambient detection & clean recovery
@@ -2072,7 +2072,7 @@ test('Wave D20: ui-runtime mounts bottom prism-reflect on interaction-takeover-c
     'style.css must define shared [data-ag-cs-prism-reflect="bottom"]>.ag-cs-prism-rim-cv rule'
   );
   assert.ok(
-    css.includes('[data-ag-cs-composer="off"] [data-ag-cs-prism-reflect="bottom"]>.ag-cs-prism-rim-cv'),
+    css.includes('[data-ag-cs-composer="off"] :is([data-ag-cs-prism-reflect="bottom"],'),
     'style.css must hide bottom-reflect prism canvas when composer restyle is off'
   );
 

@@ -168,6 +168,7 @@
     tr: 'Önbellek|Verim|TTFT|Son Hız|Bağlam|Aktif Model|dolu|boş| alt|5h|Hf|5s Kota|Haftalık Kota|ort.|Yerel Gemini API Key etkin',
     vi: 'Cache|Thông lượng|TTFT|Tốc độ gần nhất|Khung ngữ cảnh|Mô hình chạy|đã dùng|trống| phụ|5h|Tuần|Quota 5h|Quota tuần|TB|Đang dùng Gemini API Key cục bộ',
     'pt-BR': 'Cache|Vazão|TTFT|Taxa recente|Janela de ctx|Modelo ativo|usado|livre| sub|5h|Sem|Cota 5h|Cota sem.|méd.|Usando API Key local do Gemini',
+    ru: 'Кэш|Скорость|TTFT|Последн.|Окно контекста|Модель|исп.|своб.| суб|5ч|Нед|Квота 5ч|Нед. квота|сред.|Используется локальный Gemini API Key',
   };
 
   const FB_I18N = Object.fromEntries(

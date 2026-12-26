@@ -1,4 +1,4 @@
-// Mascot Bond & Codex Swiss Optical v3 Theme, 0fps Pixel Portrait Painter & 11-Locale Micro-Copy (0 innerHTML)
+// Mascot Bond & Codex Swiss Optical v3 Theme, 0fps Pixel Portrait Painter & 12-Locale Micro-Copy (0 innerHTML)
 (function (root, factory) {
   const api = factory(root);
   if (root && typeof root === 'object') root.__agPrismMascotCodexTheme = api;
@@ -7,50 +7,50 @@
 })(typeof globalThis !== 'undefined' ? globalThis : window, function (G) {
   'use strict';
 
-  const LOCALES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR']);
+  const LOCALES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR', 'ru']);
   const LOCALE_INDEX = Object.freeze(Object.fromEntries(LOCALES.map((l, i) => [l, i])));
   const unpackTable = (specObj) => {
     const out = {};
     for (const [k, rowStr] of Object.entries(specObj)) {
       const parts = rowStr.split('|');
-      out[k] = Object.freeze(parts.length === 1 ? Array(11).fill(parts[0]) : parts);
+      out[k] = Object.freeze(parts.length === 1 ? Array(LOCALES.length).fill(parts[0]) : parts);
     }
     return Object.freeze(out);
   };
 
-  // 11-locale compact UI micro-copy: [zh-CN|zh-TW|en|ja|ko|es|fr|de|tr|vi|pt-BR]
+  // 12-locale compact UI micro-copy: [zh-CN|zh-TW|en|ja|ko|es|fr|de|tr|vi|pt-BR|ru]
   const UI_STRINGS = unpackTable({
-    statusAll: '全部|全部|All|すべて|전체|Todos|Tout|Alle|Tümü|Tất cả|Todos',
-    statusTodo: '未点亮|未點亮|Locked|未解放|미해금|Pendientes|À découvrir|Offen|Açılmamış|Chưa mở|Pendentes',
-    statusDone: '已点亮|已點亮|Unlocked|解放済|해금됨|Logrados|Débloqués|Entdeckt|Açılan|Đã mở|Desbloqueados',
-    rosterActive: '在场|在場|On Stage|出陣中|무대 위|En escena|En scène|Aktiv|Sahnede|Trên sân|Em cena',
-    rosterRest: '休整|休整|Resting|待機中|휴식 중|Descanso|Au repos|Ruhend|Dinleniyor|Nghỉ ngơi|Descansando',
-    short_clawd: '火蟹|火蟹|Crab|炎ガニ|크랩|Cangrejo|Crabe|Krabbe|Yengeç|Cua|Carang.',
-    short_cat: '暗影猫|暗影貓|Cat|猫|캣|Gato|Chat|Katze|Kedi|Mèo|Gato',
-    short_dragon: '星尘龙|星塵龍|Dragon|竜|드래곤|Dragón|Dragon|Drache|Ejder|Rồng|Dragão',
-    short_whale: '深海鲸|深海鯨|Whale|クジラ|고래|Ballena|Baleine|Wal|Balina|Cá voi|Baleia',
+    statusAll: '全部|全部|All|すべて|전체|Todos|Tout|Alle|Tümü|Tất cả|Todos|Все',
+    statusTodo: '未点亮|未點亮|Locked|未解放|미해금|Pendientes|À découvrir|Offen|Açılmamış|Chưa mở|Pendentes|Закрыто',
+    statusDone: '已点亮|已點亮|Unlocked|解放済|해금됨|Logrados|Débloqués|Entdeckt|Açılan|Đã mở|Desbloqueados|Открыто',
+    rosterActive: '在场|在場|On Stage|出陣中|무대 위|En escena|En scène|Aktiv|Sahnede|Trên sân|Em cena|На сцене',
+    rosterRest: '休整|休整|Resting|待機中|휴식 중|Descanso|Au repos|Ruhend|Dinleniyor|Nghỉ ngơi|Descansando|Отдых',
+    short_clawd: '火蟹|火蟹|Crab|炎ガニ|크랩|Cangrejo|Crabe|Krabbe|Yengeç|Cua|Carang.|Краб',
+    short_cat: '暗影猫|暗影貓|Cat|猫|캣|Gato|Chat|Katze|Kedi|Mèo|Gato|Кот',
+    short_dragon: '星尘龙|星塵龍|Dragon|竜|드래곤|Dragón|Dragon|Drache|Ejder|Rồng|Dragão|Дракон',
+    short_whale: '深海鲸|深海鯨|Whale|クジラ|고래|Ballena|Baleine|Wal|Balina|Cá voi|Baleia|Кит',
   });
 
-  // Concise <kbd> trigger keycaps for all 18 catalog IDs across 11 locales (0 Hanzi in non-CJK locales)
+  // Concise <kbd> trigger keycaps for all 18 catalog IDs across 12 locales (0 Hanzi in non-CJK locales)
   const TRIGGER_TAGS = unpackTable({
-    poke: '左键单击|左鍵單擊|Click|左クリック|좌클릭|Clic izq.|Clic G|Linksklick|Sol Tık|Nhấp trái|Clique esq.',
-    pet: '长按 0.4s|長按 0.4s|Hold 0.4s|長押し 0.4s|0.4초 길게|Mantener 0.4s|Appui 0,4s|Halten 0,4s|0,4sn Basılı|Giữ 0,4s|Segurar 0,4s',
-    feed_donut: '右键投喂|右鍵投餵|Right-Click|右クリック|우클릭|Clic der.|Clic D|Rechtsklick|Sağ Tık|Nhấp phải|Clique dir.',
-    feed_coffee: 'Alt+左键|Alt+左鍵|Alt+Click|Alt+クリック|Alt+클릭|Alt+Clic|Alt+Clic|Alt+Klick|Alt+Tık|Alt+Nhấp|Alt+Clique',
-    sleep_wake: '点击唤醒|點擊喚醒|Click Zzz|居眠りクリック|졸음 클릭|Clic Zzz|Clic Zzz|Zzz-Klick|Zzz Tık|Nhấp Zzz|Clique Zzz',
-    tower_stack: '拖拽叠塔|拖曳疊塔|Drag Stack|ドラッグ重ね|드래그 탑|Apilar|Empiler|Stapeln|Üste Sürükle|Kéo xếp|Empilhar',
-    toss_angry: '连抛 x3|連拋 x3|Fling x3|連続投げ x3|던지기 x3|Lanzar x3|Lancer x3|Wurf x3|Fırlat x3|Tung x3|Lançar x3',
-    chroma_cat: '叠塔四连击|疊塔四連擊|Tower 4xClick|タワー4連打|탑 4연타|Torre 4xClic|Tour 4xClic|Turm 4xKlick|Kule 4xTık|Tháp 4xNhấp|Torre 4xClique',
-    typing_punct: '末尾 ? / !|末尾 ? / !|Type ? / !|末尾 ? / !|? / ! 입력|Fin ? / !|Fin ? / !|Ende ? / !|? / ! Yaz|Gõ ? / !|Fim ? / !',
-    send_salute: 'Enter 发送|Enter 發送|Enter Send|Enter 送信|Enter 전송|Enter Envío|Enter Envoi|Enter Senden|Enter Gönder|Enter Gửi|Enter Enviar',
+    poke: '左键单击|左鍵單擊|Click|左クリック|좌클릭|Clic izq.|Clic G|Linksklick|Sol Tık|Nhấp trái|Clique esq.|ЛКМ',
+    pet: '长按 0.4s|長按 0.4s|Hold 0.4s|長押し 0.4s|0.4초 길게|Mantener 0.4s|Appui 0,4s|Halten 0,4s|0,4sn Basılı|Giữ 0,4s|Segurar 0,4s|Удерж. 0,4с',
+    feed_donut: '右键投喂|右鍵投餵|Right-Click|右クリック|우클릭|Clic der.|Clic D|Rechtsklick|Sağ Tık|Nhấp phải|Clique dir.|ПКМ',
+    feed_coffee: 'Alt+左键|Alt+左鍵|Alt+Click|Alt+クリック|Alt+클릭|Alt+Clic|Alt+Clic|Alt+Klick|Alt+Tık|Alt+Nhấp|Alt+Clique|Alt+ЛКМ',
+    sleep_wake: '点击唤醒|點擊喚醒|Click Zzz|居眠りクリック|졸음 클릭|Clic Zzz|Clic Zzz|Zzz-Klick|Zzz Tık|Nhấp Zzz|Clique Zzz|Клик Zzz',
+    tower_stack: '拖拽叠塔|拖曳疊塔|Drag Stack|ドラッグ重ね|드래그 탑|Apilar|Empiler|Stapeln|Üste Sürükle|Kéo xếp|Empilhar|В башню',
+    toss_angry: '连抛 x3|連拋 x3|Fling x3|連続投げ x3|던지기 x3|Lanzar x3|Lancer x3|Wurf x3|Fırlat x3|Tung x3|Lançar x3|Бросок x3',
+    chroma_cat: '叠塔四连击|疊塔四連擊|Tower 4xClick|タワー4連打|탑 4연타|Torre 4xClic|Tour 4xClic|Turm 4xKlick|Kule 4xTık|Tháp 4xNhấp|Torre 4xClique|Башня 4xКлик',
+    typing_punct: '末尾 ? / !|末尾 ? / !|Type ? / !|末尾 ? / !|? / ! 입력|Fin ? / !|Fin ? / !|Ende ? / !|? / ! Yaz|Gõ ? / !|Fim ? / !|В конце ?/!',
+    send_salute: 'Enter 发送|Enter 發送|Enter Send|Enter 送信|Enter 전송|Enter Envío|Enter Envoi|Enter Senden|Enter Gönder|Enter Gửi|Enter Enviar|Enter',
     slash_theater: '/boost /plan',
-    camp_handoff: '切模型/档位|切模型/檔位|Model / Tier|モデル切替|모델·강도|Modelo/Nivel|Modèle/Palier|Modell/Stufe|Model/Seviye|Đổi mô hình|Modelo/Nível',
-    code_copied: '复制代码|複製代碼|Copy Code|コードコピー|코드 복사|Copiar código|Copier code|Code kopieren|Kod Kopyala|Chép mã|Copiar código',
-    ripple_gaze: '点空白首页|點空白首頁|Home Click|ホーム背景|홈 배경 클릭|Clic inicio|Clic accueil|Start-Klick|Ana Sayfa Tık|Nhấp trang chủ|Clique início',
-    task_complete: '回复完成|回覆完成|Stream Done|応答完了|응답 완료|Fin tarea|Fin réponse|KI fertig|Yanıt Bitti|Xong tác vụ|Resposta pronta',
-    files_changed: '文件写入|文件寫入|File Edit|ファイル変更|파일 변경|Edición arq.|Fichier édité|Datei-Edit|Dosya Yazımı|Sửa tệp|Edição arq.',
-    drag_social: '拖拽碰头|拖拽碰頭|Drag Meet|近づけ挨拶|드래그 인사|Acercar|Rapprocher|Annähern|Yaklaştır|Kéo gặp|Aproximar',
-    mini_crabs: '点迷你蟹|點迷你蟹|Tap Mini|ミニ蟹タップ|미니 탭|Tocar mini|Tap mini|Mini-Tipp|Mini Dokun|Chạm cua nhỏ|Tocar mini',
+    camp_handoff: '切模型/档位|切模型/檔位|Model / Tier|モデル切替|모델·강도|Modelo/Nivel|Modèle/Palier|Modell/Stufe|Model/Seviye|Đổi mô hình|Modelo/Nível|Модель/Уровень',
+    code_copied: '复制代码|複製代碼|Copy Code|コードコピー|코드 복사|Copiar código|Copier code|Code kopieren|Kod Kopyala|Chép mã|Copiar código|Копир. код',
+    ripple_gaze: '点空白首页|點空白首頁|Home Click|ホーム背景|홈 배경 클릭|Clic inicio|Clic accueil|Start-Klick|Ana Sayfa Tık|Nhấp trang chủ|Clique início|Клик главной',
+    task_complete: '回复完成|回覆完成|Stream Done|応答完了|응답 완료|Fin tarea|Fin réponse|KI fertig|Yanıt Bitti|Xong tác vụ|Resposta pronta|Ответ готов',
+    files_changed: '文件写入|文件寫入|File Edit|ファイル変更|파일 변경|Edición arq.|Fichier édité|Datei-Edit|Dosya Yazımı|Sửa tệp|Edição arq.|Правка файла',
+    drag_social: '拖拽碰头|拖拽碰頭|Drag Meet|近づけ挨拶|드래그 인사|Acercar|Rapprocher|Annähern|Yaklaştır|Kéo gặp|Aproximar|Сближение',
+    mini_crabs: '点迷你蟹|點迷你蟹|Tap Mini|ミニ蟹タップ|미니 탭|Tocar mini|Tap mini|Mini-Tipp|Mini Dokun|Chạm cua nhỏ|Tocar mini|Тап мини',
   });
 
   function normalizeLocale(lang) {
@@ -60,7 +60,7 @@
     if (!raw || raw === 'auto') return 'en';
     if (raw === 'zh-tw' || raw === 'zh-hk' || raw === 'zh-mo' || raw.startsWith('zh-hant')) return 'zh-TW';
     if (raw.startsWith('zh') || raw.startsWith('yue')) return 'zh-CN';
-    for (const code of ['ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi']) if (raw === code || raw.startsWith(code + '-')) return code;
+    for (const code of ['ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'ru']) if (raw === code || raw.startsWith(code + '-')) return code;
     return raw === 'pt' || raw.startsWith('pt-') ? 'pt-BR' : 'en';
   }
 

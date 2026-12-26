@@ -113,7 +113,7 @@
 
   const EFFORT_RANK = { Low: 0, Medium: 1, High: 2, XHigh: 3 };
 
-  // 11 语中性双层居中问候词库
+  // 12-locale hero greetings
   const HERO_GREETINGS = {
     'zh-CN': { eyeUser: ['你好，{user}', '嗨，{user}', '欢迎回来，{user}', '{user}，很高兴见到你'], eyeAnon: ['你好', '欢迎回来', '随时开始'], heads: ['今天需要我为你做些什么？', '想从哪里开始探索？', '随时聊聊你的新想法。', '有什么我可以帮你的？'] },
     'zh-TW': { eyeUser: ['你好，{user}', '嗨，{user}', '歡迎回來，{user}'], eyeAnon: ['你好', '歡迎回來', '隨時開始'], heads: ['今天需要我為你做些什麼？', '想從哪裡開始探索？', '隨時聊聊你的新想法。'] },
@@ -126,6 +126,7 @@
     tr: { eyeUser: ['Merhaba, {user}', 'Tekrar hoş geldin, {user}'], eyeAnon: ['Merhaba', 'Tekrar hoş geldin', 'Hazır olduğunda başla'], heads: ['Nereden başlayalım?', 'Bugün sana nasıl yardımcı olabilirim?', 'Neyi keşfetmek istersin?'] },
     vi: { eyeUser: ['Chào {user}', 'Chào mừng trở lại, {user}'], eyeAnon: ['Xin chào', 'Chào mừng trở lại', 'Sẵn sàng bất cứ lúc nào'], heads: ['Chúng ta bắt đầu từ đâu nhé?', 'Hôm nay tôi có thể giúp gì cho bạn?', 'Bạn muốn khám phá điều gì nào?'] },
     'pt-BR': { eyeUser: ['Olá, {user}', 'Que bom ver você de volta, {user}'], eyeAnon: ['Olá', 'Bem-vindo de volta', 'Quando estiver pronto, comece'], heads: ['Por onde começamos?', 'Como posso ajudar você hoje?', 'O que você gostaria de explorar?'] },
+    ru: { eyeUser: ['Привет, {user}', 'С возвращением, {user}'], eyeAnon: ['Привет', 'С возвращением', 'Начнём, когда будете готовы'], heads: ['С чего начнём?', 'Чем могу помочь сегодня?', 'Что хотите изучить?'] },
   };
 
   // M3 Expressive styles
@@ -276,6 +277,7 @@
     if (s.startsWith('tr') || s === 'turkish' || s === 'türkçe') return 'tr';
     if (s.startsWith('vi') || s === 'vietnamese' || s === 'tiếng việt' || s === 'tieng viet') return 'vi';
     if (s === 'pt' || s.startsWith('pt-') || s === 'portuguese' || s === 'português' || s === 'portugues') return 'pt-BR';
+    if (/^ru(?:$|[-_])|^russian|^русск/.test(s)) return 'ru';
     if (s.startsWith('en')) return 'en';
     return 'zh-CN';
   }
@@ -2106,7 +2108,6 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
       const slots = resolveNativeSidebarSlots();
       if (!slots) return false;
 
-      // 防空屏硬熔断：仅在无法读到目录且原生有行时，若切到 Chat 模式保护不盲隐藏
       if (snapshot.activeMode === 'code') {
         const nativeRows = slots.nativeList.querySelectorAll('[data-testid="conversation-row-sidebar"], button[data-cascade-id], a[href^="/c/"]');
         if (nativeRows.length > 0 && catalogItems.length === 0) {
@@ -3270,7 +3271,6 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
       }
     }
 
-    // 持久化顶栏 [ </> Code | ○ Chat ] 切换胶囊（绝不重建，保证失重弹簧横滑 100% 流畅触发）
     function ensureModeDock(slots) {
       const { nav, headerSlot } = slots;
       const insertBeforeNode = headerSlot ? headerSlot.nextSibling : nav.firstChild;
@@ -3353,7 +3353,6 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
       updateDot(r.chatDot, 'chat', 'Chat');
     }
 
-    // 持久化 Chat 侧栏容器（头部与搜索框永不销毁，仅局部更新 list 区）
     function ensureChatPane(slots) {
       const { nav } = slots;
       const anchorAfterDock = host.modeDockEl ? host.modeDockEl.nextSibling : nav.firstChild;
@@ -4815,7 +4814,6 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
           return;
         }
 
-        // 原地增量热更（保证 Knowledge <-> Spark 切换 0px 跳动且所有 CSS 过渡自然执行）
         const isSpark = snapshot.chatDraft && snapshot.chatDraft.kind === 'spark';
         const paused = document.hidden || currentCfg.motionLevel === 'off';
         host.chatHomeEl.setAttribute('data-visible', '1');
@@ -4969,7 +4967,6 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
             host.chatPaneEl.setAttribute('data-entering', '0');
           }
         } else {
-          // Chat 模式：仅柔和收起原生列表区（保留原生顶栏与底栏），平滑展开 Chat 面板
           const nextParked = [];
           for (let i = 0; i < slots.codeBodySlots.length; i++) {
             const node = slots.codeBodySlots[i];

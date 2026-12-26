@@ -1,4 +1,4 @@
-// Obsidian Prism - Project Partitions 11-locale i18n dictionary
+// Obsidian Prism - Project Partitions 12-locale i18n dictionary
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
@@ -17,6 +17,7 @@
     tr: 'Bölüm|Yeni Bölüm|Bölümü Yeniden Adlandır|Bölümü Sil|Yukarı Taşı|Aşağı Taşı|Bölümden Çıkar|Henüz bölüm yok|Proje yok|Sohbet yok|Proje Adını Kopyala|Proje Ayarları|Dosya Gezgininde Göster|Projeyi Sil|Projede Yeni Sohbet|Proje seçenekleri|Bölüm seçenekleri|Daha fazla göster|Daha az göster|Bölüm adı|Onayla|İptal|Proje adı kopyalandı|"{0}" bölümüne taşındı|Projects listesine geri taşındı|"{0}" bölümü oluşturuldu|"{0}" olarak yeniden adlandırıldı|Bölüm silindi; projeler Projects listesine döndü|Bu bölüm adı zaten var|Bölüm adı boş olamaz|Adsız|şimdi|Sabitle|Kaldır|Okunmadı|Okundu|Adlandır|Arşivle|Başlığı kopyala|Kimliği kopyala|Sağa böl|Aşağı böl|Durdur|Sil|Sohbeti sil|"{0}" silinsin mi?|"{0}" arşivlendi|Geri Al|Başlık kopyalandı|Kimlik kopyalandı|Önce sohbeti açın|Başarısız|Diğer seçenekler',
     vi: 'Phân vùng|Phân vùng mới|Đổi tên phân vùng|Xóa phân vùng|Chuyển lên|Chuyển xuống|Bỏ khỏi phân vùng|Chưa có phân vùng|Chưa có dự án|Chưa có hội thoại|Chép tên dự án|Cài đặt dự án|Mở trong File Explorer|Xóa dự án|Hội thoại mới trong dự án|Tùy chọn dự án|Tùy chọn phân vùng|Hiện thêm|Thu gọn|Tên phân vùng|Xác nhận|Hủy|Đã chép tên dự án|Đã chuyển vào "{0}"|Đã trả về Projects|Đã tạo phân vùng "{0}"|Đã đổi tên thành "{0}"|Đã xóa phân vùng; dự án trả về Projects|Tên phân vùng đã tồn tại|Tên phân vùng không được trống|Chưa đặt tên|vừa xong|Ghim|Bỏ ghim|Đánh dấu chưa đọc|Đánh dấu đã đọc|Đổi tên|Lưu trữ|Chép tiêu đề|Chép ID|Chia sang phải|Chia xuống dưới|Dừng|Xóa|Xóa hội thoại|Xóa vĩnh viễn "{0}"?|Đã lưu trữ "{0}"|Hoàn tác|Đã chép tiêu đề|Đã chép ID|Mở hội thoại trước khi chia|Thao tác thất bại|Tùy chọn khác',
     'pt-BR': 'Partição|Nova Partição|Renomear Partição|Excluir Partição|Mover para Cima|Mover para Baixo|Remover da Partição|Nenhuma partição ainda|Sem projetos|Sem conversas|Copiar Nome do Projeto|Configurações do Projeto|Mostrar no Explorador|Excluir Projeto|Nova Conversa no Projeto|Opções do projeto|Opções da partição|Mostrar mais|Mostrar menos|Nome da partição|Confirmar|Cancelar|Nome do projeto copiado|Movido para "{0}"|Movido de volta para Projects|Partição "{0}" criada|Renomeado para "{0}"|Partição excluída; projetos retornaram para Projects|Este nome de partição já existe|O nome da partição não pode ficar vazio|Sem título|agora|Fixar|Desafixar|Não lida|Lida|Renomear|Arquivar|Copiar título|Copiar ID|Dividir à direita|Dividir abaixo|Parar|Excluir|Excluir conversa|Excluir "{0}"?|"{0}" arquivada|Desfazer|Título copiado|ID copiado|Abra a conversa primeiro|Falhou|Mais opções',
+    ru: 'Раздел|Новый раздел|Переименовать раздел|Удалить раздел|Переместить вверх|Переместить вниз|Убрать из раздела|Разделов пока нет|Нет проектов|Нет чатов|Копировать имя|Настройки проекта|Показать в проводнике|Удалить проект|Новый чат в проекте|Опции проекта|Опции раздела|Показать ещё|Свернуть|Имя раздела|Подтвердить|Отмена|Имя скопировано|Перемещено в «{0}»|Возвращено в Projects|Создан раздел «{0}»|Переименовано в «{0}»|Раздел удалён; проекты в Projects|Раздел уже существует|Имя не может быть пустым|Без названия|сейчас|Закрепить|Открепить|Не прочитано|Прочитано|Переименовать|В архив|Копировать заголовок|Копировать ID|Разделить вправо|Разделить вниз|Остановить|Удалить|Удалить чат|Удалить «{0}» навсегда?|В архиве: «{0}»|Отменить|Заголовок скопирован|ID скопирован|Сначала откройте чат|Ошибка|Ещё',
   };
   const I18N = {};
   for (const [k, raw] of Object.entries(I18N_PACKS)) {
@@ -26,17 +27,20 @@
     I18N[k] = obj;
   }
 
+  const F0 = 'M3 7.5A2 2 0 0 1 5 5.5H9.6L11.4 7.5H19A2 2 0 0 1 21 9.5V17A2 2 0 0 1 19 19H5A2 2 0 0 1 3 17Z';
+  const F1 = 'M3 7.5A2 2 0 0 1 5 5.5H9.4L11.2 7.5H18.5A1.5 1.5 0 0 1 20 9V10.5H5.5L3 17.5Z';
+  const F2 = 'M5.5 10.5H21L18.8 18A1.5 1.5 0 0 1 17.4 19H4.2A1.2 1.2 0 0 1 3.1 17.4Z';
   const ICON_PATHS = {
     partition: ['M3 6.5A1.5 1.5 0 0 1 4.5 5H10l1.6 1.8H19.5A1.5 1.5 0 0 1 21 8.3V17.5A1.5 1.5 0 0 1 19.5 19H4.5A1.5 1.5 0 0 1 3 17.5Z', 'M3 10.5H21'],
     partitionAdd: ['M3 6.5A1.5 1.5 0 0 1 4.5 5H10l1.6 1.8H19.5A1.5 1.5 0 0 1 21 8.3V11', 'M3 10.5H13', 'M3 6.5V17.5A1.5 1.5 0 0 0 4.5 19H12', 'M17.5 13.5V20.5', 'M14 17H21'],
-    folder: ['M3 7.5A2 2 0 0 1 5 5.5H9.6L11.4 7.5H19A2 2 0 0 1 21 9.5V17A2 2 0 0 1 19 19H5A2 2 0 0 1 3 17Z'],
-    folderOpen: ['M3 7.5A2 2 0 0 1 5 5.5H9.4L11.2 7.5H18.5A1.5 1.5 0 0 1 20 9V10.5H5.5L3 17.5Z', 'M5.5 10.5H21L18.8 18A1.5 1.5 0 0 1 17.4 19H4.2A1.2 1.2 0 0 1 3.1 17.4Z'],
+    folder: [F0],
+    folderOpen: [F1, F2],
     cloudFolder: ['M6.5 17.5H17.5A4 4 0 0 0 18.2 9.6A5.2 5.2 0 0 0 8.1 8.1A3.7 3.7 0 0 0 6.5 17.5Z'],
     cloudFolderOpen: ['M3.1 17.6V11.2C3.1 9.1 4.6 7.8 6.5 8.1C7.4 5.4 10.1 4.2 12.6 5C14.3 5.5 15.4 6.8 15.8 8.3C17.6 8.2 19.1 9.4 19.1 11.4', 'M5.4 11.4H21.2L18.9 18.2A1.4 1.4 0 0 1 17.5 19.2H4.2A1.2 1.2 0 0 1 3.1 17.7Z'],
-    remoteFolder: ['M3 7.5A2 2 0 0 1 5 5.5H9.6L11.4 7.5H19A2 2 0 0 1 21 9.5V17A2 2 0 0 1 19 19H5A2 2 0 0 1 3 17Z', 'M8.5 12.8A4.6 4.6 0 0 1 15.5 12.8', 'M10.4 14.8A2.3 2.3 0 0 1 13.6 14.8', 'M12 16.6H12.01'],
-    remoteFolderOpen: ['M3 7.5A2 2 0 0 1 5 5.5H9.4L11.2 7.5H18.5A1.5 1.5 0 0 1 20 9V10.5H5.5L3 17.5Z', 'M5.5 10.5H21L18.8 18A1.5 1.5 0 0 1 17.4 19H4.2A1.2 1.2 0 0 1 3.1 17.4Z', 'M9.3 14.4A3.8 3.8 0 0 1 15.3 14.4', 'M12.3 16.4H12.31'],
-    sshFolder: ['M3 7.5A2 2 0 0 1 5 5.5H9.6L11.4 7.5H19A2 2 0 0 1 21 9.5V17A2 2 0 0 1 19 19H5A2 2 0 0 1 3 17Z', 'M8 12L10.5 14L8 16', 'M12.5 16H16'],
-    sshFolderOpen: ['M3 7.5A2 2 0 0 1 5 5.5H9.4L11.2 7.5H18.5A1.5 1.5 0 0 1 20 9V10.5H5.5L3 17.5Z', 'M5.5 10.5H21L18.8 18A1.5 1.5 0 0 1 17.4 19H4.2A1.2 1.2 0 0 1 3.1 17.4Z', 'M9 13.4L11 15L9 16.6', 'M12.8 16.4H15.8'],
+    remoteFolder: [F0, 'M8.5 12.8A4.6 4.6 0 0 1 15.5 12.8', 'M10.4 14.8A2.3 2.3 0 0 1 13.6 14.8', 'M12 16.6H12.01'],
+    remoteFolderOpen: [F1, F2, 'M9.3 14.4A3.8 3.8 0 0 1 15.3 14.4', 'M12.3 16.4H12.31'],
+    sshFolder: [F0, 'M8 12L10.5 14L8 16', 'M12.5 16H16'],
+    sshFolderOpen: [F1, F2, 'M9 13.4L11 15L9 16.6', 'M12.8 16.4H15.8'],
     chevronRight: ['M9 6L15 12L9 18'],
     check: ['M5 12.5L9.5 17L19 7.5'],
     plus: ['M12 5V19', 'M5 12H19'],

@@ -230,7 +230,7 @@ for (const v of [cfg.language, cfg.lang, baseCfg?.language, baseCfg?.lang]) { co
 if (!raw) raw = readNatI18n() || (typeof navigator !== 'undefined' && (navigator.language || navigator.languages?.[0])) || 'en';
 if (isFn(i18nCore?.normalizeLanguage)) return i18nCore.normalizeLanguage(raw, 'en');
 const low = lcw(raw).trim().replace(/_/g, '-');
-return low.startsWith('zh') ? (/tw|hk|mo|hant/.test(low) ? 'zh-TW' : 'zh-CN') : /^pt(?:-|$)/.test(low) ? 'pt-BR' : low.match(/^(en|ja|ko|es|fr|de|tr|vi)(?:-|$)/)?.[1] || 'en';
+return low.startsWith('zh') ? (/tw|hk|mo|hant/.test(low) ? 'zh-TW' : 'zh-CN') : /^pt(?:-|$)/.test(low) ? 'pt-BR' : low.match(/^(en|ja|ko|es|fr|de|tr|vi|ru)(?:-|$)/)?.[1] || 'en';
 };
 
 const uiText = (lang = getLang()) => getLocalesMod()?.getUiStrings?.(lang) || {};
@@ -645,7 +645,7 @@ lastCrystalPrismCore = cp || null;
 lastAbsorbedSyncKey = key;
 for (const x of [tel, eff, th]) safe(() => x?.sync?.(cfg));
 if (crystalArrived) syncMP(latestPrimaryModelInfo);
-safe(() => { if ((hiMode !== 'off' && !/^(?:zh-(?:CN|TW)|tr|vi|pt-BR)$/.test(curLang)) || (cfg[K_CS] === true && hiMode === 'off')) { dstr(hiInst); ra(de(), 'data-ag-prism-host-i18n'); } else hiInst?.setMode?.(hiMode); });
+safe(() => { if ((hiMode !== 'off' && !/^(?:zh-(?:CN|TW)|tr|vi|pt-BR|ru)$/.test(curLang)) || (cfg[K_CS] === true && hiMode === 'off')) { dstr(hiInst); ra(de(), 'data-ag-prism-host-i18n'); } else hiInst?.setMode?.(hiMode); });
 safe(() => (onOffMode('omniModule') === 'off' ? dstr(omni) : omni?.sync?.(cfg, meta)));
 safe(() => sb?.sync?.(cfg, sbMeta)); safe(() => ctxMenu?.sync?.({ enabled: ctxEnabled, lang: curLang, motionLevel: motionLv }));
 safe(() => byId(SETTINGS_SEC_ID)?.__prismMountThoughtUi?.());
@@ -1119,7 +1119,7 @@ nr?.width > 0 && nr.height > 0 && pill.style && (pill.style.cssText = `position:
 apCh(getOverlayPortal(), pill); safe(() => motionEngine.glideIndicator(pill, pr || prevBtn, nr || nextBtn, { durationMs: 220 }));
 scCtl.scheduleTransient(() => pill.remove(), 240);
 };
-const SETTINGS_DLG_TITLES = new Set(spB('Appearance|外观|外觀|外観|외관|모양|Apariencia|Apparence|Darstellung|Erscheinungsbild|Görünüm|Settings|设置|設定|설정|Configuración|Paramètres|Einstellungen|Configurações|Настройки|Ayarlar'));
+const SETTINGS_DLG_TITLES = new Set(spB('Appearance|外观|外觀|外観|외관|모양|Apariencia|Apparence|Darstellung|Erscheinungsbild|Görünüm|Внешний вид|Settings|设置|設定|설정|Configuración|Paramètres|Einstellungen|Configurações|Настройки|Ayarlar'));
 const S_SMS = _ts('settings-main-scroller'), S_SSB = _ts('settings-sidebar'), isHostSettingsFullPage = (el) => /^(?:settings-(?:main-scroller|sidebar))$/.test(tidOf(el));
 const isHostSettingsDialog = (dlg) => !!(dlg && (isHostSettingsFullPage(dlg) || qs(dlg, '[data-prism-anchor="appearance"],#' + SETTINGS_SEC_ID + ',' + S_SMS + ',' + S_SSB) || [...qa(dlg, 'h1,h2,h3')].some((h) => SETTINGS_DLG_TITLES.has(String(h[K_TC] || '').trim()))));
 const hasSettingsDialogOpen = () => !!(byId(SETTINGS_SEC_ID) || qsD(S_SMS) || qsD(S_SSB) || AF(qaD(S_DLG)).some(isHostSettingsDialog));

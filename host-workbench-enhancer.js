@@ -34,19 +34,7 @@ const S_NG = '[data-testid="conversation-navigator-group"]';
 const S_TRIG = '.ag-cs-nav-outline-trigger';
 const A_OVC = 'data-ag-ov-sec-closing';
 
-const UI_RAW = {
-'zh-CN': '折叠|展开|行|提问导航| 轮|收起步骤|已收起 | 项|已是最简|过滤本会话提问...|无匹配提问|章节|',
-'zh-TW': '摺疊|展開|行|提問導覽| 輪|收起步驟|已收起 | 項|已是最簡|過濾本會話提問...|無匹配提問|章節|',
-en: 'Fold|Expand|L|Outline| turns|Fold Steps|Folded ||All clean|Filter prompts...|No matching prompts|Chapter|Prompts',
-ja: '折りたたむ|展開|行|プロンプト目次||手順を畳む||件畳みました|完了|質問を絞り込む...|一致なし|章|',
-ko: '접기|펼치기|줄|질문 목차| 턴|단계 접기||개 접힘|완료|질문 검색...|일치 항목 없음|챕터|',
-es: 'Contraer|Expandir|L|Esquema| turnos|Contraer pasos|Contraído ||Todo limpio|Filtrar preguntas...|Sin coincidencias|Capítulo|Preguntas',
-fr: 'Replier|Déplier|L|Plan| tours|Replier étapes|Replié ||Tout est clair|Filtrer les requêtes...|Aucun résultat|Chapitre|Requêtes',
-de: 'Einklappen|Ausklappen|Z|Gliederung| Runden|Schritte einklappen|Eingeklappt ||Bereinigt|Prompts filtern...|Keine Treffer|Kapitel|Prompts',
-tr: 'Katla|Genişlet| satır|Anahat| tur|Adımları katla|Katlanan | adım|Katlanacak yok|İstemleri filtrele...|Eşleşen istem yok|Bölüm|İstemler',
-vi: 'Thu gọn|Mở rộng| dòng|Mục lục| lượt|Thu gọn bước|Đã thu gọn | bước|Đã gọn nhất|Lọc câu hỏi...|Không có kết quả|Chương|Câu hỏi',
-'pt-BR': 'Recolher|Expandir| linhas|Sumário| turnos|Recolher etapas|Recolhidas | etapas|Nada para recolher|Filtrar prompts...|Nenhum prompt encontrado|Seção|Prompts',
-};
+const UI_RAW = Object.fromEntries('zh-CN:折叠|展开|行|提问导航| 轮|收起步骤|已收起 | 项|已是最简|过滤本会话提问...|无匹配提问|章节|~zh-TW:摺疊|展開|行|提問導覽| 輪|收起步驟|已收起 | 項|已是最簡|過濾本會話提問...|無匹配提問|章節|~en:Fold|Expand|L|Outline| turns|Fold Steps|Folded ||All clean|Filter prompts...|No matching prompts|Chapter|Prompts~ja:折りたたむ|展開|行|プロンプト目次||手順を畳む||件畳みました|完了|質問を絞り込む...|一致なし|章|~ko:접기|펼치기|줄|질문 목차| 턴|단계 접기||개 접힘|완료|질문 검색...|일치 항목 없음|챕터|~es:Contraer|Expandir|L|Esquema| turnos|Contraer pasos|Contraído ||Todo limpio|Filtrar preguntas...|Sin coincidencias|Capítulo|Preguntas~fr:Replier|Déplier|L|Plan| tours|Replier étapes|Replié ||Tout est clair|Filtrer les requêtes...|Aucun résultat|Chapitre|Requêtes~de:Einklappen|Ausklappen|Z|Gliederung| Runden|Schritte einklappen|Eingeklappt ||Bereinigt|Prompts filtern...|Keine Treffer|Kapitel|Prompts~tr:Katla|Genişlet| satır|Anahat| tur|Adımları katla|Katlanan | adım|Katlanacak yok|İstemleri filtrele...|Eşleşen istem yok|Bölüm|İstemler~vi:Thu gọn|Mở rộng| dòng|Mục lục| lượt|Thu gọn bước|Đã thu gọn | bước|Đã gọn nhất|Lọc câu hỏi...|Không có kết quả|Chương|Câu hỏi~pt-BR:Recolher|Expandir| linhas|Sumário| turnos|Recolher etapas|Recolhidas | etapas|Nada para recolher|Filtrar prompts...|Nenhum prompt encontrado|Seção|Prompts~ru:Свернуть|Развернуть| стр.|Оглавление| ход.|Свернуть шаги|Свёрнуто | шаг.|Всё чисто|Фильтр запросов...|Нет совпадений|Глава|Запросы'.split('~').map((r) => { const i = r.indexOf(':'); return [r.slice(0, i), r.slice(i + 1)]; }));
 const UI_STRINGS = {};
 for (const k in UI_RAW) {
 const a = UI_RAW[k].split('|');
@@ -55,7 +43,7 @@ UI_STRINGS[k] = { foldCode: (n) => `${a[0]} (${n}${a[2]})`, expandCode: (n) => `
 UI_STRINGS.zh = UI_STRINGS['zh-CN'];
 const isElementLike = (n) => !!(n && (n.nodeType === 1 || (n.nodeType === void 0 && typeof n.tagName === 'string')));
 
-const L_MAP = [[/^(?:yue(?:$|[-])|zh-yue)|cantonese/, 'zh-CN'], [/^(?:zh-(?:tw|hant|hk|mo)|tw$|hant$)/, 'zh-TW'], [/^zh/, 'zh-CN'], [/^(?:ja|jp|japanese$)/, 'ja'], [/^(?:ko|kr|korean$)/, 'ko'], [/^(?:es|spanish$)/, 'es'], [/^(?:fr|french$)/, 'fr'], [/^(?:de|german$)/, 'de'], [/^(?:tr|turkish$|türkçe$|turkce$)/, 'tr'], [/^(?:vi|vietnamese$|tiếng việt$|tieng viet$)/, 'vi'], [/^(?:pt(?:-|$)|portuguese$|português$|portugues$)/, 'pt-BR']];
+const L_MAP = [[/^(?:yue(?:$|[-])|zh-yue)|cantonese/, 'zh-CN'], [/^(?:zh-(?:tw|hant|hk|mo)|tw$|hant$)/, 'zh-TW'], [/^zh/, 'zh-CN'], [/^(?:ja|jp|japanese$)/, 'ja'], [/^(?:ko|kr|korean$)/, 'ko'], [/^(?:es|spanish$)/, 'es'], [/^(?:fr|french$)/, 'fr'], [/^(?:de|german$)/, 'de'], [/^(?:tr|turkish$|türkçe$|turkce$)/, 'tr'], [/^(?:vi|vietnamese$|tiếng việt$|tieng viet$)/, 'vi'], [/^(?:pt(?:-|$)|portuguese$|português$|portugues$)/, 'pt-BR'], [/^(?:ru(?:-|$)|russian$|русский$)/, 'ru']];
 function normEnhLang(r) {
 const l = String(r || '').trim().toLowerCase().replace(/_/g, '-');
 if (!l || l === 'auto') return 'en';
@@ -268,8 +256,8 @@ function getStrings() {
 return resolveLocalePack(getLang());
 }
 
-const SB_M_K = 'zh-CN|zh-TW|en|ja|ko|es|fr|de|tr|vi|pt-BR'.split('|');
-const SB_M_V = { sidebarMoreLabel: '更多|更多|More|その他|더보기|Más|Plus|Mehr|Daha fazla|Thêm|Mais'.split('|'), sidebarLessLabel: '收起|收起|Less|折りたたむ|접기|Menos|Moins|Weniger|Daha az|Thu gọn|Menos'.split('|') };
+const SB_M_K = 'zh-CN|zh-TW|en|ja|ko|es|fr|de|tr|vi|pt-BR|ru'.split('|');
+const SB_M_V = { sidebarMoreLabel: '更多|更多|More|その他|더보기|Más|Plus|Mehr|Daha fazla|Thêm|Mais|Ещё'.split('|'), sidebarLessLabel: '收起|收起|Less|折りたたむ|접기|Menos|Moins|Weniger|Daha az|Thu gọn|Menos|Свернуть'.split('|') };
 function getUiText(k, fb) {
 if (tFn) { const v = tFn(k); if (typeof v === 'string' && v && v !== k) return v; }
 const a = SB_M_V[k], i = a ? SB_M_K.indexOf(normEnhLang(getLang())) : -1;

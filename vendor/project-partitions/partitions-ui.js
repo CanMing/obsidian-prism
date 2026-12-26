@@ -1,4 +1,4 @@
-// Obsidian Prism - Project Partitions UI primitives, 11-locale i18n, icons & compact CSS
+// Obsidian Prism - Project Partitions UI primitives, 12-locale i18n, icons & compact CSS
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
@@ -51,7 +51,8 @@
     if (/^(?:tr|turkish|türkçe|turkce)$|^tr-/.test(s)) return 'tr';
     if (/^(?:vi|vietnamese|tiếng việt|tieng viet)$|^vi-/.test(s)) return 'vi';
     if (/^(?:pt(?:-|$)|portuguese|portugu[eê]s)/.test(s)) return 'pt-BR';
-    const m = s.match(/^(ja|ko|es|fr|de|tr|vi)\b/);
+    if (/^(?:ru|russian|русский)$|^ru-/.test(s)) return 'ru';
+    const m = s.match(/^(ja|ko|es|fr|de|tr|vi|ru)\b/);
     return m ? m[1] : 'en';
   }
 
