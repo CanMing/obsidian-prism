@@ -872,13 +872,13 @@ export async function scanConversationStorageAsync({
   });
 }
 
-function collectLiveCompanionFiles(convDir, id) {
+function collectLiveCompanionFiles(convDir, id, { trustedParentDir = false } = {}) {
   const suffixes = ['.db', '.db-wal', '.db-shm'];
   const found = [];
   for (const sfx of suffixes) {
     const name = `${id}${sfx}`;
     const full = path.join(convDir, name);
-    const st = assertPathChainNoSymlinks(full, 'conversation file');
+    const st = statCheckedFileSync(full, 'conversation file', trustedParentDir);
     if (st && st.isFile()) {
       found.push({ name, bytes: st.size });
     }
@@ -1063,6 +1063,16 @@ export function archiveConversations({
     persistManifest('in-progress');
 
     const isRunningInLoop = createLoopRunningChecker(isRunning, checkRunning, 250);
+    const isRunningFinal = () => {
+      try {
+        if (typeof checkRunning === 'function') {
+          return Boolean(checkRunning.__supportsForceFull ? checkRunning({ forceFullCheck: true }) : checkRunning());
+        }
+        return isLanguageServerRunning();
+      } catch {
+        return true; // fail-closed
+      }
+    };
     const abortIfHostRestartedBeforeCommit = () => {
       if (isRunning()) {
         const abortErr = new Error('LANGUAGE_SERVER_STARTED_MID_ARCHIVE');
@@ -1079,7 +1089,7 @@ export function archiveConversations({
       }
       let liveFiles;
       try {
-        liveFiles = collectLiveCompanionFiles(scan.convDir, item.id);
+        liveFiles = collectLiveCompanionFiles(scan.convDir, item.id, { trustedParentDir: true });
       } catch (err) {
         failedItems.push({ id: item.id, error: err?.message || String(err) });
         continue;
@@ -1139,40 +1149,44 @@ export function archiveConversations({
       }
     }
 
+    const shouldRunFinalGuard = !abortedByHostRestart && (
+      (includeBrain !== false && movedItems.length > 0) ||
+      (Boolean(checkRunning?.__supportsForceFull) && (movedItems.length > 0 || targets.length > 0))
+    );
+    if (shouldRunFinalGuard && isRunningFinal()) {
+      abortedByHostRestart = true;
+      failedItems.push({ id: movedItems[0]?.id || targets[0]?.id || '', error: 'LANGUAGE_SERVER_STARTED_MID_ARCHIVE' });
+    }
+
     if (includeBrain !== false && !abortedByHostRestart && movedItems.length > 0) {
-      if (isRunning()) {
-        abortedByHostRestart = true;
-        failedItems.push({ id: movedItems[0].id, error: 'LANGUAGE_SERVER_STARTED_MID_ARCHIVE' });
-      } else {
-        const resolvedBrainDir = getDefaultBrainDir({ convDir: scan.convDir, brainDir });
-        const brainRes = archiveBrainForItems({
-          movedItems,
-          brainDir: resolvedBrainDir,
-          batchDir,
-          activeAllowlist: normalizedAllowlist,
-          retryOpts,
-          ...(typeof moveBrainDirFn === 'function' ? { moveDirFn: moveBrainDirFn } : {}),
-        });
-        movedBrainCount = brainRes.movedBrainCount || 0;
-        movedBrainBytes = brainRes.movedBrainBytes || 0;
-        for (const fb of brainRes.failedBrain || []) {
-          const idx = movedItems.findIndex((x) => x.id === fb.id);
-          if (idx >= 0) {
-            const rolled = movedItems[idx];
-            rollbackMovedFilesSync({
-              fromDir: batchDir,
-              toDir: scan.convDir,
-              fileNames: rolled.files || [],
-              partialSplits,
-              itemId: rolled.id,
-              originalError: fb.error,
-              retryOpts,
-            });
-            movedBytes = Math.max(0, movedBytes - (Number(rolled.bytes) || 0));
-            movedItems.splice(idx, 1);
-          }
-          failedItems.push(fb);
+      const resolvedBrainDir = getDefaultBrainDir({ convDir: scan.convDir, brainDir });
+      const brainRes = archiveBrainForItems({
+        movedItems,
+        brainDir: resolvedBrainDir,
+        batchDir,
+        activeAllowlist: normalizedAllowlist,
+        retryOpts,
+        ...(typeof moveBrainDirFn === 'function' ? { moveDirFn: moveBrainDirFn } : {}),
+      });
+      movedBrainCount = brainRes.movedBrainCount || 0;
+      movedBrainBytes = brainRes.movedBrainBytes || 0;
+      for (const fb of brainRes.failedBrain || []) {
+        const idx = movedItems.findIndex((x) => x.id === fb.id);
+        if (idx >= 0) {
+          const rolled = movedItems[idx];
+          rollbackMovedFilesSync({
+            fromDir: batchDir,
+            toDir: scan.convDir,
+            fileNames: rolled.files || [],
+            partialSplits,
+            itemId: rolled.id,
+            originalError: fb.error,
+            retryOpts,
+          });
+          movedBytes = Math.max(0, movedBytes - (Number(rolled.bytes) || 0));
+          movedItems.splice(idx, 1);
         }
+        failedItems.push(fb);
       }
     }
 
@@ -1422,6 +1436,16 @@ export function restoreArchiveBatch({
     assertPathChainNoSymlinks(chosen.batchDir, 'batch directory');
     assertPathChainNoSymlinks(safeConvDir, 'conversations directory');
     const isRunningInLoop = createLoopRunningChecker(isRunning, checkRunning, 250);
+    const isRunningFinal = () => {
+      try {
+        if (typeof checkRunning === 'function') {
+          return Boolean(checkRunning.__supportsForceFull ? checkRunning({ forceFullCheck: true }) : checkRunning());
+        }
+        return isLanguageServerRunning();
+      } catch {
+        return true; // fail-closed
+      }
+    };
     let abortedByHostRestart = false;
     const abortIfHostRestartedBeforeCommit = () => {
       if (isRunning()) {
@@ -1433,6 +1457,7 @@ export function restoreArchiveBatch({
 
     for (const item of restoreItems) {
       if (isRunningInLoop()) {
+        abortedByHostRestart = true;
         failed.push({ id: item.id, error: 'LANGUAGE_SERVER_STARTED_MID_RESTORE' });
         break;
       }
@@ -1514,13 +1539,21 @@ export function restoreArchiveBatch({
       else if (doneFiles.length > 0 || brainMoved) restored.push(item.id);
     }
 
+    if (!abortedByHostRestart && Boolean(checkRunning?.__supportsForceFull) && (restored.length > 0 || restoreItems.length > 0)) {
+      if (isRunningFinal()) {
+        abortedByHostRestart = true;
+        failed.push({ id: restored[0] || restoreItems[0]?.id || '', error: 'LANGUAGE_SERVER_STARTED_MID_RESTORE' });
+      }
+    }
+
     let batchCleaned = false;
     if (failed.length === 0 && partialSplits.length === 0 && !abortedByHostRestart) {
       batchCleaned = cleanupEmptyBatchDirSync(chosen.batchDir, { markRestoredFallback: true }).cleaned;
     }
 
     return {
-      ok: failed.length === 0 && partialSplits.length === 0,
+      ok: failed.length === 0 && partialSplits.length === 0 && !abortedByHostRestart,
+      ...(abortedByHostRestart ? { code: 'LANGUAGE_SERVER_RUNNING', error: sMsg('abortedHostRestart', msgLang) } : {}),
       batchName: chosen.batchName,
       restoredCount: restored.length,
       restoredBrainCount,
@@ -1715,13 +1748,25 @@ function summarizeBlockersForResult(blockers) {
 
 function hasStorageSettleSnapshotDrift(baseline, current) {
   if (!baseline || !current) return true;
-  if (baseline.convDirMtimeMs !== current.convDirMtimeMs || baseline.fingerprint !== current.fingerprint) return true;
+  if (baseline.convDirMtimeMs !== current.convDirMtimeMs) return true;
   const checkBucket = (aMap = {}, bMap = {}) => {
-    const keys = new Set([...Object.keys(aMap), ...Object.keys(bMap)]);
-    for (const k of keys) {
+    for (const k in aMap) {
+      if (!Object.prototype.hasOwnProperty.call(aMap, k)) continue;
+      if (!Object.prototype.hasOwnProperty.call(bMap, k)) return true;
       const a = aMap[k];
       const b = bMap[k];
       if (!a || !b || a.exists !== b.exists || a.size !== b.size || a.mtimeMs !== b.mtimeMs) return true;
+      if (
+        Object.prototype.hasOwnProperty.call(a, 'ino') &&
+        Object.prototype.hasOwnProperty.call(b, 'ino') &&
+        Number.isFinite(Number(a.ino)) &&
+        Number.isFinite(Number(b.ino)) &&
+        Number(a.ino) !== Number(b.ino)
+      ) return true;
+    }
+    for (const k in bMap) {
+      if (!Object.prototype.hasOwnProperty.call(bMap, k)) continue;
+      if (!Object.prototype.hasOwnProperty.call(aMap, k)) return true;
     }
     return false;
   };
@@ -1982,12 +2027,13 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
 
     let opRes;
     const restoredFileNames = new Set();
+    restoredFileNames.__isLowerCaseSet = true;
     const useWinFastLoop = shouldEnforceVerifiedAgyPids && !Object.prototype.hasOwnProperty.call(hooks, 'tasklistCsv');
-    const fastLoopLsState = { lastCheckedAt: 0 };
+    const fastLoopLsState = { lastCheckedAt: 0, lastDriftCheckedAt: 0 };
     const syncOpCheck = hasCustomGate
       ? () => false
       : useWinFastLoop
-        ? () => recordInspect(evaluateWindowsFastLoopGuardSync({
+        ? (checkOpts) => recordInspect(evaluateWindowsFastLoopGuardSync({
             convDir,
             ...(gateLockfilePath !== undefined ? { lockfilePath: gateLockfilePath } : {}),
             ignoreConvDirSelfMtime: true,
@@ -1996,6 +2042,8 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
             settleBaseline: loopSettleBaseline,
             lsCheckState: fastLoopLsState,
             lsCheckIntervalMs: 500,
+            driftCheckIntervalMs: 500,
+            ...(checkOpts?.forceFullCheck ? { forceFullCheck: true } : {}),
             ...(typeof hooks.execSync === 'function' ? { exec: hooks.execSync } : {}),
             ...(typeof hooks.probeLockfileFn === 'function' ? { probeLockfileFn: hooks.probeLockfileFn } : {}),
             ...(typeof hooks.probeStorageBusySync === 'function' ? { probeStorageBusyFn: hooks.probeStorageBusySync } : {}),
@@ -2003,6 +2051,7 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
           }))
         : () => safeIsRunningSync({ ignoreConvDirSelfMtime: true, ...(restoredFileNames.size > 0 ? { ignoreFileNames: restoredFileNames } : {}), verifiedIsolatedAgyPids });
     syncOpCheck.__allowLoopThrottle = useWinFastLoop ? false : safeIsRunningSync.__allowLoopThrottle;
+    if (useWinFastLoop) syncOpCheck.__supportsForceFull = true;
     const brainOpt = hooks.brainDir || task.brainDir ? { brainDir: hooks.brainDir || task.brainDir } : {};
     const commonOp = { convDir, archiveDir, ...brainOpt, includeBrain: task.includeBrain !== false, checkRunning: syncOpCheck, lang: msgLang };
     if (action === 'restore-and-restart' || action === 'restore') {
