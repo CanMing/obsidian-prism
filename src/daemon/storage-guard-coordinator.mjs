@@ -4,9 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { isLabEnabled as isAddonsLabEnabled } from '../../sidecars/daemon/addon-registry.mjs';
-import { getGoMemLimitStatus, setGoMemLimit, clearGoMemLimit } from '../../sidecars/daemon/gomemlimit-service.mjs';
-import { buildStorageGuardBannerExpression, buildStorageGuardDismissExpression } from '../../sidecars/daemon/storage-guard-ui.mjs';
 import * as conversationArchive from '../../sidecars/daemon/conversation-archive.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
 import { resolveUninstallRunnerPath } from './uninstall-runner.mjs';
@@ -31,6 +28,11 @@ import storageMessages from '../utils/service-messages-storage.cjs';
 
 const { normalizeServiceLocale, detectSystemServiceLocale, resolveServiceLocale } = serviceLocale;
 const { getStorageMessage } = storageMessages;
+
+const lazyMod = (load) => { let m, p; return () => m ? Promise.resolve(m) : (p ||= load().then((x) => (m = x), (e) => { p = null; throw e; })); };
+const loadAddonRegistry = lazyMod(() => import('../../sidecars/daemon/addon-registry.mjs'));
+const loadGoMemLimitService = lazyMod(() => import('../../sidecars/daemon/gomemlimit-service.mjs'));
+const loadStorageGuardUi = lazyMod(() => import('../../sidecars/daemon/storage-guard-ui.mjs'));
 
 const require = createRequire(import.meta.url);
 const LANG_PROBE_EXPR =
@@ -141,6 +143,7 @@ export async function handleStorageSnoozeAction(upd, rawInput = {}) {
   const snoozeUntilMs = Date.now() + hours * 3600000;
   writeStorageGuardState(upd, { snoozeUntilMs });
   upd.invalidateStorageHealthCache();
+  const { buildStorageGuardDismissExpression } = await loadStorageGuardUi();
   const dismissExpr = buildStorageGuardDismissExpression();
   for (const entry of upd.getSessions().values()) {
     if (entry && !entry.session?.closed) {
@@ -152,6 +155,7 @@ export async function handleStorageSnoozeAction(upd, rawInput = {}) {
 }
 
 export async function handleGoMemLimitAction(action, rawInput = {}) {
+  const { getGoMemLimitStatus, setGoMemLimit, clearGoMemLimit } = await loadGoMemLimitService();
   const testOpts = rawInput?._testOverrides && typeof rawInput._testOverrides === 'object' ? rawInput._testOverrides : {};
   if (action === 'gomemlimit-set' || action === 'gomemlimit-apply') {
     const value = typeof rawInput?.value === 'string' && rawInput.value.trim() ? rawInput.value.trim() : '2GiB';
@@ -200,6 +204,7 @@ export async function handleMemoryFlushCacheAction(upd, _rawInput = {}) {
 }
 
 export async function handleAddonsAction(upd, action, rawInput = {}) {
+  const { isLabEnabled: isAddonsLabEnabled } = await loadAddonRegistry();
   const envOverride = rawInput?._testOverrides?.env || process.env;
   if (!isAddonsLabEnabled(envOverride)) {
     return { ok: false, action, error: 'addons_lab_disabled' };
@@ -315,6 +320,7 @@ export async function dismissStorageGuardBanners(target) {
   else return 0;
   const active = entries.filter((entry) => entry && entry.session && !entry.session.closed);
   if (active.length === 0) return 0;
+  const { buildStorageGuardDismissExpression } = await loadStorageGuardUi();
   const dismissExpr = buildStorageGuardDismissExpression();
   await Promise.allSettled(
     active.map((entry) => {
@@ -421,6 +427,7 @@ export async function checkStorageGuardAndNotify(upd, _testOverrides = null) {
   };
   const pressureLevel = Number(health.memoryPressureLevel || 0) || 0;
   const gomemlimitCurrent = typeof health.gomemlimitCurrent === 'string' ? health.gomemlimitCurrent : '';
+  const { buildStorageGuardBannerExpression } = await loadStorageGuardUi();
   const expr = buildStorageGuardBannerExpression({
     autoArchiveOnExit: Boolean(health.autoArchiveOnExit),
     lang: resolvedLang,

@@ -1053,10 +1053,16 @@ test('security-sidecar 5: inject.js isolates injectOnce errors (preserving Chann
     mockProcess.exit = (code) => { throw new Error(`process.exit(${code})`); };
 
     const moduleObj = { exports: {} };
+    const allowedInjectHelpers = new Set([
+      path.resolve(ROOT, 'src', 'cdp', 'inject-broadcast-helpers.cjs'),
+      path.resolve(ROOT, 'src', 'channels', 'channel-runtime-runner.cjs'),
+    ]);
     const reqFn = (spec) => {
       if (spec === 'fs') return mockFs;
       if (spec === 'path') return path;
       if (spec === './cdp') return mockCdp;
+      const resolved = typeof spec === 'string' ? path.resolve(spec) : '';
+      if (allowedInjectHelpers.has(resolved)) return cjsRequire(resolved);
       throw new Error(`Unexpected require: ${spec}`);
     };
     reqFn.cache = {};

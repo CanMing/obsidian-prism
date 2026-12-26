@@ -3,10 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { normalizeRendererSummaries } from '../../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs';
 import * as conversationArchive from '../../sidecars/daemon/conversation-archive.mjs';
-import { collectStorageHealthExtrasAsync, buildStorageHealthBase, awaitWatcherHandoffClaim } from '../../sidecars/daemon/brain-archive.mjs';
-import { getGoMemLimitStatus } from '../../sidecars/daemon/gomemlimit-service.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
 import { GUID_RE, resolvePortFileCandidates, discoverActivePort } from './constants.mjs';
 import { assertNotSymlinkSync, writeFileAtomicSync } from './fs-atomic.mjs';
@@ -16,6 +13,11 @@ import storageMessages from '../utils/service-messages-storage.cjs';
 
 const { resolveServiceLocale } = serviceLocale;
 const { getStorageMessage } = storageMessages;
+
+const lazyMod = (load) => { let m, p; return () => m ? Promise.resolve(m) : (p ||= load().then((x) => (m = x), (e) => { p = null; throw e; })); };
+const loadRendererRpcAdapter = lazyMod(() => import('../../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs'));
+const loadBrainArchive = lazyMod(() => import('../../sidecars/daemon/brain-archive.mjs'));
+const loadGoMemLimitService = lazyMod(() => import('../../sidecars/daemon/gomemlimit-service.mjs'));
 
 function resolveGuardActionLang(upd, rawInput = null) {
   return resolveServiceLocale({
@@ -371,6 +373,7 @@ export async function scheduleOfflineArchiveTaskAndAwaitClaim(upd, arch, taskPay
   if (!res?.spawned || (res.method !== 'watcher-handoff' && res.method !== 'watcher-oneshot-handoff')) return res;
   const shouldVerifyClaim = !_testOverrides || _testOverrides.verifyWatcherClaim === true || Number.isFinite(_testOverrides.watcherClaimTimeoutMs) || typeof _testOverrides.onPendingWritten === 'function';
   if (!shouldVerifyClaim || _testOverrides?.verifyWatcherClaim === false) return res;
+  const { awaitWatcherHandoffClaim } = await loadBrainArchive();
   const claim = await awaitWatcherHandoffClaim({
     arch, archiveDir: taskPayload.archiveDir, taskId: res.taskId, pendingFile: res.pendingFile,
     timeoutMs: _testOverrides?.watcherClaimTimeoutMs ?? 6500, pollMs: _testOverrides?.watcherClaimPollMs ?? 100,
@@ -563,6 +566,7 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
             if (localEntry) {
               const val = await evalRendererRpcOnEntry(localEntry, 'GetAllCascadeTrajectories', { includeVisibleMainIds: true, signalsOnly: true }, 2500, { useSend: true }).catch(() => null);
               if (val && val.ok && val.data) {
+                const { normalizeRendererSummaries } = await loadRendererRpcAdapter();
                 const normSig = normalizeRendererSummaries(val.data);
                 if (Array.isArray(normSig?.visibleMainIds) && normSig.visibleMainIds.length > 0) {
                   visibleMainIds = normSig.visibleMainIds;
@@ -627,6 +631,10 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
       action === 'archive-and-restart' && !forceFresh && upd._storageHealthCache && now - (upd._storageHealthAt || 0) < 120000
         ? { brainMb: upd._storageHealthCache.brainMb, brainCount: upd._storageHealthCache.brainCount }
         : null;
+    const [{ collectStorageHealthExtrasAsync, buildStorageHealthBase }, { getGoMemLimitStatus }] = await Promise.all([
+      loadBrainArchive(),
+      loadGoMemLimitService(),
+    ]);
     const extras = await collectStorageHealthExtrasAsync({
       convDir, scanTotalMb: scan.totalMb, lsMemoryMb: scan.lsMemoryMb, _testOverrides, cachedBrain,
       getAgyFamilyMemoryStats: prefetchedAgyFamilyStats ? async () => prefetchedAgyFamilyStats : arch.getAgyFamilyMemoryStatsAsync,

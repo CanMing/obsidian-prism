@@ -56,108 +56,25 @@ const FALLBACK_INLINE_DIFF_REMOVE_EXPRESSION =
 const INLINE_DIFF_MAX_PAYLOAD_BYTES = 16384;
 const INLINE_DIFF_MAX_URI_LENGTH = 2048;
 
-// 全部运行期下沉通道（Ch13~Ch16）与清理句柄均直接从 cdp.CHANNEL_REGISTRY 唯一真相源派生
-function getRuntimeRegistryChannels(mod) {
-  return Array.isArray(mod?.CHANNEL_REGISTRY)
-    ? mod.CHANNEL_REGISTRY.filter((ch) => ch && (ch.tier === 'runtime' || ch.id === 'projectPartitions' || ch.id === 'visualAccents'))
-    : [];
-}
-function buildRuntimeChannelBundleMap(mod, cfg, cacheOpts = null) {
-  return getRuntimeRegistryChannels(mod).map((ch) => {
-    const f = ch.fields || {};
-    const enabled = typeof ch.shouldEnable === 'function' ? Boolean(ch.shouldEnable(cfg)) : false;
-    const expr = enabled && typeof ch.build === 'function' ? (cacheOpts ? ch.build(cfg, cacheOpts) : ch.build(cfg)) : '';
-    const mountGlobal = typeof ch.mountGlobal === 'string' ? ch.mountGlobal : '';
-    return { id: ch.id, scriptKey: f.scriptField, mountedKey: f.mountedField, mountGlobal, enabled, expr: expr || '', removeExpr: ch.teardown || '' };
-  });
-}
-function buildChannelProbeCheck(id, mg) {
-  const c = [];
-  if (mg && /^[A-Za-z_$][\w$]*$/.test(mg)) c.push(`w.${mg}||g.${mg}`);
-  if (id === 'visualAccents') c.push('w.__agPrismVisualAccentsPending||g.__agPrismVisualAccentsPending||d?.getElementById?.("ag-prism-visual-accents-css")');
-  else if (id === 'projectPartitions') c.push('d?.getElementById?.("ag-prism-project-partitions-css")||d?.getElementById?.("ag-prism-partitions-css")');
-  else if (id === 'periodicPicker') c.push('w.__agPrismPeriodicStub||g.__agPrismPeriodicStub');
-  return c.length ? `Boolean(${c.join('||')})` : 'true';
-}
-async function evalBatchProbe(session, checks) {
-  if (!checks.length) return null;
-  const b = checks.map(([i, m]) => `${serializeJsonForEval(i)}:${buildChannelProbeCheck(i, m)}`).join(',');
-  const p = await session.evaluate(`(()=>{const w=typeof window!=="undefined"?window:{},g=typeof globalThis!=="undefined"?globalThis:{},d=typeof document!=="undefined"?document:null;return{__probe:true,active:{${b}}};})()`).catch(() => null);
-  return p && p.__probe === true && p.active && typeof p.active === 'object' ? p.active : null;
-}
-async function applyRuntimeChannelsOnce(session, mod, cfg, cacheOpts = null, extraChecks = null) {
-  const disabled = [];
-  for (const item of buildRuntimeChannelBundleMap(mod, cfg, cacheOpts)) {
-    if (item.expr) await session.evaluate(item.expr).catch(() => {});
-    else if (!item.enabled && item.removeExpr) disabled.push(item);
-  }
-  const checks = disabled.map((it) => [it.id, it.mountGlobal]);
-  if (Array.isArray(extraChecks)) for (const x of extraChecks) checks.push(x);
-  const active = await evalBatchProbe(session, checks);
-  for (const item of disabled) if (!active || active[item.id] === true) await session.evaluate(item.removeExpr).catch(() => {});
-  return active;
-}
-async function probeEntryDisabledChannels(entry, items, extras) {
-  const g = entry.docGen || 0;
-  if (!Number.isInteger(entry.probedDocGen) || entry.probedDocGen === g) return null;
-  const checks = [];
-  for (const it of items) if (!it.enabled && !entry[it.scriptKey] && !entry[it.mountedKey]) checks.push([it.id, it.mountGlobal]);
-  for (const [id, mg, had] of extras) if (!had) checks.push([id, mg]);
-  if (!checks.length) { entry.probedDocGen = g; return null; }
-  const active = await evalBatchProbe(entry.session, checks);
-  if (active) entry.probedDocGen = g;
-  return { ok: Boolean(active), active: active || {} };
-}
-async function evalOptionalOnEntry(entry, enabled, expr, removeExpr, scriptKey, mountedKey, forceRemove = false) {
-  if (expr && enabled) {
-    const r = await entry.session.evaluate(expr).catch(() => null);
-    if (r && r.ok) entry[mountedKey] = true;
-    return r;
-  }
-  if (!enabled && (entry[scriptKey] || entry[mountedKey] || forceRemove)) {
-    const rm = removeExpr ? await entry.session.evaluate(removeExpr).catch(() => null) : { ok: true };
-    if (rm) entry[mountedKey] = false;
-  }
-  return null;
-}
-async function evalRuntimeChannelsOnEntry(entry, items, probe = null) {
-  for (const item of items) {
-    if (item.expr && item.enabled) {
-      const res = await entry.session.evaluate(item.expr).catch(() => null);
-      if (res && res.ok) entry[item.mountedKey] = !res.skippedByLiveCfg;
-    } else if (!item.enabled && (entry[item.scriptKey] || entry[item.mountedKey] || (probe && (!probe.ok || probe.active[item.id] === true)))) {
-      const rm = item.removeExpr ? await entry.session.evaluate(item.removeExpr).catch(() => null) : { ok: true };
-      if (rm) entry[item.mountedKey] = false;
-    }
-  }
-}
-const { runWithConcurrency, buildCh1NewDocPlanLocal, syncEntryNewDocScript, syncCh1NewDocOnEntry, syncRuntimeChannelScriptsOnEntry } = require(path.join(__dirname, 'src', 'cdp', 'inject-broadcast-helpers.cjs'));
-async function clearAllEntryScripts(entry, mod = cdpMod) {
-  const regKeys = Array.isArray(mod?.CHANNEL_REGISTRY)
-    ? mod.CHANNEL_REGISTRY.map((c) => c?.fields?.scriptField).filter(Boolean)
-    : ['omniScriptId', 'sidebarScriptId', 'hostI18nScriptId', 'thoughtScriptId', 'inlineDiffScriptId', 'periodicPickerScriptId', 'mascotScriptId'];
-  for (const key of ['scriptId', 'bootCfgScriptId', ...regKeys]) {
-    if (entry[key]) {
-      await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry[key] }).catch(() => {});
-      entry[key] = null;
-    }
-    if (Object.prototype.hasOwnProperty.call(entry, `${key}__h`)) entry[`${key}__h`] = '';
-  }
-  entry.lastCh1NewDocCoreHash = entry.lastCh1NewDocBootHash = entry.lastCh1NewDocHash = '';
-  entry._ch1NewDocSession = null;
-  entry.hostI18nMounted = false;
-  for (const ch of getRuntimeRegistryChannels(mod)) {
-    if (ch.fields?.mountedField) entry[ch.fields.mountedField] = false;
-  }
-}
-
-function isThoughtEnabledForConfig(cfg, checker = shouldEnableThought) {
-  try {
-    if (typeof checker === 'function') return Boolean(checker(cfg));
-    const m = typeof cfg?.thoughtTranslate === 'string' ? cfg.thoughtTranslate.trim().toLowerCase() : 'off';
-    return Boolean(m && m !== 'off');
-  } catch { return false; }
-}
+const {
+  serializeJsonForEval,
+  isReverseHostI18nOff: isLegacyHostI18nOff,
+  isThoughtEnabledForConfig: _isThoughtEnabledBase,
+  resolveInlineDiffHash,
+  buildRuntimeChannelBundleMap,
+  applyRuntimeChannelsOnce,
+  probeEntryDisabledChannels,
+  evalOptionalOnEntry,
+  evalRuntimeChannelsOnEntry,
+  clearAllEntryScripts: _clearAllEntryScriptsBase,
+  runWithConcurrency,
+  buildCh1NewDocPlanLocal,
+  syncEntryNewDocScript,
+  syncCh1NewDocOnEntry,
+  syncRuntimeChannelScriptsOnEntry,
+} = require(path.join(__dirname, 'src', 'cdp', 'inject-broadcast-helpers.cjs'));
+const clearAllEntryScripts = (entry, mod = cdpMod) => _clearAllEntryScriptsBase(entry, mod);
+const isThoughtEnabledForConfig = (cfg, checker = shouldEnableThought) => _isThoughtEnabledBase(cfg, checker);
 const WATCH = process.argv.includes('--watch'), LOG_FILE = path.join(__dirname, 'watch.log'), NO_REPO_CACHE = !!process?.env?.NODE_TEST_CONTEXT || !!fs?.existsSync?.(path.join(__dirname, '.git')), PERIODIC_PICKER_CACHE_OPTS = Object.freeze(NO_REPO_CACHE ? { noDiskCache: true } : { cachePath: path.join(__dirname, '.bundle-cache.json') });
 
 const SECRET_TOKEN_RE =
@@ -177,7 +94,6 @@ function log(...a) {
 }
 
 const shortTitle = (p) => { const t = sanitizeSecretText(p.title || p.url || ''); return t.length > 60 ? t.slice(0, 57) + '...' : t; };
-const serializeJsonForEval = (v) => String(JSON.stringify(v === undefined ? null : v)).replace(/[<>/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 // 大载荷（>4 KiB）改走 V8 C++ JSON.parse 快速路径，避免渲染器主线程编译巨型对象字面量
 const formatJsonArgForEval = (v) => {
   const safeJson = serializeJsonForEval(v);
@@ -208,8 +124,6 @@ function updateConfigBatch(entriesObj) {
 function updateConfigSetting(key, value) {
   return updateConfigBatch({ [key]: value });
 }
-
-const isLegacyHostI18nOff = (cfg) => cfg?.hostLocalization === 'off' && cfg?.compatSeeded !== true;
 
 async function syncIsolatedHostI18nOnEntry(entry, shouldPause) {
   if (!entry || !entry.session || entry.session.closed) return { pausedAny: false, newlyPaused: false };
@@ -324,8 +238,7 @@ function createFastConfigRefreshBroadcaster({
       typeof inlineDiffHooks.buildExpression === 'function'
         ? inlineDiffHooks.buildExpression(cfgNow)
         : '';
-    const inlineDiffHashMatch = inlineDiffExpr ? /const targetHash = "([^"]+)"/.exec(inlineDiffExpr) : null;
-    const inlineDiffHash = inlineDiffHashMatch ? inlineDiffHashMatch[1] : inlineDiffExpr;
+    const inlineDiffHash = resolveInlineDiffHash(inlineDiffExpr);
     const inlineDiffRemoveExpr = inlineDiffHooks.removeExpression || FALLBACK_INLINE_DIFF_REMOVE_EXPRESSION;
     const periodicPickerEnabled = typeof shouldPeriodicPicker === 'function' ? shouldPeriodicPicker(cfgNow) : false;
     const periodicPickerExpr =
@@ -816,16 +729,16 @@ async function watch() {
         entry.inlineDiffBindingAdded = true;
       }
       const idRes = await entry.session.evaluate(inlineDiffExpr).catch(() => null);
-      const idHashMatch = /const targetHash = "([^"]+)"/.exec(inlineDiffExpr);
+      const idHash = resolveInlineDiffHash(inlineDiffExpr);
       const idSkipped = Boolean(idRes && typeof idRes.status === 'string' && idRes.status.startsWith('skipped-'));
       if (idRes && idRes.ok) {
         entry.inlineDiffMounted = true;
         entry.inlineDiffSkipped = false;
-        entry.lastInlineDiffHash = idHashMatch ? idHashMatch[1] : inlineDiffExpr;
+        entry.lastInlineDiffHash = idHash;
       } else if (idSkipped) {
         entry.inlineDiffMounted = false;
         entry.inlineDiffSkipped = true;
-        entry.lastInlineDiffHash = idHashMatch ? idHashMatch[1] : inlineDiffExpr;
+        entry.lastInlineDiffHash = idHash;
         if (idRes.status === 'skipped-non-host' && INLINE_DIFF_BINDING) {
           await entry.session.send('Runtime.removeBinding', { name: INLINE_DIFF_BINDING }).catch(() => {});
           entry.inlineDiffBindingAdded = false;

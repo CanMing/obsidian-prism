@@ -1,7 +1,7 @@
 // 通道同步底层原语（绑定管理、NewDoc 脚本原子替换、可追踪跳过/持久化结果落账与状态复位）
-import crypto from 'node:crypto';
-import { OMNI_BINDING } from '../../vendor/omni-viewer/omni-server.mjs';
+import { createRequire } from 'node:module';
 import {
+  OMNI_BINDING,
   THOUGHT_BINDING, SIDEBAR_BINDING, INLINE_DIFF_BINDING,
   WALLPAPER_BINDING, SUGGESTER_BINDING, PROMPT_ENHANCER_BINDING, COMPOSER_DRAFTS_BINDING, PARTITIONS_BINDING, PRISM_DOCK_BINDING, CODEX_MEDIA_BINDING, VISUAL_CAPTURE_BINDING,
   THEME_ASSET_BINDING,
@@ -11,6 +11,13 @@ import {
 } from './session-fsm.mjs';
 import { CHANNEL_STATIC_SPECS, buildSidebarCleanupExpression } from './channel-coordinator.mjs';
 import { recordChannelEvalFailure } from './channel-refresh-fastpath.mjs';
+
+const require = createRequire(import.meta.url);
+const {
+  buildCh1NewDocPlan,
+  evaluateCh1NewDocSyncStep,
+  isReverseHostI18nOff,
+} = require('../channels/channel-runtime-runner.cjs');
 
 export const BINDING_BY_CHANNEL = Object.freeze({
   omni: { name: () => OMNI_BINDING, addedField: 'omniBindingAdded' },
@@ -45,7 +52,7 @@ export function isAlwaysOnTrackable(spec) {
   return Boolean(spec?.tracksSkippedNonHost && !spec?.fields?.cdpShouldFn);
 }
 
-export const isReverseHostI18nOff = (cfg) => cfg?.hostLocalization === 'off' && cfg?.compatSeeded !== true;
+export { isReverseHostI18nOff, buildCh1NewDocPlan };
 
 export function isPersistentChannelEnabled(orch, spec, cfg) {
   if (isAlwaysOnTrackable(spec)) return true;
@@ -151,30 +158,6 @@ export async function replaceEntryNewDocScript(entry, scriptProp, source, sessio
   }
 }
 
-export function buildCh1NewDocPlan(cdp, injectExpr) {
-  const source = typeof injectExpr === 'string' ? injectExpr : '';
-  if (!source) return { empty: true, split: false, source: '', fullHash: '' };
-  const parts = typeof cdp?.splitCh1InjectExpression === 'function' ? cdp.splitCh1InjectExpression(source) : null;
-  if (parts && parts.coreSource && parts.bootSource && parts.coreHash && parts.bootHash) {
-    return {
-      empty: false,
-      split: true,
-      source,
-      coreSource: parts.coreSource,
-      bootSource: parts.bootSource,
-      coreHash: parts.coreHash,
-      bootHash: parts.bootHash,
-      fullHash: `${parts.coreHash}:${parts.bootHash}`,
-    };
-  }
-  return {
-    empty: false,
-    split: false,
-    source,
-    fullHash: crypto.createHash('sha256').update(source, 'utf8').digest('hex'),
-  };
-}
-
 export async function syncCh1NewDocScripts(entry, injectSnap, planOverride = null, sessionOverride = null) {
   if (!entry) return null;
   const session = sessionOverride || entry.session;
@@ -187,56 +170,41 @@ export async function syncCh1NewDocScripts(entry, injectSnap, planOverride = nul
   await prev;
   try {
     const plan = planOverride || buildCh1NewDocPlan(null, injectSnap);
-    if (plan.empty || !session || session.closed) {
+    const step = evaluateCh1NewDocSyncStep(entry, plan, session);
+    if (step.action === 'empty') {
       if (plan.empty) {
         await replaceEntryNewDocScript(entry, 'scriptId', '', session);
       }
       return null;
     }
-    const sessionChanged = Boolean(entry._ch1NewDocSession && entry._ch1NewDocSession !== session);
-    if (plan.split) {
-      const needCore = Boolean(
-        sessionChanged ||
-        !entry.scriptId ||
-        entry.lastCh1NewDocCoreHash !== plan.coreHash
-      );
-      const needBoot = Boolean(
-        needCore ||
-        !entry.bootCfgScriptId ||
-        entry.lastCh1NewDocBootHash !== plan.bootHash
-      );
-      if (!needCore && !needBoot) return entry.scriptId;
-
-      if (needCore) {
-        // Core 必须先于 BootCfg 注册，保证刷新页面 document_start 时 __agPrismBootCore 已定义
-        const coreId = await replaceEntryNewDocScript(entry, 'scriptId', plan.coreSource, session);
-        if (!coreId) {
-          entry.lastCh1NewDocCoreHash = '';
-          entry.lastCh1NewDocBootHash = '';
-          entry.lastCh1NewDocHash = '';
-          return null;
-        }
-        entry.lastCh1NewDocCoreHash = plan.coreHash;
-        entry._ch1NewDocSession = session;
-        const bootId = await replaceEntryNewDocScript(entry, 'bootCfgScriptId', plan.bootSource, session);
-        entry.lastCh1NewDocBootHash = bootId ? plan.bootHash : '';
-        entry.lastCh1NewDocHash = bootId ? plan.fullHash : '';
-        return coreId;
+    if (step.clearBoot) {
+      await replaceEntryNewDocScript(entry, 'bootCfgScriptId', '', session);
+      entry.lastCh1NewDocBootHash = '';
+    }
+    if (step.action === 'skip') return entry.scriptId;
+    if (step.action === 'split-core-and-boot') {
+      // Core 必须先于 BootCfg 注册，保证刷新页面 document_start 时 __agPrismBootCore 已定义
+      const coreId = await replaceEntryNewDocScript(entry, 'scriptId', plan.coreSource, session);
+      if (!coreId) {
+        entry.lastCh1NewDocCoreHash = '';
+        entry.lastCh1NewDocBootHash = '';
+        entry.lastCh1NewDocHash = '';
+        return null;
       }
-
+      entry.lastCh1NewDocCoreHash = plan.coreHash;
+      entry._ch1NewDocSession = session;
+      const bootId = await replaceEntryNewDocScript(entry, 'bootCfgScriptId', plan.bootSource, session);
+      entry.lastCh1NewDocBootHash = bootId ? plan.bootHash : '';
+      entry.lastCh1NewDocHash = bootId ? plan.fullHash : '';
+      return coreId;
+    }
+    if (step.action === 'split-boot-only') {
       const bootId = await replaceEntryNewDocScript(entry, 'bootCfgScriptId', plan.bootSource, session);
       entry.lastCh1NewDocBootHash = bootId ? plan.bootHash : '';
       entry.lastCh1NewDocHash = bootId ? plan.fullHash : '';
       entry._ch1NewDocSession = session;
       return entry.scriptId;
     }
-
-    if (entry.bootCfgScriptId) {
-      await replaceEntryNewDocScript(entry, 'bootCfgScriptId', '', session);
-      entry.lastCh1NewDocBootHash = '';
-    }
-    const needFull = Boolean(sessionChanged || !entry.scriptId || entry.lastCh1NewDocHash !== plan.fullHash);
-    if (!needFull) return entry.scriptId;
     const id = await replaceEntryNewDocScript(entry, 'scriptId', plan.source, session);
     entry.lastCh1NewDocCoreHash = '';
     entry.lastCh1NewDocBootHash = '';
