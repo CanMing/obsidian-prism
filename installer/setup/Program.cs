@@ -707,14 +707,8 @@ namespace AgyClaudeStyle.Installer
             };
             if (!string.IsNullOrEmpty(hostCfgDir) && Directory.Exists(hostCfgDir) && !IsReparsePoint(hostCfgDir))
             {
-                string[] exactFiles = new string[] {
-                    "obsidian-prism-config.backup.json", "obsidian-prism-thought.json", "obsidian-prism-thought-cache.json",
-                    "obsidian-prism-usage-rollup-cache.json", "obsidian-prism-usage-rollup-cache.json.wal.jsonl", "obsidian-prism-storage-guard-state.json",
-                    "obsidian-prism-sidebar.json", "obsidian-prism-sidebar.json.lock", "obsidian-prism-wallpaper.json",
-                    "obsidian-prism-suggester.json", "llm-profiles.json", "project-partitions.json",
-                    "obsidian-prism-proxy.json", "obsidian-prism-network-proxy.json", "obsidian-prism-we-props.json",
-                };
-                foreach (string f in exactFiles) SafeDeleteFileNoReparsePoint(Path.Combine(hostCfgDir, f));
+                // SSOT: GeneratedSsot.PurgeDataFiles (generated from src/platform/install-manifest.cjs; includes obsidian-prism-thought.json, obsidian-prism-storage-guard-state.json, obsidian-prism-drafts.json, obsidian-prism-mascot-bond.json)
+                foreach (string f in GeneratedSsot.PurgeDataFiles) SafeDeleteFileNoReparsePoint(Path.Combine(hostCfgDir, f));
                 try { foreach (string f in Directory.GetFiles(hostCfgDir, "obsidian-prism-sidebar.json.v1*.bak")) SafeDeleteFileNoReparsePoint(f); } catch { }
 
                 string sidecarPluginDir = !string.IsNullOrEmpty(geminiRoot) ? Path.Combine(geminiRoot, "antigravity", "sidecar_data", "obsidian-prism") : null;
