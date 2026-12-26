@@ -709,7 +709,7 @@ namespace AgyClaudeStyle.Installer
             {
                 string[] exactFiles = new string[] {
                     "obsidian-prism-config.backup.json", "obsidian-prism-thought.json", "obsidian-prism-thought-cache.json",
-                    "obsidian-prism-usage-rollup-cache.json", "obsidian-prism-storage-guard-state.json",
+                    "obsidian-prism-usage-rollup-cache.json", "obsidian-prism-usage-rollup-cache.json.wal.jsonl", "obsidian-prism-storage-guard-state.json",
                     "obsidian-prism-sidebar.json", "obsidian-prism-sidebar.json.lock", "obsidian-prism-wallpaper.json",
                     "obsidian-prism-suggester.json", "llm-profiles.json", "project-partitions.json",
                     "obsidian-prism-proxy.json", "obsidian-prism-network-proxy.json", "obsidian-prism-we-props.json",
@@ -762,6 +762,7 @@ namespace AgyClaudeStyle.Installer
                     {
                         AssertNoReparsePointChain(overrideParent, usageCacheStopRoot);
                         SafeDeleteFileNoReparsePoint(overrideFile);
+                        SafeDeleteFileNoReparsePoint(overrideFile + ".wal.jsonl");
                     }
                 }
                 catch { }
