@@ -18,7 +18,7 @@ import {
 export { buildUsageDiskCacheSerialized };
 import { assertNotSymlinkSync, assertNotSymlinkAsync, writeFileAtomicSync, writeFileAtomicAsync } from './fs-atomic.mjs';
 import { normalizeUsageScopeKey, resolveUsageScopeKey, sanitizeUsageRecord, hasRealUsageRecord } from './telemetry-scope.mjs';
-import { hasAnyLocalConversationFile, resolveParentRefWorkspace } from './telemetry-rollup-helpers.mjs';
+import { hasAnyLocalConversationFile, resolveParentRefWorkspace, resolveLocalTranscriptPath, analyzeLocalTranscriptForUsage } from './telemetry-rollup-helpers.mjs';
 import { clearTranscriptCursorCache } from './transcript-incremental-cursor.mjs';
 
 const require = createRequire(import.meta.url);
@@ -93,7 +93,10 @@ function buildLiveUsageSummary(raw, summary) {
   }
   const sumModSec = toLiveEpochSec(summary?.lastModifiedSec || summary?.lastModifiedTime || summary?.modifiedAt || summary?.updatedAt);
   const sumCreSec = toLiveEpochSec(summary?.createdSec || summary?.createdTime || summary?.createdAt);
-  const stepCount = Math.max(0, Number(summary?.stepCount || 0), Number(raw?.numTotalSteps || 0), steps.length);
+  const isForkSliced = Boolean(raw?.trajectory?._forkSliced === true);
+  const stepCount = isForkSliced
+    ? Math.max(0, Number(raw?.numTotalSteps || 0), steps.length)
+    : Math.max(0, Number(summary?.stepCount || 0), Number(raw?.numTotalSteps || 0), steps.length);
   const lastModifiedSec = Math.max(sumModSec, lastStepSec, lastGmSec) || Math.floor(Date.now() / 1000);
   const createdSec = firstStepSec || sumCreSec || toLiveEpochSec(raw?.trajectory?.metadata?.createdAt) || lastModifiedSec;
   const enrichedSummary = {
@@ -115,11 +118,74 @@ function resolveLiveSnapshotScope(tel, snap) {
   return normalizeUsageScopeKey(snap?.scopeKey || '') || 'local';
 }
 
+const HEAVY_TX_SIG_CAP = 128;
+
+export async function refreshHeavyLocalTranscriptUsage(tel, id, safeScope, snap, isForkSliced = false) {
+  if (!tel || safeScope !== 'local' || !GUID_RE.test(id)) return false;
+  const lowId = id.toLowerCase();
+  if (!(tel._heavyTxInFlight instanceof Set)) tel._heavyTxInFlight = new Set();
+  if (!(tel._heavyTxSigMap instanceof Map)) tel._heavyTxSigMap = new Map();
+  if (tel._heavyTxInFlight.has(lowId)) return false;
+  tel._heavyTxInFlight.add(lowId);
+  try {
+    const homeDir = tel?._localConversationHomeDir || undefined;
+    const tInfo = await resolveLocalTranscriptPath(id, homeDir);
+    if (!tInfo?.path) return false;
+    const sig = `${tInfo.size}:${tInfo.mtimeMs}`;
+    const scopeCache = getUsageDiskCacheScope(tel, 'local', false);
+    const existing = scopeCache.get(lowId) || null;
+    if (tel._heavyTxSigMap.get(lowId) === sig && existing?.record) return false;
+    const isForkConv = Boolean(isForkSliced || snap?.raw?.isFork || snap?.summary?.isFork || existing?.forkSliced);
+    const { stepCount, lastModifiedSec } = buildLiveUsageSummary(snap?.raw, snap?.summary);
+    const txRec = sanitizeUsageRecord(id, await analyzeLocalTranscriptForUsage(id, {
+      transcriptInfo: tInfo, stepCount, lastModifiedSec,
+      subagent: isForkConv ? false : Boolean(existing?.record?.subagent || snap?.summary?.subagent),
+      workspace: existing?.record?.workspace || resolveParentRefWorkspace(snap?.raw, lowId, null, scopeCache) || '',
+      parentId: isForkConv ? '' : String(existing?.record?.parentId || ''),
+      homeDir,
+    }));
+    tel._heavyTxSigMap.delete(lowId);
+    tel._heavyTxSigMap.set(lowId, sig);
+    while (tel._heavyTxSigMap.size > HEAVY_TX_SIG_CAP) tel._heavyTxSigMap.delete(tel._heavyTxSigMap.keys().next().value);
+    if (!hasRealUsageRecord(txRec)) return false;
+    const next = summarizeUsageDays(txRec);
+    if (!(next.total > 0)) return false;
+    const prev = existing?.record ? summarizeUsageDays(existing.record) : null;
+    if (prev && prev.total > 0 && !(isForkConv && !existing?.forkSliced)) {
+      if (next.total < prev.total) return false;
+      let hasDayDelta = false;
+      for (const [dk, dt] of next.dayTotals) if (dt > (prev.dayTotals.get(dk) || 0)) { hasDayDelta = true; break; }
+      if (!(next.total > prev.total || hasDayDelta || next.calls > prev.calls)) return false;
+    }
+    if (isForkConv) txRec.forkSliced = 1;
+    const finalSc = Math.max(stepCount, Number(txRec.stepCount || 0), isForkConv && !existing?.forkSliced ? 0 : Number(existing?.stepCount || 0));
+    const finalLm = Math.max(lastModifiedSec, Number(txRec.lastModifiedSec || 0), Number(existing?.lastModifiedSec || 0));
+    txRec.stepCount = finalSc;
+    txRec.lastModifiedSec = finalLm;
+    putUsageDiskCache(tel, id, finalSc, finalLm, txRec, 'local', {
+      ...(txRec.workspace || existing?.wsResolved ? { wsResolved: 1 } : {}),
+      ...(isForkConv ? { forkSliced: 1 } : {}),
+    });
+    return true;
+  } catch { return false; } finally {
+    tel._heavyTxInFlight.delete(lowId);
+  }
+}
+
+function scheduleHeavyTxFallback(tel, id, safeScope, snap, isForkSliced) {
+  if (safeScope !== 'local') return;
+  const gms = snap?.raw?.trajectory?.generatorMetadata;
+  const isHeavy = snap?.raw?.heavyCircuitOpen === true || (snap?.raw?.trajectory?._metadataOnly === true && (!Array.isArray(gms) || gms.length === 0));
+  if (isHeavy) void refreshHeavyLocalTranscriptUsage(tel, id, safeScope, snap, isForkSliced).catch(() => {});
+}
+
 function applyLiveUsageSnapshot(tel, snap) {
   const id = String(snap?.conversationId || '').trim();
   if (!tel || !GUID_RE.test(id) || !snap?.raw || typeof snap.raw !== 'object' || snap.raw.unchanged === true) return false;
   const safeScope = resolveLiveSnapshotScope(tel, snap);
   if (!safeScope) return false;
+  const isForkSliced = Boolean(snap.raw?.trajectory?._forkSliced === true);
+  scheduleHeavyTxFallback(tel, id, safeScope, snap, isForkSliced);
   const usageCore = loadUsageCore(tel);
   if (typeof usageCore?.analyzeTrajectoryForUsage !== 'function') return false;
   const { enrichedSummary, stepCount, lastModifiedSec } = buildLiveUsageSummary(snap.raw, snap.summary);
@@ -130,7 +196,6 @@ function applyLiveUsageSnapshot(tel, snap) {
   const lowId = id.toLowerCase();
   const scopeCache = getUsageDiskCacheScope(tel, safeScope, false);
   const existing = scopeCache.get(lowId) || null;
-  const isForkSliced = Boolean(snap.raw?.trajectory?._forkSliced === true);
   if (!rec.workspace) {
     const refWs = existing?.record?.workspace || resolveParentRefWorkspace(snap.raw, lowId, null, scopeCache) || (rec.parentId ? scopeCache.get(rec.parentId.toLowerCase())?.record?.workspace : '');
     if (refWs) rec.workspace = refWs;
@@ -150,7 +215,7 @@ function applyLiveUsageSnapshot(tel, snap) {
       if (!(next.total > prev.total || hasDayDelta || next.calls > prev.calls)) return false;
     }
   }
-  const finalSc = Math.max(stepCount, Number(rec.stepCount || 0), Number(existing?.stepCount || 0));
+  const finalSc = Math.max(stepCount, Number(rec.stepCount || 0), isForkSliced && !existing?.forkSliced ? 0 : Number(existing?.stepCount || 0));
   const finalLm = Math.max(lastModifiedSec, Number(rec.lastModifiedSec || 0), Number(existing?.lastModifiedSec || 0));
   rec.stepCount = finalSc;
   rec.lastModifiedSec = finalLm;
@@ -250,6 +315,8 @@ export function releaseIdleTelemetry(tel, force = false) {
   tel._backendSummariesAt = 0;
   tel._scopedTrajCache?.clear?.();
   tel._scopedTrajInFlight?.clear?.();
+  tel._heavyTxSigMap?.clear?.();
+  tel._heavyTxInFlight?.clear?.();
   // 无论内存缓存是否已为空，均再次确保飞行中异步刷盘代数失效并解除引用，杜绝释后晚到覆盖
   if (tel._usageCacheFlushPromise || tel._usageCacheTimer) {
     if (tel._usageCacheTimer) { clearTimeout(tel._usageCacheTimer); tel._usageCacheTimer = null; }
