@@ -615,3 +615,100 @@ test('diff-chip openInSidebar uses mode:"workbench" for omni.openFile and bypass
     idc.destroy();
   }
 });
+
+test('foldStaticCssConstTokens preserves descendant space before :is/:where/:not/:: in static and interpolated CSS arrays', () => {
+  const { tokenizeJs } = require(path.join(ROOT, 'src', 'compiler', 'js-tokenizer.cjs'));
+  const { serializeTokens } = require(path.join(ROOT, 'src', 'compiler', 'js-serializer.cjs'));
+  const { foldStaticCssConstTokens } = require(path.join(ROOT, 'src', 'compiler', 'part-preprocess.cjs'));
+
+  const staticSrc = [
+    'const TEST_CSS = [',
+    "  'html[data-ag-cs-style]{',",
+    "  '& :is(.ag-cs-ctx-menu,.ag-cs-ctx-submenu){position:fixed;min-width:176px;}',",
+    "  '& [data-row] :not(.hidden) ::before{content:\"a : b\";color: red;}',",
+    "  '}',",
+    "].join('');",
+  ].join('\n');
+  const foldedStatic = serializeTokens(foldStaticCssConstTokens(tokenizeJs(staticSrc)));
+  assert.match(foldedStatic, /& :is\(\.ag-cs-ctx-menu,\.ag-cs-ctx-submenu\)\{position:fixed;min-width:176px\}/);
+  assert.doesNotMatch(foldedStatic, /&:is\(\.ag-cs-ctx-menu/);
+  assert.match(foldedStatic, /\[data-row\] :not\(\.hidden\) ::before\{content:\\"a : b\\";color:red\}/);
+
+  const interpSrc = [
+    'const X = ".extra";',
+    'const MIX_CSS = [',
+    "  'html[data-a] :is(.b,.c){color: #ffffff;}',",
+    "  '& .row ' + X + ' :where(.k){border: 1px solid ',",
+    '  X,',
+    "  ' !important;}',",
+    "].join('');",
+  ].join('\n');
+  const foldedInterp = serializeTokens(foldStaticCssConstTokens(tokenizeJs(interpSrc)));
+  assert.match(foldedInterp, /html\[data-a\] :is\(\.b,\.c\)\{color:#fff\}/);
+  assert.doesNotMatch(foldedInterp, /html\[data-a\]:is\(/);
+  const evalInterp = vm.runInNewContext(`${foldedInterp}; MIX_CSS;`, {});
+  assert.equal(evalInterp, 'html[data-a] :is(.b,.c){color:#fff}& .row .extra :where(.k){border: 1px solid .extra !important}');
+});
+
+test('compiled Ch16 contextMenu & Ch27/Ch29 bundles mount intact descendant :is() CSS rules in VM', () => {
+  const cdp = require(path.join(ROOT, 'cdp.js'));
+  const cfg = cdp.DEFAULT_CONFIG;
+  const runCompiled = (expr) => {
+    const styles = new Map();
+    const makeEl = (tag) => ({
+      tagName: String(tag).toUpperCase(),
+      id: '',
+      textContent: '',
+      style: { cssText: '' },
+      children: [],
+      classList: { contains: (c) => c === 'theme-standalone', add() {}, remove() {}, toggle() {} },
+      setAttribute(k, v) { if (k === 'id') this.id = String(v); },
+      getAttribute() { return ''; },
+      removeAttribute() {},
+      appendChild(c) { this.children.push(c); if (c.tagName === 'STYLE') styles.set(c.id || styles.size, c); return c; },
+      addEventListener() {},
+      removeEventListener() {},
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+    });
+    const head = makeEl('head'), body = makeEl('body'), de = makeEl('html');
+    const doc = {
+      head, body, documentElement: de, hidden: false,
+      createElement: makeEl,
+      getElementById(id) { return styles.get(id) || null; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    const sb = {
+      window: null, globalThis: null, self: null, top: null, document: doc,
+      console, setTimeout: () => 0, clearTimeout: () => {},
+      requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
+      URL, Map, Set, WeakMap, WeakSet,
+      MutationObserver: class { observe() {} disconnect() {} },
+      navigator: { language: 'en' },
+      location: { href: 'http://localhost/', pathname: '/' },
+      addEventListener() {},
+      removeEventListener() {},
+      __agPrism: { getState: () => ({ cfg }) },
+    };
+    sb.window = sb; sb.globalThis = sb; sb.self = sb; sb.top = sb;
+    vm.runInNewContext(expr, sb);
+    return { sb, styles };
+  };
+
+  const ch16 = runCompiled(cdp.buildContextMenuChannelExpression(cfg));
+  const ctxCss = ch16.styles.get('ag-prism-ctx-menu-css')?.textContent || ch16.sb.__agPrismContextMenuCss || '';
+  assert.ok(ctxCss.includes('html[data-ag-cs-style]{& :is(.ag-cs-ctx-menu,.ag-cs-ctx-submenu){position:fixed'), 'Ch16 must keep descendant & :is(.ag-cs-ctx-menu) rule');
+  assert.ok(ctxCss.includes('& :is(.ag-cs-ctx-menu,.ag-cs-ctx-submenu)>.ag-cs-ctx-item'), 'Ch16 must keep descendant menuitem rule');
+  assert.equal(ctxCss.includes('&:is(.ag-cs-ctx-menu'), false, 'Ch16 must never collapse & :is( into &:is(');
+
+  const ch29 = runCompiled(cdp.buildNativeSkinChannel({ ...cfg, nativeSkin: { enabled: true } }));
+  const nsCss = [...ch29.styles.values()].map((s) => s.textContent).join('\n');
+  assert.ok(nsCss.includes('] :is('), 'Ch29 nativeSkin must preserve descendant ] :is( selectors');
+
+  const ch27 = runCompiled(cdp.buildCodexFlowChannel({ ...cfg, codexFlow: 'on' }));
+  const cfCss = [...ch27.styles.values()].map((s) => s.textContent).join('\n');
+  assert.ok(cfCss.includes('& :is('), 'Ch27 codexFlow must preserve descendant & :is( selectors');
+});
