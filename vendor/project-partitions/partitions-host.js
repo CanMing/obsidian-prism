@@ -31,9 +31,11 @@
     }
     return m || b;
   };
-  const findFiber = (node, prefix = '__reactFiber$') => {
-    const fk = node && Object.keys(node).find((k) => k.startsWith(prefix) || (prefix === '__reactContainer$' && k.startsWith('__reactFiber$')));
-    return fk ? node[fk] : null;
+  const findFiber = (node, p = '__reactFiber$') => {
+    const h = G.__agHostBridge;
+    if (h?.getFiber) return h.getFiber(node, p);
+    const k = node && Object.keys(node).find((x) => x.startsWith(p) || (p === '__reactContainer$' && x.startsWith('__reactFiber$')));
+    return k ? node[k] : null;
   };
 
   function normalizeUriKey(raw) {
@@ -91,22 +93,19 @@
   }
 
   function resolveProjectRemoteMeta(proj, pms, doc, urisOpt = null, hm = null) {
-    const id = trimStr(proj?.id), bt = Number(proj?.backendType), hasSet = (s) => hasId(s, id), loc = trimStr(proj?.locationId);
-    const resources = isArr(proj?.projectResources?.resources) ? proj.projectResources.resources : [], uris = urisOpt || collectProjectUris(proj);
-    let provider = '', isSsh = false;
-    const rawRt = trimStr(proj?.remoteResource?.type);
-    const checkRt = (rt) => { if (!rt || provider) return; const l = rt.toLowerCase(); provider = l.includes('github') ? 'github' : l.includes('drive') ? 'drive' : ''; };
-    checkRt(rawRt);
-    for (const r of resources) if (r?.type?.case === 'remoteResource' || isObj(r?.type?.value)) checkRt(r?.type?.value?.type);
-    for (const u of uris) if (/^vscode-remote:\/\/ssh-remote\+/i.test(u)) isSsh = true;
-    const nativeHdr = id && doc ? (hm ? hm.get(id) || null : qs(doc, `${selDrop(id)} [data-testid="project-header"]`)) : null;
-    const natIcon = trimStr(ga(nativeHdr, 'data-project-icon')), locationId = loc || trimStr(ga(nativeHdr, 'data-location-id'));
-    const isExplicitCloud = bt === 2 || bt === 3 || hasSet(pms?.cloudProjectIds) || hasSet(pms?.enterpriseProjectIds) || natIcon === 'cloud' || !!rawRt || !!provider;
-    const isRc = bt === 4 || hasSet(pms?.remoteControlProjectIds) || natIcon === 'remote_control' || (!isExplicitCloud && !!(locationId && locationId !== 'local'));
-    const isCloud = !isRc && isExplicitCloud;
-    let projectIcon = natIcon || (isRc ? 'remote_control' : isCloud ? 'cloud' : proj?.archived ? 'archived' : trimStr(proj?.projectIcon) || trimStr(proj?.icon) || 'folder');
-    if (!/^(?:cloud|remote_control|folder|google3|custom|archived)$/.test(projectIcon)) projectIcon = isRc ? 'remote_control' : isCloud ? 'cloud' : 'folder';
-    return { projectIcon, locationId, remoteKind: isRc ? 'remote_control' : isCloud ? 'cloud' : isSsh ? 'ssh' : '', remoteProvider: provider };
+    const id = trimStr(proj?.id), bt = Number(proj?.backendType), loc = trimStr(proj?.locationId);
+    const res = isArr(proj?.projectResources?.resources) ? proj.projectResources.resources : [], uris = urisOpt || collectProjectUris(proj);
+    let pv = '', ssh = 0;
+    const rt0 = trimStr(proj?.remoteResource?.type), chk = (rt) => { if (rt && !pv) { const l = rt.toLowerCase(); pv = l.includes('github') ? 'github' : l.includes('drive') ? 'drive' : ''; } };
+    chk(rt0);
+    for (const r of res) if (r?.type?.case === 'remoteResource' || isObj(r?.type?.value)) chk(r?.type?.value?.type);
+    for (const u of uris) if (/^vscode-remote:\/\/ssh-remote\+/i.test(u)) ssh = 1;
+    const hdr = id && doc ? (hm ? hm.get(id) : qs(doc, `${selDrop(id)} [data-testid="project-header"]`)) : null;
+    const ni = trimStr(ga(hdr, 'data-project-icon')), locationId = loc || trimStr(ga(hdr, 'data-location-id'));
+    const cld = bt === 2 || bt === 3 || hasId(pms?.cloudProjectIds, id) || hasId(pms?.enterpriseProjectIds, id) || ni === 'cloud' || !!rt0 || !!pv;
+    const rc = bt === 4 || hasId(pms?.remoteControlProjectIds, id) || ni === 'remote_control' || (!cld && !!(locationId && locationId !== 'local'));
+    const ic = ni || (rc ? 'remote_control' : cld ? 'cloud' : proj?.archived ? 'archived' : trimStr(proj?.projectIcon) || trimStr(proj?.icon) || 'folder');
+    return { projectIcon: /^(?:cloud|remote_control|folder|google3|custom|archived)$/.test(ic) ? ic : rc ? 'remote_control' : cld ? 'cloud' : 'folder', locationId, remoteKind: rc ? 'remote_control' : cld ? 'cloud' : ssh ? 'ssh' : '', remoteProvider: pv };
   }
 
   function classifyWaitingStep(ws) {
@@ -141,23 +140,7 @@
     return false;
   }
 
-  function resolveWaitingState(s, nativeRow, cid = '', idx = null, capErrs = null, df = -1) {
-    let kind = '', isErr = false;
-    if (isObj(s)) {
-      if (isArr(s.waitingSteps)) for (const ws of s.waitingSteps) {
-        const wk = classifyWaitingStep(ws);
-        if (wk === 'takeover') { kind = 'takeover'; break; }
-        if (wk === 'question' || !kind) kind = wk;
-      }
-      const oc = typeof s.openCardCount === 'bigint' ? Number(s.openCardCount) : Number(s.openCardCount || 0);
-      if (!kind && (hasId(idx?.hasWaitingSteps, cid) || oc > 0)) kind = 'approval';
-      const tr = s.latestExecutorTerminationReason;
-      isErr = !!(tr === 1 || /ERROR$/.test(str(tr)) || s.hasError || (cid && capErrs?.[cid]));
-    }
-    if (df < 0 && nativeRow) df = scanW(nativeRow);
-    if (df > 0 && !kind) { kind = df & 1 ? 'question' : df & 2 ? 'approval' : ''; isErr = isErr || !!(df & 4); }
-    return { waiting: !!kind, waitingKind: kind, error: !kind && isErr };
-  }
+function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;if(isObj(s)){if(isArr(s.waitingSteps))for(const w of s.waitingSteps){const wk=classifyWaitingStep(w);if(wk==='takeover'){k=wk;break;}if(wk==='question'||!k)k=wk;}if(!k&&(hasId(idx?.hasWaitingSteps,cid)||Number(s.openCardCount||0)>0))k='approval';const tr=s.latestExecutorTerminationReason;er=!!(tr===1||/ERROR$/.test(str(tr))||s.hasError||(cid&&ce?.[cid]));}if(df<0&&nr)df=scanW(nr);if(df>0&&!k)k=df&1?'question':df&2?'approval':'',er=er||!!(df&4);return{waiting:!!k,waitingKind:k,error:!k&&er};}
 
   function extractProjectCallbacksFromRow(rowEl) {
     let f = findFiber(qs(rowEl, 'button[aria-haspopup="menu"]'));
@@ -197,10 +180,8 @@
   function createHostBridge({ win, doc, hostStore = null, hostServices = null, hostRouter = null, hostClient = null, hostAgentMgr = null, onHostChange = null }) {
     const getPms = () => services?.core?.projectManagementService, getSt = () => safe(() => store?.getState?.());
     let store = hostStore, services = hostServices, router = hostRouter, client = hostClient, agentMgr = hostAgentMgr;
-    let storeUnsub = null, pmsUnsub = null, bridgeUnsub = null, disposed = false, snapReady = false;
-    let lastSums = null, lastProjs = null, lastPath = '', changeTm = 0, changePending = false, lastNotifyAt = 0;
-    let patchedVirt = null, origSetOpts = null, baseMargin = 0, activeMargin = 0;
-    let marginRoot = null, marginList = null, marginRo = null, marginTm = 0, marginTries = 0;
+    let storeUnsub, pmsUnsub, bridgeUnsub, disposed, snapReady, lastSums, lastProjs, lastPath = '', changeTm = 0, changePending, lastNotifyAt = 0;
+    let patchedVirt, origSetOpts, baseMargin = 0, activeMargin = 0, marginRoot, marginList, marginRo, marginTm = 0, marginTries = 0;
     const nativeCbMap = new Map(), nativeExpMap = new Map();
 
     function readSnap() {
@@ -252,6 +233,8 @@
     }
 
     function probe() {
+      const hb = G.__agHostBridge;
+      if (!store && hb?.getStore) store = hb.getStore(doc) || null;
       if (store && services && router && client && agentMgr) { bindSubs(); return true; }
       const rawFiber = findFiber(doc?.getElementById?.('root') || doc?.body?.firstElementChild, '__reactContainer$');
       const start = rawFiber?.current || rawFiber?.stateNode?.current || rawFiber;
@@ -271,6 +254,7 @@
         if (f.child) q.push(f.child);
         if (f.sibling) q.push(f.sibling);
       }
+      if (store && hb?.setStore) hb.setStore(store, doc);
       bindSubs();
       return !!(store && services);
     }
@@ -582,14 +566,15 @@
       storeUnsub = pmsUnsub = bridgeUnsub = null;
       nativeCbMap.clear(); nativeExpMap.clear();
     }
-    return {
+    const b = {
       probe, readProjects, readConversationsByProject, getActiveCascadeId, isNativeProjectExpanded,
-      navigateToConversation: (cascadeId) => { if (!cascadeId) return; const href = `/c/${encodeURIComponent(cascadeId)}`; navigateViaHost([{ to: '/c/$cascadeId', params: { cascadeId } }, { to: href }], href); },
-      navigateToNewConversation: (projectId) => { if (!projectId) return; navigateViaHost([{ to: '/', search: { project: projectId } }], `/?project=${encodeURIComponent(projectId)}`); },
+      navigateToConversation: (c) => { if (c) { const h = `/c/${encodeURIComponent(c)}`; navigateViaHost([{ to: '/c/$cascadeId', params: { cascadeId: c } }, { to: h }], h); } },
+      navigateToNewConversation: (p) => { p && navigateViaHost([{ to: '/', search: { project: p } }], `/?project=${encodeURIComponent(p)}`); },
       captureCallbacksFromRow, captureAllNativeProjectCallbacks, getNativeProjectCallbacks, isConversationOpenInPane,
       archiveConversation, unarchiveConversation, togglePinConversation, setConversationUnread,
       renameConversation, stopConversation, deleteConversation, splitConversation, copyText, syncScrollMargin, dispose,
     };
+    return b;
   }
 
   const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);

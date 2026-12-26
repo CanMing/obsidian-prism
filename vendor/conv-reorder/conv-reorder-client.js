@@ -13,8 +13,8 @@ const NO_TR=`translate:no,data-no-translate:true,data-ag-localization-skip:true,
 const HDR_S=`[${TID_A}="pinned-section-header"],[${TID_A}="project-header"],[${TID_A}="section-header"]`;
 const ALN_S='.ag-prism-partitions-root,.ag-prism-sidebar-studio,.ag-prism-sidebar-rail';
 const SUB_S='button,input,textarea,select,[role="menu"],[role="menuitem"],[data-testid*="delete"],[data-testid*="more"],[data-testid*="pin"],[data-testid*="stop"]';
-const TY_RE=/translateY\(\s*(-?\d+(?:\.\d+)?)px\s*\)/i,isFn=v=>typeof v==='function',isArr=Array.isArray,num=v=>Number(v)||0;
-const REORDER_CSS=`[${FC_A}="1"]{display:flex;flex-direction:column;}\n[${DRG_A}="1"],.ag-conv-dragging{opacity:.42!important;transition:opacity .12s ease;}\n[${DT_A}="1"]{box-shadow:inset 0 0 0 1px var(--ag-prism-border-subtle,rgba(148,163,184,.22));border-radius:var(--ag-cs-r-md,8px);}\n[${DB_A}="1"]{box-shadow:inset 0 2px 0 0 var(--ag-prism-text-secondary,var(--foreground,#9ca3af));}\n[${DA_A}="1"]{box-shadow:inset 0 -2px 0 0 var(--ag-prism-text-secondary,var(--foreground,#9ca3af));}\n.ag-conv-drop-line{position:fixed;left:0;top:0;z-index:10003;height:2px;border-radius:2px;background:var(--ag-prism-text-secondary,var(--foreground,#9ca3af));pointer-events:none;opacity:0;visibility:hidden;will-change:transform;}\n.ag-conv-drag-ghost{position:fixed;left:0;top:0;z-index:10004;max-width:240px;padding:5px 10px;border-radius:8px;background:var(--ag-prism-bg-popover,var(--popover,rgba(24,24,27,.92)));border:1px solid var(--ag-prism-border-default,var(--border,rgba(255,255,255,.14)));box-shadow:0 8px 22px -10px rgba(0,0,0,.45);color:var(--ag-prism-text-primary,var(--foreground,#f4f4f5));font:500 12px/1.35 var(--font-sans,system-ui,sans-serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;will-change:transform;}\n.ag-conv-sr-live{position:fixed;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;pointer-events:none;}\n@media (prefers-reduced-motion:reduce){[${DRG_A}="1"],.ag-conv-dragging{transition:none!important;}}`;
+const TY_RE=/translateY\(\s*(-?\d+(?:\.\d+)?)px\s*\)/i,isFn=v=>typeof v==='function',isArr=Array.isArray,num=v=>+v||0;
+const REORDER_CSS=`[${FC_A}="1"]{display:flex;flex-direction:column}[${DRG_A}="1"],.ag-conv-dragging{opacity:.42!important;transition:opacity .12s}[${DT_A}="1"]{box-shadow:inset 0 0 0 1px var(--ag-prism-border-subtle,rgba(148,163,184,.22));border-radius:var(--ag-cs-r-md,8px)}[${DB_A}="1"]{box-shadow:inset 0 2px 0 var(--ag-prism-text-secondary,var(--foreground,#9ca3af))}[${DA_A}="1"]{box-shadow:inset 0 -2px 0 var(--ag-prism-text-secondary,var(--foreground,#9ca3af))}.ag-conv-drop-line{position:fixed;left:0;top:0;z-index:10003;height:2px;border-radius:2px;background:var(--ag-prism-text-secondary,var(--foreground,#9ca3af));pointer-events:none;opacity:0;visibility:hidden;will-change:transform}.ag-conv-drag-ghost{position:fixed;left:0;top:0;z-index:10004;max-width:240px;padding:5px 10px;border-radius:8px;background:var(--ag-prism-bg-popover,var(--popover,rgba(24,24,27,.92)));border:1px solid var(--ag-prism-border-default,var(--border,rgba(255,255,255,.14)));box-shadow:0 8px 22px -10px rgba(0,0,0,.45);color:var(--ag-prism-text-primary,var(--foreground,#f4f4f5));font:500 12px/1.35 var(--font-sans,system-ui,sans-serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;will-change:transform}.ag-conv-sr-live{position:fixed;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;pointer-events:none}@media (prefers-reduced-motion:reduce){[${DRG_A}="1"],.ag-conv-dragging{transition:none!important}}`;
 const ga=(e,k)=>e&&isFn(e.getAttribute)?e.getAttribute(k):null;
 const sa=(e,k,v)=>{if(e&&isFn(e.setAttribute)&&ga(e,k)!==String(v))e.setAttribute(k,String(v));};
 const ra=(e,k)=>{if(e&&isFn(e.removeAttribute)&&e.hasAttribute?.(k))e.removeAttribute(k);};
@@ -23,9 +23,9 @@ const mkOwn=e=>{if(e&&isFn(e.setAttribute))for(const[k,v]of NO_TR)e.setAttribute
 const nk=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ').slice(0,96);
 const py=r=>{const m=String(r||'').match(TY_RE);return m?+m[1]:null;};
 const parseTranslateY=e=>py(e?.style?.transform||ga(e,'style'));
-const fKey=e=>e&&typeof e==='object'?Object.keys(e).find(k=>k.startsWith('__reactFiber$')):null;
-const rfY=e=>{const k=fKey(e),f=k?e[k]:null;if(!f)return null;const m=py(f.memoizedProps?.style?.transform);return m!==null?m:py(f.pendingProps?.style?.transform);};
-const findVirt=cv=>{for(let n=cv,u=0;u<3&&n;u++,n=n.parentElement){const k=fKey(n);for(let f=k?n[k]:null,d=0;d<10&&f;d++,f=f.return)for(let h=f.memoizedState,i=0;i<48&&h;i++,h=h.next){const r=h.memoizedState,c=r&&r.current||r;if(isArr(c?.measurementsCache)&&c.measurementsCache.length)return c;}}return null;};
+const fGet=(e,w)=>{const h=w?.__agHostBridge||G.__agHostBridge;return h?.getFiber?h.getFiber(e):e&&typeof e==='object'?e[Object.keys(e).find(x=>x.startsWith('__reactFiber$'))]||null:null;};
+const rfY=e=>{const f=fGet(e);if(!f)return null;const m=py(f.memoizedProps?.style?.transform);return m!==null?m:py(f.pendingProps?.style?.transform);};
+const findVirt=(cv,w)=>{for(let n=cv,u=0;u<3&&n;u++,n=n.parentElement)for(let f=fGet(n,w),d=0;d<10&&f;d++,f=f.return)for(let h=f.memoizedState,i=0;i<48&&h;i++,h=h.next){const r=h.memoizedState,c=r&&r.current||r;if(isArr(c?.measurementsCache)&&c.measurementsCache.length)return c;}return null;};
 const replaceTranslateY=(r,y)=>{const s=`translateY(${Math.round(num(y)*100)/100}px)`,c=String(r||'').trim();return !c?s:TY_RE.test(c)?c.replace(TY_RE,s):`${c} ${s}`;};
 const fa=(es,ks)=>{for(const e of es)if(e)for(const k of ks){const v=ga(e,k);if(v)return v;}return'';};
 const mkSeen=(ids,src,t)=>{const o={};for(const id of ids)o[id]=num(src?.[id])||t;return o;};
@@ -39,7 +39,7 @@ const rk=new Map();ids.forEach((v,i)=>{const id=String(v||'').trim();if(id&&!rk.
 const kn=it.filter(x=>rk.has(x.cid)).sort((a,b)=>rk.get(a.cid)-rk.get(b.cid));
 if(kn.length<2)return[...it];
 let ki=0;return it.map(x=>rk.has(x.cid)?kn[ki++]:x);}
-const isAln=e=>{if(!e||ga(e,OWN_A)==='1'||ga(e,TP_A)==='1')return true;const c=e.classList;return Boolean(c&&['ag-prism-partitions-root','ag-prism-sidebar-studio','ag-conv-drag-ghost','ag-conv-drop-line'].some(x=>c.contains(x))||e.closest?.(ALN_S));};
+const isAln=e=>!e||ga(e,OWN_A)==='1'||ga(e,TP_A)==='1'||!!(e.classList&&['ag-prism-partitions-root','ag-prism-sidebar-studio','ag-conv-drag-ghost','ag-conv-drop-line'].some(x=>e.classList.contains(x))||e.closest?.(ALN_S));
 const isHdr=e=>!!e&&(['pinned-section-header','project-header','section-header'].includes(ga(e,TID_A))||['main-section-header','pinned'].includes(ga(e,DROP_A))||!!e.querySelector?.(HDR_S));
 function findVC(l){if(!l?.children)return null;const ks=[...l.children];let dy=0;for(const k of ks)if(!isAln(k)&&parseTranslateY(k)!==null&&++dy>1)return l;for(const ch of ks){if(isAln(ch)||!ch.children)continue;let ty=0;for(const g of ch.children)if(!isAln(g)&&parseTranslateY(g)!==null&&(++ty>1||g.querySelector?.(CID_S)||ga(g,CID_A)))return ch;}return null;}
 const rTitle=(e,c)=>{const s=c||e;return String(ga(s,'aria-label')||ga(s,'title')||s?.textContent||'').replace(/\s+/g,' ').trim().slice(0,48)||String(ga(c,CID_A)||'').slice(0,12);};
@@ -68,7 +68,7 @@ if(p)return`proj:${d||fa([p,e],[SID_A,PID_A])||nk(p.textContent)||'project'}`;
 const s=ga(e,TID_A)==='section-header'||e.matches?.(`[${TID_A}="section-header"]`)?e:e.querySelector?.(`[${TID_A}="section-header"]`);
 return s||d==='main-section-header'?`sec:${ga(s,'data-section-id')||d||'main'}`:d?`grp:${d}`:'';}
 function colV(cv){
-const es=[],ks=[...(cv?.children||[])],mc=findVirt(cv)?.measurementsCache||null;
+const es=[],ks=[...(cv?.children||[])],mc=findVirt(cv,win)?.measurementsCache||null;
 for(let i=0;i<ks.length;i++){
 const ch=ks[i];if(isAln(ch))continue;
 const cy=parseTranslateY(ch),fy=rfY(ch),ri=ga(ch,'data-index'),di=ri!==null&&ri!==''?+ri:NaN;

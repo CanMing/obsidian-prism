@@ -255,14 +255,13 @@ const paintRim = (e, active, lx, ly, radius, dark, toneKey = 'default', amb = 1)
   const inset = (ip ? 1 : sbR ? 0.5 : 0.75) * dpr, rw = mx(2, w - inset * 2), rh = mx(2, h - inset * 2), rr = mn(rw * 0.5, rh * 0.5, mx(0, cssR - (sbR ? 0.5 : 0)) * dpr);
   const prevA = ctx.globalAlpha, resA = () => { ctx.globalAlpha = prevA ?? 1; return true; };
   const canS = isFn(ctx.save), canClip = canS && isFn(ctx.clip), canTr = canS && isFn(ctx.translate) && isFn(ctx.restore);
-  const clipBox = (x, y, cw, ch, cr, drawFn) => { ctx.save(); strokeRR(ctx, x, y, cw, ch, cr); ctx.clip(); drawFn(); ctx.restore(); };
+const clipBox = (x, y, cw, ch, cr, drawFn) => { ctx.save(); strokeRR(ctx, x, y, cw, ch, cr); ctx.clip(); drawFn(); ctx.restore(); };
   const strokeRad = (slot, key, tx, ty, rad, lw, al, mk, ex) => {
     const g = canTr ? cGrad(e, slot, key, () => mk(0, 0, rad)) : mk(tx, ty, rad), dx = canTr ? tx : 0, dy = canTr ? ty : 0;
-    if (canTr) { ctx.save(); ctx.translate(tx, ty); }
+    canTr && (ctx.save(), ctx.translate(tx, ty));
     strokeRR(ctx, inset - dx, inset - dy, rw, rh, rr);
     ctx.globalAlpha = al; ctx.lineWidth = lw; ctx.strokeStyle = g; ctx.stroke();
-    if (ex) ex();
-    if (canTr) ctx.restore();
+    ex?.(); canTr && ctx.restore();
   };
 
   if (isM) {
@@ -456,44 +455,31 @@ const rdRec = (t) => {
   for (const e of pB) rd1(e); rd1(oE); rectAt = t || pNow() || 1;
 };
 const flushPtr = (rafNow) => {
-  raf = 0;
-  if (dead()) return;
-  if (isH()) return shrinkRims(1);
-  if (isWB()) return;
-  if (dragOff()) { pD = true; return; }
-  const amb = readAmb();
-  if (rimOff() || amb <= 0.001) { gM(() => { prOrp(); clrAll(true); }); return; }
+  raf = 0; if (dead()) return; if (isH()) return shrinkRims(1); if (isWB()) return; if (dragOff()) return void (pD = true);
+  const amb = readAmb(); if (rimOff() || amb <= .001) return gM(() => { prOrp(); clrAll(true); });
   const now = typeof rafNow === 'number' && rafNow > 0 ? rafNow : pNow(), minGap = +(gGap?.() || 0) || 0;
-  if (minGap > 0 && drawAt > 0 && ptrIn() && now - drawAt < minGap - 1.2) { schedRaf(); return; }
+  if (minGap > 0 && drawAt > 0 && ptrIn() && now - drawAt < minGap - 1.2) return schedRaf();
   drawAt = now;
-  const { x, y } = ptr, aRd = ptrIn(), bus = busOf(), hasRo = !!(boxRo || szOffs.size > 0), trk = getTrk();
-  if (pD || !pB.length || (!hasRo && now - cacheAt > 2500) || trk !== (oE?.box || null) || pB.some((e) => { const rf = e.mm ? '' : ga(e.box, RF), sh = e.box.scrollHeight || 0; return dis(e.box) || !isP(e.box) || (e.box.scrollTop || 0) > 0 || (e.sh !== sh && (e.sh = sh, isSC(e.box))) || e.rb !== (rf === 'bottom') || e.rt !== (rf === 'top') || e.cv?.isConnected === false || (aRd && (e.br < 0 || (!e.rect && !isSk(e.box, bus)))); })) {
-    rfBox(now, aRd); rectAt = aRd ? now : 0;
-  } else if (aRd && (!rectAt || now - rectAt >= (hasRo ? 500 : 64))) rdRec(now);
-  const dark = isDk(), tk = toneKeyOf(dark);
-  let compRim = null;
+  const { x, y } = ptr, aRd = ptrIn(), bus = busOf(), hasRo = !!(boxRo || szOffs.size), trk = getTrk();
+  if (pD || !pB.length || (!hasRo && now - cacheAt > 2500) || trk !== (oE?.box || null) || pB.some((e) => { const rf = e.mm ? '' : ga(e.box, RF), sh = e.box.scrollHeight || 0; return dis(e.box) || !isP(e.box) || (e.box.scrollTop || 0) > 0 || (e.sh !== sh && (e.sh = sh, isSC(e.box))) || e.rb !== (rf === 'bottom') || e.rt !== (rf === 'top') || e.cv?.isConnected === false || (aRd && (e.br < 0 || (!e.rect && !isSk(e.box, bus)))); })) rfBox(now, aRd), (rectAt = aRd ? now : 0);
+  else aRd && (!rectAt || now - rectAt >= (hasRo ? 500 : 64)) && rdRec(now);
+  const dark = isDk(), tk = toneKeyOf(dark); let compRim = null;
   const drawEntry = (e, maxR, gradR, vx, vy, minW) => {
-    const r = aRd ? e.rect : null;
-    let inR = false, lx = -9999, ly = -9999;
+    const r = aRd ? e.rect : null; let inR = false, lx = -9999, ly = -9999;
     if (r && r.width >= 4 && r.height >= 4 && (!minW || r.width >= minW)) {
       const xl = e.rb || e.rt ? 240 : maxR, yt = e.rb ? 80 : e.rt ? 340 : maxR, yb = e.rb ? 340 : e.rt ? 80 : maxR;
-      if (x >= r.left - xl && x <= r.right + xl && y >= r.top - yt && y <= r.bottom + yb) { inR = true; lx = x - r.left; ly = y - r.top; }
+      x >= r.left - xl && x <= r.right + xl && y >= r.top - yt && y <= r.bottom + yb && (inR = true, lx = x - r.left, ly = y - r.top);
     }
     if (!e.mm && !e.rb && !e.rt && e.box?.classList?.contains?.('surface-composer-card')) {
-      const st = inR && ab(ly) < 220 ? mn(1, amb * (tk === 'mono' ? 0.62 : 1)) * (1 - ab(ly) / 220) : 0;
-      if (!compRim || st > compRim.strength) compRim = { localX: lx, strength: st, toneKey: tk, dark };
+      const st = inR && ab(ly) < 220 ? mn(1, amb * (tk === 'mono' ? .62 : 1)) * (1 - ab(ly) / 220) : 0;
+      (!compRim || st > compRim.strength) && (compRim = { localX: lx, strength: st, toneKey: tk, dark });
     }
     if (e.ctx && paintRim(e, inR, lx, ly, gradR, dark, tk, amb)) return;
     const setP = (k, cur, val) => (cur !== val ? (e.box.style.setProperty(k, val), val) : cur);
     e.px = setP(vx, e.px, inR ? `${lx.toFixed(1)}px` : '-9999px'); e.py = setP(vy, e.py, inR ? `${ly.toFixed(1)}px` : '-9999px');
   };
-  gM(() => {
-    const bMax = dark ? 280 : 260, bGrad = dark ? 240 : 220;
-    for (const e of pB) drawEntry(e, bMax, bGrad, '--ag-px', '--ag-py', 0);
-    if (oE) { drawEntry(oE, 120, 96, '--orch-px', '--orch-py', 10); sCrys?.(x, y); }
-  });
-  if (aRd) { dpx = x; dpy = y; } else rstP();
-  emitComp(compRim); armIdle();
+  gM(() => { const bMax = dark ? 280 : 260, bGrad = dark ? 240 : 220; pB.forEach((e) => drawEntry(e, bMax, bGrad, '--ag-px', '--ag-py', 0)); oE && (drawEntry(oE, 120, 96, '--orch-px', '--orch-py', 10), sCrys?.(x, y)); });
+  aRd ? (dpx = x, dpy = y) : rstP(); emitComp(compRim); armIdle();
 };
 const schedRaf = () => { if (!raf && isFn(G.requestAnimationFrame)) raf = requestAnimationFrame(flushPtr); };
 const clrRaf = () => { if (raf) { isFn(G.cancelAnimationFrame) && cancelAnimationFrame(raf); raf = 0; } };
@@ -505,29 +491,24 @@ const farRect = (e, d, px0 = ptr.x, py0 = ptr.y) => { const r = e?.rect; return 
 const farAll = (px0 = ptr.x, py0 = ptr.y) => rectAt > 0 && pB.every((e) => e.cl && farRect(e, 360, px0, py0)) && (!oE || (oE.cl && farRect(oE, 200, px0, py0)));
 const onPointerMove = (ev) => {
   if (dead() || isWB()) return;
-  const x = +ev.clientX, y = +ev.clientY;
-  ptr.x = x; ptr.y = y;
-  if (dragOff()) { pD = true; return; }
+  const x = +ev.clientX, y = +ev.clientY; ptr.x = x; ptr.y = y;
+  if (dragOff()) return void (pD = true);
   const now = pNow(), rimOn = isRimOn();
-  if (inSb(ev?.target, now)) { ptr.x = ptr.y = -9999; rstP(); if (rimOn && hasLitRim()) schedRaf(); else clrRaf(); onAct?.(now); return; }
-  if (rimOn && !raf) {
-    if (!pD && dpx > -9000 && ab(x - dpx) < 0.5 && ab(y - dpy) < 0.5) { onAct?.(now); return; }
-    const idleBoxes = !pD && !hasLitRim() && ((pB.length > 0 && farAll(x, y)) || (!pB.length && !oE && !getTrk() && cacheAt > 0 && now - cacheAt < 2500));
-    if (!idleBoxes) schedRaf();
-  }
+  if (inSb(ev?.target, now)) return void ((ptr.x = ptr.y = -9999), rstP(), rimOn && hasLitRim() ? schedRaf() : clrRaf(), onAct?.(now));
+  rimOn && !raf && (pD || dpx <= -9000 || ab(x - dpx) >= .5 || ab(y - dpy) >= .5) && (pD || hasLitRim() || !((pB.length && farAll(x, y)) || (!pB.length && !oE && !getTrk() && cacheAt > 0 && now - cacheAt < 2500))) && schedRaf();
   onAct?.(now);
 };
-const onLeave = alive(() => { if (!isWB()) { ptr.x = ptr.y = -9999; rstP(); schedRaf(); } });
-const onVis = alive(() => { if (isH()) hidRim(); else if (!isWB() && isRimOn() && ptrIn()) { drawAt = 0; rstP(); schedRaf(); } });
-const onWinBlur = alive(offRim), syncBusRects = alive(() => { if (canDraw() && !rectAt) rdRec(); });
+const onLeave = alive(() => !isWB() && ((ptr.x = ptr.y = -9999), rstP(), schedRaf()));
+const onVis = alive(() => isH() ? hidRim() : !isWB() && isRimOn() && ptrIn() && ((drawAt = 0), rstP(), schedRaf()));
+const onWinBlur = alive(offRim), syncBusRects = alive(() => canDraw() && !rectAt && rdRec());
 const ancOf = (a, b) => { if (!a || !b) return false; if (isFn(a.contains)) return a.contains(b); for (let c = b; c; c = c.parentElement) if (c === a) return true; return false; };
 const isRootT = (t, d, w) => !t || t === d || t === d?.documentElement || t === d?.body || t === w;
 const onScroll = alive((ev) => {
   const t = ev?.target, d = getDoc(), w = winOf(d);
-  if (t && !isRootT(t, d, w) && isP(t) && isSC(t)) { pD = true; gM(() => prOrp(0)); return; }
+  if (t && !isRootT(t, d, w) && isP(t) && isSC(t)) return (pD = true), gM(() => prOrp(0));
   if (!isRootT(t, d, w) && !pB.some((e) => ancOf(t, e?.box)) && !ancOf(t, oE?.box)) return;
   rstD(); if (!canDraw() || (!pB.length && !oE) || (!hasLitRim() && !oE && pB.every((e) => dis(e.box)))) return;
-  const bus = busOf(); if (bus?.measure) bus.measure('rim:rects', syncBusRects); schedRaf();
+  const bus = busOf(); bus?.measure && bus.measure('rim:rects', syncBusRects); schedRaf();
 });
 const ANIM_IGN = '.ag-cs-smooth-caret,[data-lexical-editor="true"],[contenteditable="true"],.ag-cs-crab,[data-testid="status-loading-spinner"]';
 const GEOM_TR = /^(?:width|height|(?:max|min)-(?:width|height)|padding|margin|border-(?:width|top-width|right-width|bottom-width|left-width|radius)|flex|grid|inset|top|left|right|bottom|transform|translate|scale)(?:-|$)/i;
@@ -537,13 +518,12 @@ const onAnimEnd = (ev) => {
   if (pName && (!GEOM_TR.test(pName) || /color/i.test(pName))) return;
   const t = ev?.target, d = getDoc();
   if (isRootT(t, d, null) || (t.nodeType !== undefined && t.nodeType !== 1) || t.classList?.contains?.('ag-cs-smooth-caret') || T(() => t.closest?.(ANIM_IGN))) return;
-  const hit = (b) => !!(b && (b === t || ancOf(t, b))), inB = (b) => !!(b && b !== t && ancOf(b, t));
-  const anyL = (it) => { for (const c of it) if (!dis(c) && (c === t || ancOf(t, c) || ancOf(c, t))) return true; return false; };
+  const hit = (b) => b && (b === t || ancOf(t, b)), inB = (b) => b && b !== t && ancOf(b, t), anyL = (it) => { for (const c of it) if (!dis(c) && (c === t || ancOf(t, c) || ancOf(c, t))) return true; return false; };
   let layHit = false;
   if (!pB.some((e) => hit(e?.box)) && !hit(oE?.box) && (pB.some((e) => inB(e?.box)) || inB(oE?.box) || !(layHit = anyL(laySzOffs.keys()) || anyL(layObsSet)))) return;
-  if (/border.*radius/i.test(pName)) { for (const e of pB) if (hit(e?.box)) e.br = -1; pD = true; }
+  /border.*radius/i.test(pName) && (pB.forEach((e) => hit(e?.box) && (e.br = -1)), (pD = true));
   const wakeOk = hasLitRim() || (ptrIn() && (layHit || /transform|translate|scale/i.test(pName) || !farAll()) && canDraw());
-  rstD(); if (wakeOk) wake();
+  rstD(); wakeOk && wake();
 };
 const invalidateGeometry = alive(() => { rstD(1); drawAt = 0; if (!offOrHide() && (ptrIn() || hasLitRim())) schedRaf(); });
 const bindEv = (m) => {

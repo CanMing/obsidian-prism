@@ -50,23 +50,10 @@ vi: 'Thu gọn|Mở rộng| dòng|Mục lục| lượt|Thu gọn bước|Đã th
 const UI_STRINGS = {};
 for (const k in UI_RAW) {
 const a = UI_RAW[k].split('|');
-UI_STRINGS[k] = {
-foldCode: (n) => `${a[0]} (${n}${a[2]})`,
-expandCode: (n) => `${a[1]} (${n}${a[2]})`,
-outlineBtn: a[3],
-outlineTitle: (n) => `${a[12] || a[3]} · ${n}${a[4]}`,
-foldSteps: a[5],
-foldedFeedback: (n) => (n > 0 ? `${a[6]}${n}${a[7]}` : a[8]),
-searchPlaceholder: a[9],
-emptyMatch: a[10],
-chapterBadge: a[11],
-};
+UI_STRINGS[k] = { foldCode: (n) => `${a[0]} (${n}${a[2]})`, expandCode: (n) => `${a[1]} (${n}${a[2]})`, outlineBtn: a[3], outlineTitle: (n) => `${a[12] || a[3]} · ${n}${a[4]}`, foldSteps: a[5], foldedFeedback: (n) => (n > 0 ? `${a[6]}${n}${a[7]}` : a[8]), searchPlaceholder: a[9], emptyMatch: a[10], chapterBadge: a[11] };
 }
 UI_STRINGS.zh = UI_STRINGS['zh-CN'];
-
-function isElementLike(n) {
-return Boolean(n && (n.nodeType === 1 || (n.nodeType === undefined && typeof n.tagName === 'string')));
-}
+const isElementLike = (n) => !!(n && (n.nodeType === 1 || (n.nodeType === void 0 && typeof n.tagName === 'string')));
 
 const L_MAP = [[/^(?:yue(?:$|[-])|zh-yue)|cantonese/, 'zh-CN'], [/^(?:zh-(?:tw|hant|hk|mo)|tw$|hant$)/, 'zh-TW'], [/^zh/, 'zh-CN'], [/^(?:ja|jp|japanese$)/, 'ja'], [/^(?:ko|kr|korean$)/, 'ko'], [/^(?:es|spanish$)/, 'es'], [/^(?:fr|french$)/, 'fr'], [/^(?:de|german$)/, 'de'], [/^(?:tr|turkish$|türkçe$|turkce$)/, 'tr'], [/^(?:vi|vietnamese$|tiếng việt$|tieng viet$)/, 'vi'], [/^(?:pt(?:-|$)|portuguese$|português$|portugues$)/, 'pt-BR']];
 function normEnhLang(r) {
@@ -76,17 +63,11 @@ for (const [re, c] of L_MAP) if (re.test(l)) return c;
 return 'en';
 }
 
-function resolveLocalePack(langRaw) {
-return UI_STRINGS[normEnhLang(langRaw)] || UI_STRINGS.en;
-}
+const resolveLocalePack = (l) => UI_STRINGS[normEnhLang(l)] || UI_STRINGS.en;
 
 function isEditableElement(el) {
-if (!el) return false;
-const tag = String(el.tagName || '').toUpperCase();
-if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-if (el.getAttribute?.('contenteditable') === 'true' || el.isContentEditable === true) return true;
-if (el.closest?.('[contenteditable="true"], input, textarea, select, [role="textbox"]')) return true;
-return false;
+const t = el && String(el.tagName || '').toUpperCase();
+return !!(el && (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || ga(el, 'contenteditable') === 'true' || el.isContentEditable || cl(el, '[contenteditable="true"],input,textarea,select,[role="textbox"]')));
 }
 
 const ga = (e, k) => e?.getAttribute?.(k);
@@ -1034,12 +1015,14 @@ else { const now = getNow(); if (!checkConvRunning() || now - lastOlStreamAt >= 
 }
 
 let cachedFiberKey = '';
+const hostBr = () => G.__agHostBridge;
 function readReactFiber(el) {
 if (!el || typeof el !== 'object') return null;
+const hb = hostBr();
+if (hb?.getFiber) return hb.getFiber(el);
 if (cachedFiberKey && el[cachedFiberKey]) return el[cachedFiberKey];
-const ks = Object.keys(el);
-for (let i = 0; i < ks.length; i++) { const k = ks[i]; if (k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$')) { cachedFiberKey = k; return el[k]; } }
-return null;
+const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$') || x.startsWith('__reactInternalInstance$'));
+return k ? el[(cachedFiberKey = k)] : null;
 }
 function isPermOptionSelected(optEl) {
 if (!optEl) return false;
@@ -1094,7 +1077,7 @@ for (const rid of v.activeRootIds) if (rid != null) seenIds.add(String(rid));
 let ids = af(seenIds);
 if (ids.length) {
 try {
-const st = G.__agPrismBorealisModules?.userProfile?.getCachedStore?.(targetDoc)?.getState?.();
+const st = (hostBr()?.getStore?.(targetDoc) || G.__agPrismBorealisModules?.userProfile?.getCachedStore?.(targetDoc))?.getState?.();
 const sums = st?.trajectorySummaries?.summaries;
 if (sums && typeof sums === 'object') {
 const cid = String(st.conversation?.convoState?.cascadeId || st.conversation?.cascadeId || '').trim();
@@ -1135,7 +1118,7 @@ latestFiberProbe = myFiberProbe;
 const activeOvRun = new Set();
 const isOvVis = (el) => !!(isLive(el) && !el.hidden && ga(el, 'aria-hidden') !== 'true' && ga(el, 'data-state') !== 'closed' && !ha(el, 'data-ending-style') && el.style?.display !== 'none' && el.style?.visibility !== 'hidden' && !/(?:^|\s)(?:hidden|invisible|opacity-0|pointer-events-none)(?:\s|$)/.test(el.className || ''));
 const AMB_SEL = '[data-testid="subagent-node"],[data-testid="running-row"],[data-testid="background-task-row"],[data-testid="step-plan"],[data-testid="overview-panel"],[data-ag-cs-overview-shell="1"]';
-const isBorealisTheme = () => { const id = ga(dE(), 'data-ag-theme-id'); return !!(id && id !== 'classic'); };
+const isBorealisTheme = () => { const hb = hostBr(); return hb?.isExternalTheme ? hb.isExternalTheme(doc) : !!(ga(dE(), 'data-ag-theme-id') && ga(dE(), 'data-ag-theme-id') !== 'classic'); };
 let hadAmbMarks = true, hadRemIcons = true;
 function syncAmb(force = false, scanScopes = null, isO = false, inc = false, addSc = null) {
 if (isDead() || !doc?.querySelectorAll) return;

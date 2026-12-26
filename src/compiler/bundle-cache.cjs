@@ -532,7 +532,8 @@ function createBundleCache({
 
     if (cachePath && deferCacheWrite && _warmBaseCache.basePrefix && _warmBaseCache.statSig) {
       try {
-        if (io.getBundleSourceStatSig() === _warmBaseCache.statSig) {
+        const curStatSig = `${io.getBundleSourceStatSig()}|hb:${templates.getHostBridgeSig?.() || ''}`;
+        if (curStatSig === _warmBaseCache.statSig) {
           const codeHash = _warmBaseCache.codeHash;
           const bootCfgJson = buildBootCfgJson(codeHash);
           const expr = _warmBaseCache.basePrefix + bootCfgJson + _warmBaseCache.baseSuffix;
@@ -599,7 +600,7 @@ function createBundleCache({
           if (lookup.baseTemplate) {
             try {
               _warmBaseCache = {
-                statSig: lookup.statSig || io.getBundleSourceStatSig(),
+                statSig: `${lookup.statSig || io.getBundleSourceStatSig()}|hb:${templates.getHostBridgeSig?.() || ''}`,
                 sourceHash,
                 ...lookup.baseTemplate,
               };
@@ -687,7 +688,7 @@ function createBundleCache({
       if (baseForDisk) {
         try {
           _warmBaseCache = {
-            statSig: io.getBundleSourceStatSig(),
+            statSig: `${io.getBundleSourceStatSig()}|hb:${templates.getHostBridgeSig?.() || ''}`,
             sourceHash,
             ...baseForDisk,
           };
