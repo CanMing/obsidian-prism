@@ -19,6 +19,7 @@ export { buildUsageDiskCacheSerialized };
 import { assertNotSymlinkSync, assertNotSymlinkAsync, writeFileAtomicSync, writeFileAtomicAsync } from './fs-atomic.mjs';
 import { normalizeUsageScopeKey, resolveUsageScopeKey, sanitizeUsageRecord, hasRealUsageRecord } from './telemetry-scope.mjs';
 import { hasAnyLocalConversationFile, resolveParentRefWorkspace } from './telemetry-rollup-helpers.mjs';
+import { clearTranscriptCursorCache } from './transcript-incremental-cursor.mjs';
 
 const require = createRequire(import.meta.url);
 const { resolveTrustedWindowsGeminiRootJunction } = require('../utils/fs-safe.cjs');
@@ -259,6 +260,7 @@ export function releaseIdleTelemetry(tel, force = false) {
   tel._usageForceFullSnapshot = false;
   tel._usageWalStats = null;
   tel._usageLastFlushedHash = '';
+  clearTranscriptCursorCache();
   for (const svc of targets) {
     if (!svc) continue;
     try {
