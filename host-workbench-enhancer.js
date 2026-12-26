@@ -940,7 +940,38 @@ function closeNavOutline() {
 cOOR(); cHOT(); outlineOpen = false;
 if (olPop) mut(() => { ra(olPop, 'data-open'); olPop.hidden = true; });
 }
+const MIN_OUTLINE_TURNS = 4;
 const hasBaseAttr = (el) => !!(el && (ha(el, 'data-base-ui-tooltip-trigger') || ha(el, 'data-trigger-disabled') || ha(el, 'data-turn-index')));
+function countNavTurns(rail) {
+if (!rail) return 0;
+const dots = af(qa(rail, S_NT));
+let n = dots.length;
+for (let i = 0; i < dots.length; i++) {
+const m = parseTurnDotMeta(dots[i]);
+if (m.total > n) n = m.total;
+if (m.turn > n) n = m.turn;
+}
+if (n >= MIN_OUTLINE_TURNS) return n;
+const conv = cl(rail, S_CV) || findPrimaryConvView();
+return mX(n, getMountedUserTurns(conv).length);
+}
+function syncRailTrig(rail) {
+if (!rail || !isLive(rail)) return null;
+let trigBtn = qs(rail, S_TRIG) || null;
+if (countNavTurns(rail) < MIN_OUTLINE_TURNS) {
+if (trigBtn) mut(() => trigBtn.remove());
+if (outlineOpen && (!actRail || actRail === rail)) closeNavOutline();
+return null;
+}
+if (!trigBtn && doc.createElement && rail.appendChild) {
+trigBtn = markOwn(mkBtn('ag-cs-nav-outline-trigger', '☰'), false);
+sa(trigBtn, 'aria-label', getStrings().outlineBtn || 'Outline');
+trigBtn.addEventListener('pointerenter', () => schOO(rail), { passive: true });
+trigBtn.addEventListener('click', (ev) => { ev?.stopPropagation?.(); outlineOpen ? closeNavOutline() : openNavOutline(rail); });
+mut(() => rail.appendChild(trigBtn));
+}
+return trigBtn;
+}
 function syncNavRails(addSc = null, inc = false) {
 if (isDead() || !doc?.querySelectorAll) return;
 pruneUnsubs(nrUns, false, bRails);
@@ -949,14 +980,6 @@ for (let i = 0; i < rails.length; i++) {
 const rail = rails[i];
 if (bRails.has(rail) || !isFn(rail.addEventListener)) continue;
 bRails.add(rail);
-let trigBtn = qs(rail, S_TRIG) || null;
-if (!trigBtn && doc.createElement && rail.appendChild) {
-trigBtn = markOwn(mkBtn('ag-cs-nav-outline-trigger', '☰'), false);
-sa(trigBtn, 'aria-label', getStrings().outlineBtn || 'Outline');
-trigBtn.addEventListener('pointerenter', () => schOO(rail), PO);
-trigBtn.addEventListener('click', (ev) => { ev?.stopPropagation?.(); outlineOpen ? closeNavOutline() : openNavOutline(rail); });
-mut(() => rail.appendChild(trigBtn));
-}
 let lHT = null, lHAt = 0, lHTy = '', bEl = null, bAt = -1, bCnt = -1, bHit = false;
 const hKind = new WeakMap();
 const kindOf = (t) => {
@@ -986,6 +1009,7 @@ if (outlineOpen && doc.activeElement !== olInp) { if (onGrp || k === 3) closeNav
 return;
 }
 if (outlineOpen && actRail === rail && isLive(olPop)) { cHOT(); return; }
+if (countNavTurns(rail) < MIN_OUTLINE_TURNS) return;
 if (!isGrpCardVis()) schOO(rail);
 };
 const onLeave = (ev) => {
@@ -994,8 +1018,9 @@ lHT = null; lHTy = ''; schHO();
 };
 const evs = [['pointerenter', onHov], ['pointerover', onHov], ['pointerleave', onLeave]];
 for (const [t, f] of evs) rail.addEventListener(t, f, PO);
-nrUns.push({ el: rail, unsub: () => { try { for (const [t, f] of evs) rail.removeEventListener(t, f, PO); trigBtn?.remove?.(); } catch {} } });
+nrUns.push({ el: rail, unsub: () => { try { for (const [t, f] of evs) rail.removeEventListener(t, f, PO); qs(rail, S_TRIG)?.remove?.(); } catch {} } });
 }
+for (let i = 0; i < nrUns.length; i++) syncRailTrig(nrUns[i].el);
 if (outlineOpen && isLive(olPop)) {
 if (isGrpCardVis() && doc.activeElement !== olInp) closeNavOutline();
 else { const now = getNow(); if (!checkConvRunning() || now - lastOlStreamAt >= 200) { lastOlStreamAt = now; rndOlList(); } }

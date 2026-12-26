@@ -623,6 +623,7 @@ const CONTEXT_MENU_REMOVE_EXPRESSION = `(() => {
   try { document.getElementById?.('ag-prism-ctx-menu-css')?.remove?.(); } catch {}
   try { document.getElementById?.('ag-prism-share-card-css')?.remove?.(); } catch {}
   try { document.querySelectorAll?.('.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-prism-share-backdrop,[data-ag-prism-ctx-menu="1"],[data-ag-prism-turn-btn],[data-ag-prism-turn-bar="1"],.ag-prism-turn-bar-menu')?.forEach?.((n) => n.remove()); } catch {}
+  try { document.documentElement?.removeAttribute?.('data-ag-cs-ctx-open'); document.querySelectorAll?.('[data-ag-cs-pill-suppressed]')?.forEach?.((n) => n.removeAttribute?.('data-ag-cs-pill-suppressed')); } catch {}
   try {
     const portal = document.getElementById?.('ag-prism-overlay-portal');
     if (portal && (typeof portal.childElementCount === 'number' ? portal.childElementCount === 0 : Array.isArray(portal.children) && portal.children.length === 0)) portal.remove();

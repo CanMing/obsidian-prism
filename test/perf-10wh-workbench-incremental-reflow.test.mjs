@@ -591,8 +591,9 @@ test('10WH workbench-enhancer: functional parity across full mount, streaming co
       ctl.sync({ l: true, dirtyAddedRoots: [slot], activeConv: conv.cv });
       assert.equal(posted.length, 1, 'Sidecar iframe mounted via dirtyAddedRoots receives theme-change');
 
-      // Dynamic conversation-navigator added via dirtyAddedRoots
+      // Dynamic conversation-navigator added via dirtyAddedRoots (>= 4 turns to mount outline trigger)
       const nav = env.mkEl('nav', { 'data-testid': 'conversation-navigator' });
+      for (let d = 1; d <= 4; d++) nav.appendChild(env.mkEl('button', { 'data-testid': 'conversation-navigator-turn', 'aria-label': `Turn ${d} of 4` }));
       env.body.appendChild(nav);
       ctl.sync({ l: true, dirtyAddedRoots: [nav], activeConv: conv.cv });
       assert.ok(nav.querySelector('.ag-cs-nav-outline-trigger'), 'Navigator rail gets outline trigger');
@@ -784,6 +785,7 @@ test('10WH harsh condition 4: container teardown & remount invalidates stale cac
     const postedB = [];
     frameB.contentWindow = { postMessage: (msg) => postedB.push(msg) };
     const navB = env.mkEl('nav', { 'data-testid': 'conversation-navigator' });
+    for (let d = 1; d <= 4; d++) navB.appendChild(env.mkEl('button', { 'data-testid': 'conversation-navigator-turn', 'aria-label': `Turn ${d} of 4` }));
     const menuB = env.mkEl('div', { 'data-testid': 'permissions-menu' });
     const optB = env.mkEl('div', { 'data-testid': 'permissions-preset-option-new', 'aria-checked': 'true' });
     menuB.appendChild(optB);
