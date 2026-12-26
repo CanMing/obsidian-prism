@@ -84,7 +84,7 @@ out.palette === 'claude' && (out.palette = 'warm');
 out[K_PM] = normPerfMode(out[K_PM]);
 out[K_HL] = out.homeMode = pickOf(out[K_HL] ?? out.homeMode, 'classic|off', 'studio');
 out[K_AI] = String(out[K_AI] ?? '100');
-for (const s of spB('palette:host|warm:obsidian;themeOverride:dark|light:auto;motionLevel:off|subtle|standard:ultra;targetFps:60|120|native:180;telemetryModule:on|off:auto;effortSliderModule:on|off:auto;hostLocalization:on|off:auto;thoughtTranslate:machine|ai:off;accentTone:cobalt|iris|amber|mono:follow;cornerStyle:sharp|soft:balanced;chatFont:system-sans|noto-sans|inter|harmony|custom:default;uiFontSize:12px|14px|16px:default;codeFont:jetbrains|cascadia|sfmono|custom:default;ambientIntensity:0|35|70:100;darkAura:balanced|vivid:subtle', ';')) { const [k, v, d] = spB(s, ':'); out[k] = pickOf(out[k], v, d); }
+for (const s of spB('palette:host|warm:obsidian;themeOverride:dark|light:auto;motionLevel:off|subtle|standard:ultra;targetFps:60|120|native:180;telemetryModule:on|off:auto;effortSliderModule:on|off:auto;hostLocalization:on|off:auto;thoughtTranslate:machine|ai:off;accentTone:cobalt|iris|amber|mono:follow;cornerStyle:sharp|soft:balanced;chatFont:system-sans|noto-sans|inter|harmony|custom:default;uiFontSize:12px|14px|16px|18px:default;codeFont:jetbrains|cascadia|sfmono|custom:default;ambientIntensity:0|35|70:100;darkAura:balanced|vivid:subtle', ';')) { const [k, v, d] = spB(s, ':'); out[k] = pickOf(out[k], v, d); }
 for (const [bKey, sKey, isB] of ALIAS_PAIRS) if (isB) { const on = !isOff(out[bKey] !== undefined ? out[bKey] : out[sKey]); out[bKey] = on; out[sKey] = toOnOff(on); }
 out.homeGlow === undefined && out.homeRipple === false && (out.homeGlow = false);
 out[K_PS] = out.promptStyle = (out[K_PS] ?? out.promptStyle) === 'host' ? 'host' : 'studio';
@@ -96,7 +96,7 @@ BT_KEYS.forEach((k) => { out[k] = !isOff(out[k]); });
 ['chatFontCustom', 'codeFontCustom'].forEach((k) => { out[k] = isS(out[k]) ? out[k].replace(/[\0\r\n]/g, '').slice(0, 160) : ''; });
 [...ONOFF_STR_KEYS.slice(2, 4), K_SIF].forEach((k) => { out[k] = toOnOff(!isOff(out[k])); });
 out[K_PP] = normPeriodicPicker(out[K_PP]);
-for (const s of spB('lightPreset:alabaster:crystal;darkAuraStyle:neon:prism;thoughtTrigger:expand:preload;scrollBottomMotion:instant:smooth;thoughtView:bilingual:immersive;linkTarget:external:builtin;updateChannel:beta:stable;telemetryQuotaMode:both:compact;telemetryVialMode:bar:vial', ';')) { const [k, a, b] = spB(s, ':'); out[k] = out[k] === a ? a : b; }
+for (const s of spB('lightPreset:alabaster:crystal;darkAuraStyle:neon:prism;chatFontWeight:medium:standard;thoughtTrigger:expand:preload;scrollBottomMotion:instant:smooth;thoughtView:bilingual:immersive;linkTarget:external:builtin;updateChannel:beta:stable;telemetryQuotaMode:both:compact;telemetryVialMode:bar:vial', ';')) { const [k, a, b] = spB(s, ':'); out[k] = out[k] === a ? a : b; }
 const rl = (x) => { const t = x !== 'auto' && isS(x) ? x.trim() : ''; return t && /^yue|cantonese/i.test(t) ? 'zh-CN' : t; }, rawLang = rl(out.language) || rl(out.lang);
 rawLang && (out.language = out.lang = rawLang);
 return out;
@@ -190,7 +190,7 @@ return incS(spB('sidebarCompact|smoothCaret|contextMenu'), k) && isS(base[k]) ? 
 
 const routeConfigDirtyFlags = (prevCfg, nextCfg, patch) => {
 dirtyFlags.g = true;
-for (const e of spB('tcr:performanceMode|batterySaver|themeId;tc:accentTone;cr:motionLevel|ignoreReducedMotion|language;t:themeOverride|palette|lightPreset|ambientIntensity|darkAura|darkAuraStyle|cornerStyle|chatFont|chatFontCustom|uiFontSize|codeFont|codeFontCustom|codeLigatures;c:composerRestyle|composerPrismRim|placeholderStyle|mascot|smoothCaret|telemetryModule;r:homeLayout|homeRipple|homeGlow|convRipple;s:sidebarRestyle|sidebarCompact|sidebarNavFold;l,tk:thoughtTranslate|thoughtTrigger|thoughtView', ';')) {
+for (const e of spB('tcr:performanceMode|batterySaver|themeId;tc:accentTone;cr:motionLevel|ignoreReducedMotion|language;t:themeOverride|palette|lightPreset|ambientIntensity|darkAura|darkAuraStyle|cornerStyle|chatFont|chatFontCustom|chatFontWeight|uiFontSize|uiFont|uiFontCustom|codeFont|codeFontCustom|codeLigatures;c:composerRestyle|composerPrismRim|placeholderStyle|mascot|smoothCaret|telemetryModule;r:homeLayout|homeRipple|homeGlow|convRipple;s:sidebarRestyle|sidebarCompact|sidebarNavFold;l,tk:thoughtTranslate|thoughtTrigger|thoughtView', ';')) {
 const [fs, ks] = spB(e, ':');
 if (spB(ks).some((k) => prevCfg[k] !== nextCfg[k] || O.hasOwn(patch, k))) for (const f of incS(fs, ',') ? spB(fs, ',') : fs) dirtyFlags[f] = true;
 }
@@ -711,7 +711,7 @@ const html = de(); if (!html) return;
 const lang = getLang(), natL = readNatI18n(), mLv = getMotLvl(), pm = effPm(), themeOv = thOv(), thStr = isDarkTheme() ? 'dark' : 'light';
 const tel = getTelemetryMode(), cn = getCornerStyle(), cf = cfg.codeFont || 'default', lig = isOn(cfg.codeLigatures) ? '1' : '0', igRm = !!cfg.ignoreReducedMotion, tvOn = getThoughtTranslateMode() !== 'off', tv = tvOf(), scOn = isCaretOn(), om = onOffMode('omniModule'), lt = ltOf(), vm = vmOf();
 const tc = telCfg(), csV = ['1', thStr, themeOv, getEffPal(), getLightPreset(), mLv, pm, getTargetFps(), tel, tc[0], aoMode('effortSliderModule'), onOffMode('effortMemory'), getThoughtTranslateMode(), getAccentTone(), cn, cfg.scrollBottomMotion, cf, lig, String(getAmbientFloat()), cfg.darkAura, cfg.darkAuraStyle, cfg[K_HL], cfg.composer, cfg.logoInk === 'foreground' ? 'foreground' : 'accent', cfg.sidebar, toOnOff(cfg.sidebarCompact), cfg.sidebarNavFold, lang, tc[1], tc[2], tc[3], vm, vm];
-const mtKey = [lang, cfg.chatFont, cfg.chatFontCustom, cfg.uiFontSize, cf, cfg.codeFontCustom, lig, cn, +isCompOn(), pm].join('|');
+const mtKey = [lang, cfg.chatFont, cfg.chatFontCustom, cfg.chatFontWeight, cfg.uiFontSize, cfg.uiFont, cfg.uiFontCustom, cf, cfg.codeFontCustom, lig, cn, +isCompOn(), pm].join('|');
 const rootSig = [csV, mtKey, natL, om, lt, cfg.sidebarStudio, +igRm, +isBatterySavingActive(), +tvOn, tv, +scOn, +isExtTheme(), +(cfg[K_SRST] !== false), +ha(html, BLUR_ATTR), +ha(html, 'data-ag-pp-open'), +!!D.hidden, cfg.customCss || ''].join('|');
 if (!forceAbsorbed && rootSig === lastRootSig && ga(html, 'data-ag-cs-style') === '1') { syncAbsorbedModules(false); return; }
 lastRootSig = rootSig;

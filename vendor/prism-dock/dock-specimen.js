@@ -169,9 +169,9 @@
   }
 
   function renderTypeSpecimen(ctx,opts={}){
-    const o=O(opts)?opts:{},sz=String(o.uiFontSize||'default'),px=sz==='12px'?'12px':(sz==='16px'?'16px':'14px');
-    return mk(ctx,'div',{class:'swiss-type-plate',style:{'--swiss-type-sz':px},attrs:{'data-testid':'prism-type-specimen'}},[
-      sp(ctx,'swiss-type-sample',{text:`${tx(ctx,'swTypeSample','Type Specimen')} \u00b7 ${px}`}),
+    const o=O(opts)?opts:{},sz=String(o.uiFontSize||'default'),px=/^(?:12|14|16|18)px$/.test(sz)?sz:'14px',med=o.chatFontWeight==='medium';
+    return mk(ctx,'div',{class:'swiss-type-plate',style:{'--swiss-type-sz':px},attrs:{'data-testid':'prism-type-specimen','data-font-weight':med?'medium':'standard'}},[
+      sp(ctx,'swiss-type-sample',{text:`${tx(ctx,'swTypeSample','Type Specimen')} \u00b7 ${px}${med?' \u00b7 450':''}`,style:{fontWeight:med?'700':'500'}}),
       sp(ctx,'swiss-type-code',{text:'!== => 01:28',style:{fontVariantLigatures:o.ligatures?'common-ligatures contextual':'none'}}),
     ]);
   }

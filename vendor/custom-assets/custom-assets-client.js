@@ -140,6 +140,12 @@
         `${uiStack ? 'html[data-ag-cs-style],' : ''}${uiTargets}{font-family:${uiStack ? resolvedFont : defaultFont};}`,
         `html[data-ag-cs-style] :where(button,input,select,textarea):where(:not(.codicon):not([class*="codicon-"]):not(.octicon):not([data-icon-font])){font-family:${uiStack ? resolvedFont : 'var(--ag-prism-ui-font,inherit)'};}`
       );
+      if (uiStack) {
+        const bw = conf.chatFontWeight === 'medium' ? '450' : '400';
+        rules.push(
+          `html[data-ag-cs-style] body[data-agy-font]{font-variation-settings:normal !important;font-weight:${bw};--font-weight-normal:${bw};}`
+        );
+      }
       if (!chatStack) {
         const chatFont = uiStack
           ? 'var(--ag-prism-chat-font,var(--ag-prism-ui-font-resolved)) !important'
