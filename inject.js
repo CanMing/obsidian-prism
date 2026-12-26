@@ -131,32 +131,20 @@ async function evalRuntimeChannelsOnEntry(entry, items, probe = null) {
     }
   }
 }
-async function syncEntryNewDocScript(entry, prop, source) {
-  if (entry[prop]) {
-    const rmOk = await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry[prop] }).then(() => true, () => false);
-    if (!rmOk && !source) return entry[prop];
-    if (rmOk) entry[prop] = null;
-  }
-  if (!source) return null;
-  const add = await entry.session.send('Page.addScriptToEvaluateOnNewDocument', { source }).catch(() => null);
-  if (add && add.identifier) entry[prop] = add.identifier;
-  return entry[prop];
-}
-async function syncRuntimeChannelScriptsOnEntry(entry, items) {
-  for (const item of items) {
-    await syncEntryNewDocScript(entry, item.scriptKey, item.expr && item.enabled ? item.expr : '');
-  }
-}
+const { runWithConcurrency, buildCh1NewDocPlanLocal, syncEntryNewDocScript, syncCh1NewDocOnEntry, syncRuntimeChannelScriptsOnEntry } = require(path.join(__dirname, 'src', 'cdp', 'inject-broadcast-helpers.cjs'));
 async function clearAllEntryScripts(entry, mod = cdpMod) {
   const regKeys = Array.isArray(mod?.CHANNEL_REGISTRY)
     ? mod.CHANNEL_REGISTRY.map((c) => c?.fields?.scriptField).filter(Boolean)
     : ['omniScriptId', 'sidebarScriptId', 'hostI18nScriptId', 'thoughtScriptId', 'inlineDiffScriptId', 'periodicPickerScriptId', 'mascotScriptId'];
-  for (const key of ['scriptId', ...regKeys]) {
+  for (const key of ['scriptId', 'bootCfgScriptId', ...regKeys]) {
     if (entry[key]) {
       await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry[key] }).catch(() => {});
       entry[key] = null;
     }
+    if (Object.prototype.hasOwnProperty.call(entry, `${key}__h`)) entry[`${key}__h`] = '';
   }
+  entry.lastCh1NewDocCoreHash = entry.lastCh1NewDocBootHash = entry.lastCh1NewDocHash = '';
+  entry._ch1NewDocSession = null;
   entry.hostI18nMounted = false;
   for (const ch of getRuntimeRegistryChannels(mod)) {
     if (ch.fields?.mountedField) entry[ch.fields.mountedField] = false;
@@ -356,8 +344,9 @@ function createFastConfigRefreshBroadcaster({
     }
     const canFastRefresh = typeof buildRefresh === 'function';
     const baseRefreshExpr = canFastRefresh ? buildRefresh() : null;
-    for (const entry of attached.values()) {
-      if (!entry || entry.session.closed) continue;
+    const ch1NewDocPlan = buildCh1NewDocPlanLocal(rtCdp || cdpMod, expr);
+    const activeEntries = [...attached.values()].filter((entry) => entry && !entry.session.closed);
+    await runWithConcurrency(activeEntries, 8, async (entry) => {
       try {
         await ensureSidebarBinding(entry.session, entry, cfgNow);
         await ensurePartitionsBinding(entry.session, entry, cfgNow);
@@ -398,7 +387,7 @@ function createFastConfigRefreshBroadcaster({
               await rmPartBind(entry.session, entry, partitionsBinding);
               entry.inlineDiffMounted = false;
               entry.inlineDiffSkipped = true;
-              continue;
+              return;
             }
             await ensurePartitionsBinding(entry.session, entry, cfgNow);
             if (omniEnabled && omniExpr) await entry.session.evaluate(omniExpr).catch(() => {});
@@ -439,18 +428,21 @@ function createFastConfigRefreshBroadcaster({
           }
         }
         if (!(fast && fast.refreshed && fast.skippedStale)) {
-          for (const [k, s] of [
-            ['scriptId', expr], ['omniScriptId', omniEnabled && omniExpr ? omniExpr : ''],
-            ['sidebarScriptId', sidebarEnabled && sidebarExpr ? sidebarExpr : ''], ['hostI18nScriptId', hostI18nExpr && hostI18nEnabled ? hostI18nExpr : ''],
-            ['thoughtScriptId', thoughtExpr && thoughtEnabled ? thoughtExpr : ''],
-            ['periodicPickerScriptId', periodicPickerExpr && periodicPickerEnabled ? periodicPickerExpr : ''],
-            ['mascotScriptId', mascotExpr && mascotEnabled ? mascotExpr : ''],
-          ]) await syncEntryNewDocScript(entry, k, s);
-          if (await syncEntryNewDocScript(entry, 'inlineDiffScriptId', inlineDiffExpr || '')) entry.lastInlineDiffHash = inlineDiffHash;
-          if (runtimeChannelItems.length) await syncRuntimeChannelScriptsOnEntry(entry, runtimeChannelItems);
+          await Promise.all([
+            syncCh1NewDocOnEntry(entry, ch1NewDocPlan),
+            ...[
+              ['omniScriptId', omniEnabled && omniExpr ? omniExpr : ''],
+              ['sidebarScriptId', sidebarEnabled && sidebarExpr ? sidebarExpr : ''], ['hostI18nScriptId', hostI18nExpr && hostI18nEnabled ? hostI18nExpr : ''],
+              ['thoughtScriptId', thoughtExpr && thoughtEnabled ? thoughtExpr : ''],
+              ['periodicPickerScriptId', periodicPickerExpr && periodicPickerEnabled ? periodicPickerExpr : ''],
+              ['mascotScriptId', mascotExpr && mascotEnabled ? mascotExpr : ''],
+            ].map(([k, s]) => syncEntryNewDocScript(entry, k, s)),
+            syncEntryNewDocScript(entry, 'inlineDiffScriptId', inlineDiffExpr || '').then((id) => { if (id) entry.lastInlineDiffHash = inlineDiffHash; }),
+            runtimeChannelItems.length ? syncRuntimeChannelScriptsOnEntry(entry, runtimeChannelItems) : Promise.resolve(),
+          ]);
         }
       } catch {}
-    }
+    });
   };
 }
 
@@ -506,7 +498,7 @@ async function injectOnce() {
     mascotEnabled && typeof buildMascotChannelExpression === 'function'
       ? buildMascotChannelExpression(cfgNow, PERIODIC_PICKER_CACHE_OPTS)
       : '';
-  for (const page of targets) {
+  await runWithConcurrency(targets, 8, async (page) => {
     let session = null;
     try {
       session = await CdpSession.connect(page.webSocketDebuggerUrl);
@@ -514,46 +506,22 @@ async function injectOnce() {
       const extraChecks = [];
       if (!mascotExpr && !mascotEnabled && MASCOT_REMOVE_EXPRESSION) extraChecks.push(['mascot', '__agDualMascotRig']);
       if (!periodicPickerExpr && !periodicPickerEnabled && PERIODIC_PICKER_REMOVE_EXPRESSION) extraChecks.push(['periodicPicker', '__agPrismPeriodicPicker']);
-      const probedActive = await applyRuntimeChannelsOnce(session, cdpMod, cfgNow, PERIODIC_PICKER_CACHE_OPTS, extraChecks);
-      if (settingsExpr) {
-        await session.evaluate(settingsExpr).catch(() => {});
-      }
-      if (mascotExpr) {
-        await session.evaluate(mascotExpr).catch(() => {});
-      } else if (!mascotEnabled && MASCOT_REMOVE_EXPRESSION && (!probedActive || probedActive.mascot)) {
-        await session.evaluate(MASCOT_REMOVE_EXPRESSION).catch(() => {});
-      }
-      if (omniExpr) {
-        await session.evaluate(omniExpr).catch(() => {});
-      }
-      if (sidebarExpr) {
-        await session.evaluate(sidebarExpr).catch(() => {});
-      }
-      if (hostI18nExpr) {
-        await session.evaluate(hostI18nExpr).catch(() => {});
-      } else if (HOST_I18N_REMOVE_EXPRESSION) {
-        await session.evaluate(HOST_I18N_REMOVE_EXPRESSION).catch(() => {});
-      }
-      if (thoughtExpr) {
-        await session.evaluate(thoughtExpr).catch(() => {});
-      } else if (THOUGHT_REMOVE_EXPRESSION) {
-        await session.evaluate(THOUGHT_REMOVE_EXPRESSION).catch(() => {});
-      }
-      if (inlineDiffExpr) {
-        await session.evaluate(inlineDiffExpr).catch(() => {});
-      }
-      if (periodicPickerExpr) {
-        await session.evaluate(periodicPickerExpr).catch(() => {});
-      } else if (!periodicPickerEnabled && PERIODIC_PICKER_REMOVE_EXPRESSION && (!probedActive || probedActive.periodicPicker)) {
-        await session.evaluate(PERIODIC_PICKER_REMOVE_EXPRESSION).catch(() => {});
-      }
+      const [probedActive] = await Promise.all([
+        applyRuntimeChannelsOnce(session, cdpMod, cfgNow, PERIODIC_PICKER_CACHE_OPTS, extraChecks),
+        ...[settingsExpr, mascotExpr, omniExpr, sidebarExpr, hostI18nExpr || HOST_I18N_REMOVE_EXPRESSION, thoughtExpr || THOUGHT_REMOVE_EXPRESSION, inlineDiffExpr, periodicPickerExpr]
+          .filter(Boolean).map((e) => session.evaluate(e).catch(() => {})),
+      ]);
+      const cleanups = [];
+      if (!mascotExpr && !mascotEnabled && MASCOT_REMOVE_EXPRESSION && (!probedActive || probedActive.mascot)) cleanups.push(session.evaluate(MASCOT_REMOVE_EXPRESSION).catch(() => {}));
+      if (!periodicPickerExpr && !periodicPickerEnabled && PERIODIC_PICKER_REMOVE_EXPRESSION && (!probedActive || probedActive.periodicPicker)) cleanups.push(session.evaluate(PERIODIC_PICKER_REMOVE_EXPRESSION).catch(() => {}));
+      if (cleanups.length) await Promise.all(cleanups);
       log(`[✓] ${shortTitle(page)} (obsidian-prism ${res.version} · 状态: ${res.status})`);
     } catch (err) {
       log(`[!] 跳过异常窗口 ${shortTitle(page)}: ${err.message}`);
     } finally {
       if (session) session.close();
     }
-  }
+  });
 }
 
 function isAlive(pid) {
@@ -1265,14 +1233,8 @@ async function watch() {
         log(`[!] 读取文件失败: ${err.message}`);
         return;
       }
-      let n = 0;
-      for (const entry of attached.values()) {
-        if (!entry) continue;
-        try {
-          await apply(entry);
-          n++;
-        } catch {}
-      }
+      const reloadRes = await runWithConcurrency([...attached.values()].filter(Boolean), 8, (entry) => apply(entry));
+      const n = reloadRes.filter((r) => r.status === 'fulfilled').length;
       log(`[↻] ${filename} 已变更，已热更新 ${n} 个窗口`);
     }, 180);
   });
