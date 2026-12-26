@@ -531,3 +531,30 @@ test('8-window broadcast with 2 failing/half-open windows isolates faults via Pr
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('REMOVE_EXPRESSION deletes __agPrismBootCore from both window and globalThis', () => {
+  const cdp = freshRequireCdp();
+  const noopEl = {
+    style: { removeProperty() {} },
+    attributes: [],
+    classList: { remove() {}, length: 0 },
+    removeAttribute() {},
+    remove() {},
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    querySelectorAll: () => [],
+  };
+  const ctx = {
+    document: {
+      documentElement: noopEl,
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    },
+    __agPrismBootCore: () => {},
+  };
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  vm.runInNewContext(cdp.REMOVE_EXPRESSION, ctx);
+  assert.equal('__agPrismBootCore' in ctx, false, 'REMOVE_EXPRESSION must delete globalThis/window.__agPrismBootCore');
+});
