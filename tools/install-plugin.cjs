@@ -2043,6 +2043,10 @@ async function uninstallPlugin(opts = {}) {
         if (safeUnlinkNoSymlink(usageCacheOverride, "obsidian-prism-usage-rollup-cache.json")) {
           purgedPaths.push(usageCacheOverride);
         }
+        const usageWalOverride = `${usageCacheOverride}.wal.jsonl`;
+        if (safeUnlinkNoSymlink(usageWalOverride, "obsidian-prism-usage-rollup-cache.json.wal.jsonl")) {
+          purgedPaths.push(usageWalOverride);
+        }
       } catch {}
     }
 
