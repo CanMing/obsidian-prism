@@ -159,7 +159,7 @@
       kids.push(input, errEl);
     }
     kids.push(mk('div', 'ag-prism-part-dialog-actions', null, null, [cancelBtn, okBtn]));
-    const overlay = markOwned(mk('div', 'ag-prism-part-dialog-backdrop', null, { role: 'dialog', 'aria-modal': 'true' }, [markOwned(mk('div', 'ag-prism-part-dialog', null, null, kids))]));
+    const overlay = markOwned(mk('div', 'ag-prism-part-dialog-backdrop', null, { 'data-ag-ext-plugin': '1' }, [markOwned(mk('div', 'ag-prism-part-dialog', null, { role: 'dialog', 'aria-modal': 'true' }, kids))]));
     on(overlay, 'pointerdown', (e) => { if (e.target === overlay) onClose(); });
     ap(doc.body, overlay);
     setTimeout(() => safe(() => (input ? (input.focus(), input.select()) : cancelBtn.focus())), 16);

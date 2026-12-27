@@ -429,7 +429,8 @@
     ensureShareStyles(doc);
     const { bd, dlg, destroy: rm } = makeModalShell(doc, alt || 'Image', '', t(lang, 'close'));
     dlg.style.width = 'auto';
-    bd.setAttribute('role', 'dialog'); bd.setAttribute('aria-modal', 'true');
+    bd.setAttribute('data-ag-ext-plugin', '1');
+    dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true');
     const img = mk(doc, 'img', '');
     img.src = src; img.alt = alt || 'image';
     img.style.cssText = 'max-width:88vw;max-height:78vh;object-fit:contain;border-radius:12px;display:block;';

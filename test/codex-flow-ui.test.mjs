@@ -810,7 +810,7 @@ test('Anti-flicker BackdropRoot & external-theme scrim parity across lightbox an
     assert.equal(/\bborealis\b/i.test(needle), false, `${name} rule must stay theme-agnostic`);
   }
 
-  // 5) Lightbox & share-backdrop carry C2 dual-ownership markers (data-ag-owned + data-ag-prism-theme-pack-owned)
+  // 5) Lightbox & share/part backdrops carry C2 dual-ownership markers and keep role="dialog" off fullscreen backdrops
   const { doc, win } = createTestEnv();
   const gal = galleryMod.createCodexFlowGallery({ win, doc });
   try {
@@ -819,7 +819,10 @@ test('Anti-flicker BackdropRoot & external-theme scrim parity across lightbox an
     assert.ok(lb, 'openLightbox must mount .ag-cf-lightbox');
     assert.equal(lb.getAttribute('data-ag-owned'), '1');
     assert.equal(lb.getAttribute('data-ag-prism-theme-pack-owned'), '1');
+    assert.equal(lb.getAttribute('role'), null, 'Fullscreen backdrop must not carry role="dialog"');
   } finally {
     gal.destroy();
   }
+  assert.equal(/bd\.setAttribute\('role',\s*'dialog'\)/.test(shareSrc), false, 'openImageLightboxFallback must set role="dialog" on inner dialog, not backdrop');
+  assert.equal(/ag-prism-part-dialog-backdrop',\s*null,\s*\{\s*role:\s*'dialog'/.test(partSrc), false, 'partitions dialog must set role="dialog" on inner dialog, not backdrop');
 });
