@@ -280,4 +280,8 @@ test('pulse-vial-bridge.js emits .pv-qmark[data-pace-trend] and strictly avoids 
   assert.equal(qPc(0.10, 9e6, '5h').tr, 'fast');
   assert.equal(qPc(0.50, 9e6, '5h').tr, 'on_track');
   assert.equal(qPc(0.85, 9e6, '5h').tr, 'slow');
+  // Weekly window uses +-10% tolerance matching QuotaPaceTracker
+  assert.equal(qPc(0.8197, 146.3 * 3600000, 'weekly').tr, 'on_track');
+  assert.equal(qPc(0.75, 146.3 * 3600000, 'weekly').tr, 'fast');
+  assert.equal(qPc(0.98, 146.3 * 3600000, 'weekly').tr, 'slow');
 });

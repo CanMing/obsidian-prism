@@ -45,7 +45,7 @@ let N=null,Z=s=>s.split('|'),[T1,SP,DV,V0,GM,C5,EM,ST,j,D,N1,T2,G1,TU,FC,CH,A3,A
         return o && [k, K0?.qWin?.(o), o];
       })
       .filter((a) => a?.[1]),
-  qPc=(r,m0,w,sp=w===WW?6048e5:18e6)=>{if(!(m0>0)||m0>=sp)return N;let ex=m0/sp;if(r>=.995&&ex>=.98)return N;let dl=r-ex,tr=(r<=.01&&ex>.02)||dl<=-.05?'fast':dl>=.05?'slow':'on_track';return{ex,tr,sv:tr==='fast'?+(r<=.15||dl<=-.2)+1:0}},ML=MK+'Last';
+  qPc=(r,m0,w,sp=w===WW?6048e5:18e6)=>{if(!(m0>0)||m0>=sp)return N;let ex=m0/sp;if(r>=.995&&ex>=.98)return N;let dl=r-ex,th=w===WW?.1:.05,tr=(r<=.01&&ex>.02)||dl<=-th?'fast':dl>=th?'slow':'on_track';return{ex,tr,sv:tr==='fast'?+(r<=.15||dl<=-.2)+1:0}},ML=MK+'Last';
 
   function renderQuotaSection(a) {
     const [W, sk, st, qS, qT, qP, qB, qR, tk, qK, setK, gs, tu, sN, fb, T, TP, mBtn, mEl, mDiv, mSp, ev, u] = a, [clr, ap, sA0, tx, stp, fK] = u;

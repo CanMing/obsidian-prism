@@ -113,12 +113,14 @@ export class QuotaPaceTracker {
     }
     const expPct = expRem === null ? null : +((expRem * 100).toFixed(1));
     const paceDelta = expRem === null ? null : +(rem - expRem).toFixed(4);
+    const isWeekly = windowKey === 'weekly';
+    const trendTol = isWeekly ? 0.1 : 0.05;
     const paceTrend =
       expRem === null
         ? 'idle'
-        : (rem <= 0.01 && expRem > 0.02) || paceDelta <= -0.05
+        : (rem <= 0.01 && expRem > 0.02) || paceDelta <= -trendTol
           ? 'fast'
-          : paceDelta >= 0.05
+          : paceDelta >= trendTol
             ? 'slow'
             : 'on_track';
 
@@ -134,7 +136,6 @@ export class QuotaPaceTracker {
     const isIdleDecayed = idleBase !== null && Math.max(0, idleBase.rem - rem) < IDLE_DROP_EPS;
 
     let etaMs = null;
-    const isWeekly = windowKey === 'weekly';
     const cycleSpan =
       entry.hasObservedReset && Number.isFinite(resetMs) && resetMs > entry.cycleStartMs
         ? resetMs - entry.cycleStartMs
@@ -193,6 +194,11 @@ export class QuotaPaceTracker {
       (!isIdleDecayed && etaMs !== null && Number.isFinite(leftMs) && leftMs > 0 && etaMs < leftMs * 0.95);
     const depletingSoon = !isIdleDecayed && etaMs !== null && etaMs <= DEPLETING_SOON_MS;
     const isBehindPace = paceTrend === 'fast';
+    const earlyTight =
+      isBehindPace &&
+      depletingEarly &&
+      rem <= 0.5 &&
+      (!isWeekly || (etaMs !== null && Number.isFinite(leftMs) && etaMs <= Math.min(leftMs * 0.6, 24 * 3600_000)));
     let pace = 'ok';
     if (untouchedFresh) {
       pace = 'idle';
@@ -201,7 +207,7 @@ export class QuotaPaceTracker {
       (depletingEarly && etaMs !== null && Number.isFinite(leftMs) && etaMs <= Math.min(leftMs * 0.5, 3600_000) && (isBehindPace || rem <= 0.35 || depletingSoon))
     ) {
       pace = 'low';
-    } else if (rem <= 0.35 || depletingSoon || (isBehindPace && depletingEarly)) {
+    } else if (rem <= 0.35 || depletingSoon || earlyTight) {
       pace = 'tight';
     }
 

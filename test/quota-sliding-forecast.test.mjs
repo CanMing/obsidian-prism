@@ -195,3 +195,40 @@ test('quota-fallback & usage-core route Google provider and 90-element codenames
   assert.equal(usageCore.quotaGroupKind({ id: 'krypton-weekly', name: 'Krypton' }), 'gemini');
   assert.equal(usageCore.chooseQuotaGroup([gem, { id: 'claude', name: 'Claude / GPT', windows: { '5h': { available: true, remaining: 0.9, resetAt: resetTime } } }], 'Krypton (High)')?.id, 'gemini');
 });
+
+test('QuotaPaceTracker: weekly 10% tolerance & high-remaining guard keep day-1 81.97% ok while preserving tight/low alerts', () => {
+  const tracker = new QuotaPaceTracker();
+  const t0 = Date.parse('2026-12-27T19:36:19Z');
+  // Live repro: gemini-weekly rem=81.97%, leftMs=146.3h (expPct=87.1%, delta=-0.0511, etaMs~98.5h)
+  const [gLive] = tracker.annotate('acct-live', mkGroup('gemini', 'weekly', 0.81969196, t0 + 146.3 * HR), t0);
+  const wLive = gLive.windows.weekly;
+  assert.equal(wLive.expPct, 87.1);
+  assert.equal(wLive.paceTrend, 'on_track');
+  assert.equal(wLive.pace, 'ok');
+
+  // Weekly 20.66% remaining (expPct~60.7%) stays fast + tight
+  const [gTight] = tracker.annotate('acct-tight', mkGroup('claude', 'weekly', 0.2066016, t0 + 102 * HR), t0);
+  assert.equal(gTight.windows.weekly.paceTrend, 'fast');
+  assert.equal(gTight.windows.weekly.pace, 'tight');
+
+  // Weekly <= 50% burning fast with tight ETA (<= min(0.6*left, 24h)) triggers tight
+  const [gMid] = tracker.annotate('acct-mid', mkGroup('gemini', 'weekly', 0.45, t0 + 100 * HR), t0);
+  // expRem = 100/168 = 0.5952 -> delta=-0.1452 (fast); cycleBurn = 0.55/68h -> etaMs ~55.6h > 24h -> ok
+  assert.equal(gMid.windows.weekly.paceTrend, 'fast');
+  assert.equal(gMid.windows.weekly.pace, 'ok');
+  tracker.annotate('acct-mid2', mkGroup('gemini', 'weekly', 0.49, t0 + 100 * HR), t0);
+  const [gMidBurn] = tracker.annotate('acct-mid2', mkGroup('gemini', 'weekly', 0.39, t0 + 100 * HR), t0 + 40 * MIN);
+  assert.equal(gMidBurn.windows.weekly.paceTrend, 'fast');
+  assert.ok(gMidBurn.windows.weekly.etaMs <= 24 * HR, `expected <=24h ETA, got ${gMidBurn.windows.weekly.etaMs}`);
+  assert.equal(gMidBurn.windows.weekly.pace, 'tight');
+
+  // Low remaining (<= 15%) stays low
+  const [gLow] = tracker.annotate('acct-low', mkGroup('gemini', 'weekly', 0.14, t0 + 80 * HR), t0);
+  assert.equal(gLow.windows.weekly.pace, 'low');
+
+  // 5h high remaining (60%) burning fast (etaMs <= 2h) stays tight
+  tracker.annotate('acct-5h', mkGroup('gemini', '5h', 0.80, t0 + 4 * HR), t0);
+  const [g5h] = tracker.annotate('acct-5h', mkGroup('gemini', '5h', 0.60, t0 + 4 * HR), t0 + 30 * MIN);
+  assert.ok(g5h.windows['5h'].etaMs <= 2 * HR);
+  assert.equal(g5h.windows['5h'].pace, 'tight');
+});
