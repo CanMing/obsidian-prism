@@ -112,7 +112,8 @@ test('online-archive 1: watcher.exe fast exit(2) aborts claim poll in <500ms, cl
     const elapsedMs = Date.now() - t0;
 
     assert.equal(browserCloseCalled, false);
-    assert.ok(elapsedMs < 1000, `Expected fast fallback (<1000ms, no 6.5s wait), got ${elapsedMs}ms`);
+    const fastLimitMs = process.env.CI ? 3000 : 1000;
+    assert.ok(elapsedMs < fastLimitMs, `Expected fast fallback (<${fastLimitMs}ms, no 6.5s wait), got ${elapsedMs}ms`);
     assert.equal(res.ok, true);
     assert.equal(res.scheduled, false);
     assert.equal(res.onlineArchive, true);

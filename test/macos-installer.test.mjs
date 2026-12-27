@@ -104,10 +104,7 @@ function createMockCdpServer() {
       } else if (
         !expr.includes('globalThis.__agCsUiMain') &&
         !expr.includes('"codeHash":') &&
-        (expr.includes("channel: 'telemetry'") ||
-          expr.includes("channel: 'effortSlider'") ||
-          expr.includes("channel: 'workbenchEnhancer'") ||
-          expr.includes("channel: 'contextMenu'"))
+        /channel:\s*['"](?:telemetry|effortSlider|workbenchEnhancer|contextMenu)['"]/.test(expr)
       ) {
         result = {
           result: {
