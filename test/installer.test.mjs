@@ -3307,6 +3307,14 @@ test(
     assert.ok(guardMatch && !guardMatch[0].includes('NODE_TEST_CONTEXT'), 'EnforceChildEscapedJobGuard must never bypass job guard via NODE_TEST_CONTEXT');
     assert.equal(oneShotCs.match(/EnforceChildEscapedJobGuard\(/g)?.length, 2);
     assert.ok(watcherCs.includes('EnforceChildEscapedJobGuard(') && oneShotCs.includes('EnforceChildEscapedJobGuard('), 'watcher must enforce bidirectional fail-closed job escape');
+    assert.ok(
+      watcherCs.includes('JobObjectBasicLimitInformation') &&
+        watcherCs.includes('JobObjectBasicUIRestrictions') &&
+        watcherCs.includes('BenignOsBreakawayJobFlags = 0x00001800u') &&
+        watcherCs.includes('limitFlags == BenignOsBreakawayJobFlags && uiRestrictions == 0u') &&
+        watcherCs.includes('IsCurrentJobBenignBreakaway('),
+      'watcher must apply exact 0x1800 allowlist with zero UI restrictions before accepting an OS breakaway outer job'
+    );
     assert.ok(watcherCs.includes('OneShotWatchdogMs = 210000') && watcherCs.includes('180000, out ec'), 'watcher must allow up to 180s archive + 210s watchdog');
     assert.ok(watcherCs.includes('string.IsNullOrEmpty(_logFile)'), 'watcher Log() must record --once-* diagnostics when _logFile is set');
 
@@ -3461,6 +3469,121 @@ test(
         assert.equal(JSON.parse(fs.readFileSync(appStoragePath, 'utf8')).runInBackground, 'true', 'must restore runInBackground');
         assert.equal(fs.readFileSync(relaunchMarker, 'utf8'), '--remote-debugging-port=0|ENV=', 'must relaunch without ELECTRON_RUN_AS_NODE');
         assert.equal(JSON.parse(fs.readFileSync(goodOut, 'utf8')).ok, true);
+      });
+
+      await t.test('Nested and direct outer job exact allowlist: 0x2000/0x3800/0x1820 fail closed while benign 0x1800 passes', async (nt) => {
+        const runnerDir = path.join(workDir, 'nested-jobs');
+        fs.mkdirSync(runnerDir, { recursive: true });
+        const runnerCs = path.join(runnerDir, 'nested-runner.cs');
+        const runnerExe = path.join(runnerDir, 'nested-runner.exe');
+        fs.writeFileSync(
+          runnerCs,
+          `using System; using System.Runtime.InteropServices;
+class NestedRunner {
+  [StructLayout(LayoutKind.Sequential)] struct B { public long a,b; public uint LimitFlags; public UIntPtr c,d; public uint e; public UIntPtr f; public uint PriorityClass,h; }
+  [StructLayout(LayoutKind.Sequential)] struct IO { public ulong a,b,c,d,e,f; }
+  [StructLayout(LayoutKind.Sequential)] struct EXT { public B Basic; public IO Io; public UIntPtr p,j,pp,pj; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct SI { public int cb; public string a,b,c; public int d,e,f,g,h,i,j,k; public short l,m; public IntPtr n,o,p,q; }
+  [StructLayout(LayoutKind.Sequential)] struct PI { public IntPtr hP, hT; public int pid, tid; }
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObjectW(IntPtr attr, string name);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr hJob, int cls, IntPtr info, uint len);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProc);
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessW(string app, string cmd, IntPtr pa, IntPtr ta, bool inh, uint fl, IntPtr env, string cwd, ref SI si, out PI pi);
+  [DllImport("kernel32.dll")] static extern uint ResumeThread(IntPtr h);
+  [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
+  [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  static IntPtr MakeJob(uint flags) {
+    IntPtr j = CreateJobObjectW(IntPtr.Zero, null);
+    if (j == IntPtr.Zero) return IntPtr.Zero;
+    EXT ext = new EXT(); ext.Basic.LimitFlags = flags; if ((flags & 0x20u) != 0) ext.Basic.PriorityClass = 0x20u;
+    int sz = Marshal.SizeOf(typeof(EXT)); IntPtr p = Marshal.AllocHGlobal(sz);
+    try { Marshal.StructureToPtr(ext, p, false); if (!SetInformationJobObject(j, 9, p, (uint)sz)) { CloseHandle(j); return IntPtr.Zero; } }
+    finally { Marshal.FreeHGlobal(p); }
+    return j;
+  }
+  static int Main(string[] a) {
+    uint outerFlags = Convert.ToUInt32(a[5], 16);
+    bool directEscaped = a[6] == "direct";
+    IntPtr outer = MakeJob(outerFlags);
+    IntPtr inner = directEscaped ? IntPtr.Zero : MakeJob(0x2800u);
+    if (outer == IntPtr.Zero || (!directEscaped && inner == IntPtr.Zero)) return 90;
+    SI si = new SI(); si.cb = Marshal.SizeOf(typeof(SI)); PI pi;
+    string cmd = "\\"" + a[0] + "\\" --once-archive --dir \\"" + a[1] + "\\" --archive-dir \\"" + a[2] + "\\" --plugin-dir \\"" + a[3] + "\\" --out \\"" + a[4] + "\\"" + (directEscaped ? " --escaped" : "");
+    if (!CreateProcessW(a[0], cmd, IntPtr.Zero, IntPtr.Zero, false, 0x00000004u | 0x08000000u, IntPtr.Zero, a[1], ref si, out pi)) return 91;
+    if (!AssignProcessToJobObject(outer, pi.hP)) { CloseHandle(pi.hT); CloseHandle(pi.hP); return 92; }
+    if (!directEscaped && !AssignProcessToJobObject(inner, pi.hP)) { CloseHandle(pi.hT); CloseHandle(pi.hP); return 93; }
+    ResumeThread(pi.hT);
+    uint w = WaitForSingleObject(pi.hP, 15000);
+    uint ec = 99;
+    if (w == 0) GetExitCodeProcess(pi.hP, out ec);
+    CloseHandle(pi.hT); CloseHandle(pi.hP);
+    if (inner != IntPtr.Zero) CloseHandle(inner);
+    CloseHandle(outer);
+    return (int)ec;
+  }
+}`,
+          'utf8'
+        );
+        const csc = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+        execFileSync(csc, ['/nologo', `/out:${runnerExe}`, runnerCs]);
+
+        const cases = [
+          ['nested', '2000', false],
+          ['nested', '1800', true],
+          ['direct', '2000', false],
+          ['direct', '3800', false],
+          ['direct', '1820', false],
+          ['direct', '1800', true],
+        ];
+        for (const [mode, hexFlags, expectAllow] of cases) {
+          const caseDir = path.join(runnerDir, `${mode}-${hexFlags}`);
+          const caseArch = path.join(caseDir, 'archive');
+          const caseMarker = path.join(caseDir, 'marker.txt');
+          const caseOut = path.join(caseDir, 'out.json');
+          const casePlugin = path.join(caseDir, 'plugin');
+          const caseSc = path.join(casePlugin, 'sidecars', 'daemon');
+          fs.mkdirSync(caseArch, { recursive: true });
+          fs.mkdirSync(caseSc, { recursive: true });
+          fs.writeFileSync(
+            path.join(caseSc, 'conversation-archive.mjs'),
+            `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(caseMarker)}, 'RAN', 'utf8');\n`,
+            'utf8'
+          );
+          fs.writeFileSync(
+            path.join(caseArch, '.archive-task-pending.json'),
+            JSON.stringify({ id: `${mode}-${hexFlags}`, action: 'archive-and-restart', requestedAt: new Date().toISOString() }),
+            'utf8'
+          );
+          let exitCode = 0;
+          try {
+            await runExe(runnerExe, [watcherExe, caseDir, caseArch, casePlugin, caseOut, hexFlags, mode], 20000);
+          } catch (err) {
+            const m = /exited with code (\d+)$/.exec(err.message);
+            if (!m) throw err;
+            exitCode = Number(m[1]);
+          }
+          if (exitCode === 92 || exitCode === 93) {
+            nt.skip(`OS disallowed ${mode} job assignment (${exitCode})`);
+            return;
+          }
+          const caseLog = fs.readFileSync(path.join(caseDir, 'watch.log'), 'utf8');
+          if (!expectAllow) {
+            assert.equal(exitCode, 2, `${mode} outer job 0x${hexFlags} must fail closed with exit 2 (log=${caseLog})`);
+            assert.equal(JSON.parse(fs.readFileSync(caseOut, 'utf8')).ok, false);
+            assert.equal(fs.existsSync(caseMarker), false, `archive script must never run inside ${mode} job 0x${hexFlags}`);
+            assert.ok(fs.existsSync(path.join(caseArch, '.archive-task-pending.json')));
+            assert.match(caseLog, new RegExp(`Fail-Closed: --escaped child is still in a restrictive job \\(limitFlags=0x${hexFlags}\\b`, 'i'));
+            if (mode === 'nested') assert.match(caseLog, /childStillInJob=True/);
+          } else {
+            assert.equal(exitCode, 0, `${mode} benign outer job 0x1800 must succeed (exit=${exitCode}, log=${caseLog})`);
+            await waitFor(() => (fs.existsSync(caseMarker) && fs.existsSync(caseOut) ? true : null), 8000, 100);
+            assert.equal(JSON.parse(fs.readFileSync(caseOut, 'utf8')).ok, true);
+            if (mode === 'direct') {
+              assert.match(caseLog, /Allowed benign OS breakaway outer job \(limitFlags=0x1800, uiRestrictions=0x0\)/);
+            }
+          }
+        }
       });
     } finally {
       if (cdpSrv) await new Promise((r) => cdpSrv.close(r)).catch(() => {});
