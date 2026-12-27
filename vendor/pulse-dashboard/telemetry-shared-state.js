@@ -15,7 +15,7 @@
   const qs = (e, s) => e?.querySelector?.(s), qsa = (e, s) => e?.querySelectorAll?.(s), qa = (e, s) => [...(qsa(e, s) || [])], cl = (e, s) => e?.closest?.(s), cT = (f) => { try { return f(); } catch { return null; } };
   const qAll = (d, s) => { const r = qa(d, s), o = !r.length && qs(d, s); return o ? [o] : r; }, bI = (r, i) => r?.getElementById?.(i) || qs(r, '#' + i);
   const ap = (p, c) => p.appendChild(c), ib = (p, c, r) => p.insertBefore(c, r), c6 = (e) => { while (e?.firstChild) e.firstChild.remove(); }, s6 = (e) => { e.preventDefault(); e.stopPropagation(); }, sh = (n) => n?.shadowRoot;
-  const clrT = (t) => (t !== null && clearTimeout(t), null), later = (f, ms) => { const t = setTimeout(f, ms); t?.unref?.(); return t; };
+  const clrT = (t) => (t !== null && clearTimeout(t), null), later = (f, ms, u = 1) => { const t = setTimeout(f, ms); u && t?.unref?.(); return t; };
   const on = (e, t, f, c) => (e?.addEventListener?.(t, f, c), () => e?.removeEventListener?.(t, f, c)), lru = (m, k, v, c = 32) => { m.delete(k); m.set(k, v); m.size > c && m.delete(m.keys().next().value); };
   const cp = (v, a, b) => mx(a, mn(b, v)), fx = (n, k = 1) => n.toFixed(k), okN = (v) => (iN(v) && v >= 0 ? v : null);
   const fK = (n) => (!iN(n) || n < 0 ? EM : n >= 1e6 ? +(n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? +(n / 1e3).toFixed(1) + 'k' : '' + rd(n));
@@ -36,7 +36,7 @@
   const HATTRS = Object.freeze({ [FA]: '1', [PA]: 'true', 'data-ag-owned': '1', 'data-ag-no-i18n': '', translate: 'no', 'data-no-translate': 'true', 'data-ag-localization-skip': 'true', 'data-agy-no-translate': 'true', 'data-antigravity-zh-skip': '1', 'data-agi18n-ignore': 'true' });
 
   const scOf = (w) => w?.__agCsTelemetrySpeedCard || G?.__agCsTelemetrySpeedCard;
-  const rTimeout = (p, ms) => new Promise((rs) => { const k = later(() => rs(0), ms), dn = (v) => (clrT(k), rs(v || 0)); Promise.resolve(p).then(dn, () => dn(0)); });
+  const rTimeout = (p, ms) => new Promise((rs) => { const k = later(() => rs(0), ms, 0), dn = (v) => (clrT(k), rs(v || 0)); Promise.resolve(p).then(dn, () => dn(0)); });
   const uS = (r) => { const u = bI(r, 'usage-dashboard'); return u && sh(u.firstElementChild || u.firstChild); };
   const cSr = (r) => r && qa(uS(r), S1).concat(qa(r, CSEL)).forEach((e) => e.remove());
   const layers = (u, x, p) => { const t = cp(+u || 0, 0, 1); if (!t) return [0, 0, 0]; const s = mn(t * 0.34, cp(14e3 / (x > 0 ? x : 512e3), 0.02, 0.12)), r = t - s, m = +p?.modelSeconds || 0, w = +p?.toolSeconds || 0, l = r * (m + w > 0.05 ? cp(w / (m + w), 0.16, 0.42) : 0.24); return [s, r - l, l]; };
@@ -95,7 +95,7 @@
       let d = 0, tm;
       const fin = (v) => d || ((d = 1), clrT(tm), w[RK] === wr && (oR ? (w[RK] = oR) : delete w[RK]), rs(v || 0));
       const wr = (xi, v) => (xi !== id ? oR?.call && oR(xi, v) : fin(v));
-      tm = later(() => fin(0), tMs); w[RK] = wr; try { w[CK](JSON.stringify({ id, input: inp })); } catch { fin(0); }
+      tm = later(() => fin(0), tMs, 0); w[RK] = wr; try { w[CK](JSON.stringify({ id, input: inp })); } catch { fin(0); }
     });
   };
   const rSF = (w, bag, key, inp, scN, o) => {
@@ -104,7 +104,7 @@
       const lr = mA && lm.get(cid);
       if (lr?.snap && !isLE(w, lr.snap) && (!inc || lr.inc) && nw() - lr.at < mA) return Promise.resolve(scOf(w)?.syncQuotaGroups?.(lr.snap, bag.qBox, !1) || lr.snap);
       const hk = sf.has(k1) ? k1 : !inc && sf.has(k0) ? k0 : sf.has(rk) ? rk : '', h = hk && sf.get(hk);
-      if (h) return new Promise((r) => { let d = 0, tm = later(() => f(0, 1), o.isCold(cid) && !mA ? 16500 : 4600), f = (v, dl) => d || ((d = 1), clrT(tm), dl && sf.get(hk) === h && sf.delete(hk), r(v || o.fb(cid, scN))); Promise.resolve(h).then((v) => f(v, !v), () => f(0, 1)); });
+      if (h) return new Promise((r) => { let d = 0, tm = later(() => f(0, 1), o.isCold(cid) && !mA ? 16500 : 4600, 0), f = (v, dl) => d || ((d = 1), clrT(tm), dl && sf.get(hk) === h && sf.delete(hk), r(v || o.fb(cid, scN))); Promise.resolve(h).then((v) => f(v, !v), () => f(0, 1)); });
     }
     let st = !1, p = null; const dn = () => !st && ((st = !0), p && sf.get(rk) === p && sf.delete(rk)), si = iO(inp) ? { ...inp } : {}, qCid = (delete si.usageSync, delete si.maxAgeMs, iS(si.conversationId) ? si.conversationId : null), fb = () => o.fb(qCid, scN);
     o.bindHook?.(); qCid || (si.selectLatest ??= !1);
@@ -113,7 +113,7 @@
       if (bag.pending.size >= mx(8, (o.instN || 0) * 3)) return dn(), rs(fb());
       const id = ++bag.reqSeq; let tm = null;
       const fail = (lt) => (clrT(tm), lt && qCid && lru(bag.late, id, { cid: qCid, at: nw() }, 16), bag.pending.delete(id), dn(), rs(fb()));
-      tm = later(() => fail(1), o.isCold(qCid) && !mA ? 16e3 : si.force || si.quotaRefresh ? 1e4 : 4500);
+      tm = later(() => fail(1), o.isCold(qCid) && !mA ? 16e3 : si.force || si.quotaRefresh ? 1e4 : 4500, 0);
       bag.pending.set(id, { resolve: rs, timer: tm, cid: qCid, context: lm[QC], onSettle: dn, syncUi: !!o.syncUi, inc, ne: bag.nav.nEp, side: !!o.side });
       try { w[CK](JSON.stringify({ id, input: si })); } catch { fail(0); }
     });
