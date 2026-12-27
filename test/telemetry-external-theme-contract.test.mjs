@@ -367,7 +367,7 @@ test('Contract 5: Home cold-start empty_quota_groups short-backoff self-heals to
 test('Contract 6 (PR #517 / #516): pulse-vial-bridge emits .pv-qmark[data-pace-trend="fast|on_track|slow"] with style.left="<pct>%"', () => {
   const pvbSrc = fs.readFileSync(path.join(ROOT, 'pulse-vial-bridge.js'), 'utf8');
   assert.ok(pvbSrc.includes("qPc=(r,m0,w"), 'pulse-vial-bridge.js must include linear pace calculator qPc');
-  assert.ok(pvbSrc.includes("'fast':dl>=.05?'slow':'on_track'"), 'pulse-vial-bridge.js must normalize neutral paceTrend to on_track (never steady)');
+  assert.ok(pvbSrc.includes("'fast':dl>=th?'slow':'on_track'"), 'pulse-vial-bridge.js must normalize neutral paceTrend to on_track (never steady)');
   assert.equal(pvbSrc.includes("'steady'"), false, 'pulse-vial-bridge.js must not emit legacy steady paceTrend');
   assert.ok(pvbSrc.includes("c:j+'qmark',[D+'pace-trend']:pc.tr"), 'pulse-vial-bridge.js must render .pv-qmark[data-pace-trend]');
   assert.ok(pvbSrc.includes("mk[ST].left=f0(pc.ex*100)+'%'"), 'pulse-vial-bridge.js must position .pv-qmark with style.left="<pct>%"');

@@ -462,3 +462,152 @@ test('online-archive 5: busy sessions bypass HOST_BUSY directly to online mode o
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('online-archive Codex #1: unfocused split-pane/subagent [data-cascade-id] is protected, and unverifiable live window fails closed', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-online-panes-'));
+  try {
+    const convDir = path.join(tmp, 'conversations');
+    const brainDir = path.join(tmp, 'brain');
+    const archiveDir = path.join(tmp, 'conversations_archive');
+    fs.mkdirSync(convDir, { recursive: true });
+    fs.mkdirSync(brainDir, { recursive: true });
+    fs.mkdirSync(archiveDir, { recursive: true });
+
+    const now = Date.now();
+    const oldIso = new Date(now - 7 * 3600 * 1000).toISOString();
+    const deadSubId = makeUuid(51);
+    const openPaneSubId = makeUuid(52);
+    const mainId = makeUuid(53);
+    const urlId = makeUuid(54);
+    for (const id of [deadSubId, openPaneSubId, mainId, urlId]) {
+      fs.writeFileSync(path.join(convDir, `${id}.db`), 'x'.repeat(2048));
+    }
+    arch.saveCatalogIndex(archiveDir, {
+      [deadSubId]: { subagent: true, parentConversationId: mainId, lastModifiedTime: oldIso, status: '1' },
+      [openPaneSubId]: { subagent: true, parentConversationId: mainId, lastModifiedTime: oldIso, status: '1' },
+      [mainId]: { subagent: false, lastModifiedTime: oldIso, status: '1' },
+      [urlId]: { subagent: false, lastModifiedTime: oldIso, status: '1' },
+    }, { mergeExisting: false, extraSignals: { protectedMainIds: [mainId, urlId] } });
+
+    const brokenUpd = makeFakeUpd(tmp, { lang: 'en' });
+    brokenUpd.getSessions().set('w-broken', {
+      session: { closed: false, evaluate: async () => { throw new Error('cdp-detached'); } },
+    });
+    const blocked = await handleStorageAction(
+      brokenUpd,
+      'archive-and-restart',
+      {
+        convDir, archiveDir, brainDir, now, forceBusy: true, skipUsageSnapshot: true,
+        platform: 'win32', inHostJobObject: true, watcherAlive: false, probeOpenPanes: true,
+        checkIdle: async () => ({ idle: false, runningCount: 1 }),
+      },
+      { confirm: true, lang: 'en', includeBrain: false }
+    );
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.code, 'OPEN_PANES_UNVERIFIED');
+    assert.equal(fs.existsSync(path.join(convDir, `${deadSubId}.db`)), true);
+    assert.equal(fs.existsSync(path.join(convDir, `${openPaneSubId}.db`)), true);
+
+    const upd = makeFakeUpd(tmp, { lang: 'en' });
+    upd.getSessions().set('w-1', {
+      session: {
+        closed: false,
+        evaluate: async () => ({ ok: true, href: `vscode-file://host/c/${urlId}`, ids: [openPaneSubId] }),
+      },
+    });
+    const res = await handleStorageAction(
+      upd,
+      'archive-and-restart',
+      {
+        convDir, archiveDir, brainDir, now, forceBusy: true, skipUsageSnapshot: true,
+        platform: 'win32', inHostJobObject: true, watcherAlive: false, probeOpenPanes: true,
+        checkIdle: async () => ({ idle: false, runningCount: 1 }),
+      },
+      { confirm: true, lang: 'en', includeBrain: false }
+    );
+    assert.equal(res.ok, true);
+    assert.equal(res.movedCount, 1);
+    assert.equal(fs.existsSync(path.join(convDir, `${deadSubId}.db`)), false, 'unreferenced dead subagent archived');
+    assert.equal(fs.existsSync(path.join(convDir, `${openPaneSubId}.db`)), true, 'unfocused split-pane subagent MUST stay protected');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('online-archive Codex #2: rollback partial split writes status=partial_rollback_failed and restoreArchiveBatch recovers or fails explicitly', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-online-split-'));
+  try {
+    const convDir = path.join(tmp, 'conversations');
+    const brainDir = path.join(tmp, 'brain');
+    const archiveDir = path.join(tmp, 'conversations_archive');
+    fs.mkdirSync(convDir, { recursive: true });
+    fs.mkdirSync(brainDir, { recursive: true });
+    fs.mkdirSync(archiveDir, { recursive: true });
+
+    const now = Date.now();
+    const oldIso = new Date(now - 7 * 3600 * 1000).toISOString();
+    const idA = makeUuid(61);
+    const idB = makeUuid(62);
+    const mainId = makeUuid(63);
+    fs.writeFileSync(path.join(convDir, `${idA}.db`), 'db-a');
+    fs.writeFileSync(path.join(convDir, `${idB}.db`), 'db-b');
+    fs.writeFileSync(path.join(convDir, `${idB}.db-wal`), 'wal-b');
+    fs.writeFileSync(path.join(convDir, `${mainId}.db`), 'db-main');
+    arch.saveCatalogIndex(archiveDir, {
+      [idA]: { subagent: true, parentConversationId: mainId, lastModifiedTime: oldIso, status: '1' },
+      [idB]: { subagent: true, parentConversationId: mainId, lastModifiedTime: oldIso, status: '1' },
+      [mainId]: { subagent: false, lastModifiedTime: oldIso, status: '1' },
+    }, { mergeExisting: false, extraSignals: { protectedMainIds: [mainId] } });
+
+    const origRename = fs.renameSync;
+    fs.renameSync = (from, to) => {
+      const f = path.basename(String(from));
+      const tDir = path.dirname(String(to));
+      if (f === `${idB}.db-wal` && tDir.includes('batch-')) {
+        const e = new Error('locked wal'); e.code = 'EBUSY'; throw e;
+      }
+      if (f === `${idB}.db` && tDir === convDir) {
+        const e = new Error('rollback denied'); e.code = 'EACCES'; throw e;
+      }
+      return origRename(from, to);
+    };
+    let archRes;
+    try {
+      archRes = arch.archiveConversations({
+        convDir, archiveDir, brainDir, includeBrain: false, mode: 'subagents', now,
+        checkRunning: () => false, onlineMode: true, retryOpts: { retries: 0, baseDelayMs: 0 },
+      });
+    } finally {
+      fs.renameSync = origRename;
+    }
+
+    assert.equal(archRes.ok, false);
+    assert.equal(archRes.code, 'ROLLBACK_FAILED');
+    assert.equal(archRes.partialSplits.length, 1);
+    const manifest = JSON.parse(fs.readFileSync(path.join(archRes.batchDir, 'manifest.json'), 'utf8'));
+    assert.equal(manifest.status, 'partial_rollback_failed');
+    assert.equal(manifest.rollbackFailed, true);
+
+    fs.writeFileSync(path.join(convDir, `${idB}.db`), 'new-db-b');
+    const conflictRest = arch.restoreArchiveBatch({
+      convDir, archiveDir, brainDir, includeBrain: false, batchName: archRes.batchName,
+      checkRunning: () => false, onlineMode: true, retryOpts: { retries: 0, baseDelayMs: 0 },
+    });
+    assert.equal(conflictRest.ok, false);
+    assert.equal(conflictRest.code, 'PARTIAL_RECOVERY_INCOMPLETE');
+    assert.ok(conflictRest.failed.some((f) => f.id === idB && f.reason === 'partial-split-conflict'));
+
+    fs.unlinkSync(path.join(convDir, `${idB}.db`));
+    const cleanRest = arch.restoreArchiveBatch({
+      convDir, archiveDir, brainDir, includeBrain: false, batchName: archRes.batchName,
+      checkRunning: () => false, onlineMode: true, retryOpts: { retries: 0, baseDelayMs: 0 },
+    });
+    assert.equal(cleanRest.ok, true);
+    assert.equal(fs.existsSync(path.join(convDir, `${idB}.db`)), true);
+    assert.equal(fs.readFileSync(path.join(convDir, `${idB}.db`), 'utf8'), 'db-b');
+    assert.equal(fs.existsSync(path.join(convDir, `${idB}.db-wal`)), true);
+    assert.equal(fs.existsSync(path.join(convDir, `${idA}.db`)), true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

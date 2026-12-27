@@ -2,7 +2,7 @@
 if (typeof module === 'object' && module.exports) module.exports = factory;
 else root.__agCsUiMain = factory;
 })(typeof globalThis !== 'undefined' ? globalThis : window, function (initialConfig) {
-const VERSION = '1.1.3';
+const VERSION = '1.1.4';
 const D = document, W = window, GT = globalThis, ST = setTimeout, CT = clearTimeout, O = Object, AF = Array.from, isA = Array.isArray, M = Math, mx = M.max, mn = M.min, rd = M.round, SJ = JSON.stringify, LS = typeof localStorage !== 'undefined' ? localStorage : null;
 const cT = (t) => { if (t) CT(t); return 0; }, dNow = () => Date.now(), pNow = () => performance.now();
 const isFn = (v) => typeof v === 'function', isS = (v) => typeof v === 'string', isO = (v) => !!(v && typeof v === 'object'), strNe = (v) => (isS(v) && v ? v : '');
@@ -773,7 +773,11 @@ const styV = (el, p, m) => gp(el, p) || csOf(el, m)?.[p] || '';
 const isCt = (el, m) => { const d = styV(el, 'display', m); return d === 'contents' || (!d && clHas(el, 'contents')); };
 const isHidEl = (el, lay, m) => {
 if (!isElementLike(el) || isAttrHid(el) || /(?:^|\s)(?:hidden|sr-only|grid-rows-\[0fr\]|h-0|max-h-0)(?:\s|$)/.test(clsOf(el))) return true;
-const sd = gp(el, 'display'), sv = gp(el, 'visibility'), cs = (!sd || !sv) && csOf(el, m), dp = sd || cs?.display || '', vs = sv || cs?.visibility || '';
+const sd = gp(el, 'display');
+if (sd === 'none') return true;
+const sv = gp(el, 'visibility');
+if (sv === 'hidden') return true;
+const cs = (!sd || !sv) && csOf(el, m), dp = sd || cs?.display || '', vs = sv || cs?.visibility || '';
 return dp === 'none' || vs === 'hidden' || (!(dp === 'contents' || (!dp && clHas(el, 'contents')) || !lay || isRunOpen(el)) && ((isFn(el.checkVisibility) && !el.checkVisibility()) || ((r) => !!(r && (r.height <= 1 || r.width <= 1)))(rc(el))));
 };
 const hasVisQ = (el, lay, d = 0, m = null) => {

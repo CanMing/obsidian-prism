@@ -1220,10 +1220,13 @@ export function archiveConversations({
     if (movedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart) {
       cleanupEmptyBatchDirSync(batchDir, { markRestoredFallback: false });
     }
+    const hasPartialSplits = partialSplits.length > 0;
     const finalManifest =
-      movedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart
+      movedItems.length === 0 && !hasPartialSplits && !abortedByHostRestart
         ? { movedMb: 0, movedBrainMb: 0 }
-        : persistManifest(abortedByHostRestart ? 'aborted' : 'completed');
+        : persistManifest(
+            abortedByHostRestart ? 'aborted' : hasPartialSplits ? 'partial_rollback_failed' : 'completed'
+          );
 
     return {
       ok: failedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart,
@@ -1443,12 +1446,38 @@ export function restoreArchiveBatch({
     }
     const manifestPath = path.join(chosen.batchDir, 'manifest.json');
     let restoreItems = [];
+    const manifestPartialIds = new Set();
+    let manifestPartialSplits = [];
     try {
       const mStat = assertPathChainNoSymlinks(manifestPath, 'batch manifest');
       if (mStat && mStat.isFile()) {
         const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-        if (manifest && Array.isArray(manifest.items) && manifest.items.length > 0 && manifest.status === 'completed') {
+        if (Array.isArray(manifest?.partialSplits)) {
+          manifestPartialSplits = manifest.partialSplits;
+          for (const ps of manifest.partialSplits) {
+            const pid = String(ps?.id || '').toLowerCase();
+            if (pid) manifestPartialIds.add(pid);
+          }
+        }
+        const manifestHasSplit =
+          manifest?.status === 'partial_rollback_failed' ||
+          manifest?.rollbackFailed === true ||
+          manifestPartialIds.size > 0;
+        if (manifest && Array.isArray(manifest.items) && manifest.items.length > 0 && manifest.status === 'completed' && !manifestHasSplit) {
           restoreItems = manifest.items;
+        } else if (manifest && Array.isArray(manifest.items) && manifest.items.length > 0 && manifestHasSplit) {
+          const merged = new Map();
+          for (const it of [...manifest.items, ...scanBatchDirForFallbackItems(chosen.batchDir).items]) {
+            const key = String(it?.id || '').toLowerCase();
+            if (!key) continue;
+            const prev = merged.get(key);
+            if (!prev) {
+              merged.set(key, { ...it, files: [...new Set(Array.isArray(it.files) ? it.files : [])] });
+            } else {
+              prev.files = [...new Set([...(prev.files || []), ...(Array.isArray(it.files) ? it.files : [])])];
+            }
+          }
+          restoreItems = [...merged.values()];
         }
       }
     } catch {}
@@ -1502,7 +1531,11 @@ export function restoreArchiveBatch({
         includeBrain !== false &&
         hasBrainRestoreConflictSync({ id: item.id, batchDir: chosen.batchDir, brainDir: resolvedBrainDir });
       if (dbConflict || brainConflict) {
-        skipped.push({ id: item.id, reason: 'destination-exists', conflict: true });
+        if (manifestPartialIds.has(String(item.id || '').toLowerCase())) {
+          failed.push({ id: item.id, reason: 'partial-split-conflict', error: 'Destination conflict while recovering split conversation' });
+        } else {
+          skipped.push({ id: item.id, reason: 'destination-exists', conflict: true });
+        }
         continue;
       }
       const doneFiles = [];
@@ -1584,14 +1617,37 @@ export function restoreArchiveBatch({
       }
     }
 
+    if (manifestPartialIds.size > 0) {
+      const restoredSet = new Set(restored.map((id) => String(id || '').toLowerCase()));
+      const failedSet = new Set(failed.map((f) => String(f?.id || '').toLowerCase()));
+      const skippedLockedSet = new Set(skippedLocked.map((s) => String(s?.id || '').toLowerCase()));
+      const remainingInBatch = new Set(scanBatchDirForFallbackItems(chosen.batchDir).items.map((it) => String(it?.id || '').toLowerCase()));
+      for (const ps of manifestPartialSplits) {
+        const pid = String(ps?.id || '').toLowerCase();
+        if (!pid) continue;
+        if (remainingInBatch.has(pid) || (!restoredSet.has(pid) && !skippedLockedSet.has(pid))) {
+          if (!failedSet.has(pid)) {
+            failed.push({
+              id: ps.id || pid,
+              reason: 'partial-split-pending-recovery',
+              error: ps?.originalError || 'Split conversation could not be verified as fully restored',
+            });
+            failedSet.add(pid);
+          }
+        }
+      }
+    }
+
     let batchCleaned = false;
     if (failed.length === 0 && skippedLocked.length === 0 && partialSplits.length === 0 && !abortedByHostRestart) {
       batchCleaned = cleanupEmptyBatchDirSync(chosen.batchDir, { markRestoredFallback: true }).cleaned;
     }
 
+    const hasUnrecoveredSplit = failed.some((f) => f?.reason === 'partial-split-pending-recovery' || f?.reason === 'partial-split-conflict');
     return {
       ok: failed.length === 0 && partialSplits.length === 0 && !abortedByHostRestart,
       ...(onlineMode ? { onlineRestore: true, skippedLockedCount: skippedLocked.length } : {}),
+      ...(hasUnrecoveredSplit ? { code: 'PARTIAL_RECOVERY_INCOMPLETE', error: sMsg('rollbackFailed', msgLang) } : {}),
       ...(abortedByHostRestart ? { code: 'LANGUAGE_SERVER_RUNNING', error: sMsg('abortedHostRestart', msgLang) } : {}),
       batchName: chosen.batchName,
       restoredCount: restored.length,

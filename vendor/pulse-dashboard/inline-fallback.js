@@ -193,7 +193,7 @@
     const cET = () => (ET.forEach(dtT), ET.clear()), cTr = () => { [...iV()].forEach(dtT); cET(); wrOff && (wrOff = cTry(wrOff)); qa(D, `#${PI},[${PA}]`).forEach((b) => cTry(() => (rA(b, TA), rA(b, 'data-wide')))); };
     const eTO = () => {
       if (!D || off()) return; if (IS.size) return cET(), [...iV()].forEach(atT);
-      const fs = findAnchors(D, W, !0), st = new Set(fs); ET.forEach((et, a) => (!st.has(a) || !iC(a)) && (dtT(et), ET.delete(a))); fs.forEach((ft) => atT(ET.get(ft) || (ET.set(ft, (ft = mkTier(ft, null))), ET.get(ft))));
+      const fs = findAnchors(D, W, !0), st = new Set(fs); ET.forEach((et, a) => (!st.has(a) || !iC(a)) && (dtT(et), ET.delete(a))); fs.forEach((ft) => { let et = ET.get(ft); if (!et) ET.set(ft, (et = mkTier(ft, null))); atT(et); });
     };
 
     const gLm = () => getLastMap(W, bag), iCd = (c) => !!(c && !SC.has(c) && !gLm().get(c)?.snap), iRm = () => !!gSC()?.isRemoteHost?.(W, D, gLm(), lS);

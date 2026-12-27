@@ -3,7 +3,7 @@
   'use strict';
   if (!G) return;
 
-  const U = G.__agPrismProjectPartitionsUi || require('./partitions-ui.js');
+  const U = G.__agPrismProjectPartitionsUi || (typeof require === 'function' ? require('./partitions-ui.js') : {});
   const CHANGE_THROTTLE_MS = 160, SIDEBAR_SEL = '[data-testid="conversation-list-sidebar"]';
   const { safe, cssEsc, isFn, qs, ga, isOwned, getDomBus, sa1, ra, clrTm } = U;
   const qsa = (n, s) => (isFn(n?.querySelectorAll) ? safe(() => n.querySelectorAll(s)) || [] : 0);

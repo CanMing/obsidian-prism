@@ -1165,8 +1165,8 @@ test('Settings panel 8-locale Memory/DB Guard + GOMEMLIMIT controls and engineer
   ];
   for (const k of newKeys) {
     const row = i18nLocales.UI_TABLE[k];
-    assert.ok(Array.isArray(row) && row.length === 11, `Missing 11-locale row for ${k}`);
-    for (const idx of [2, 5, 6, 7, 8, 9, 10]) {
+    assert.ok(Array.isArray(row) && row.length === 12, `Missing 12-locale row for ${k}`);
+    for (const idx of [2, 5, 6, 7, 8, 9, 10, 11]) {
       assert.equal(CJK_RE.test(row[idx]), false, `CJK leak in ${k}[${idx}]: ${row[idx]}`);
     }
   }

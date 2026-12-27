@@ -699,10 +699,10 @@ test('8. 8-language live sync (zh-CN, zh-TW, en, ja, ko, es, fr, de) + yue->zh-C
   const ctl = ctxMenuMod.createContextMenuController({ doc: env.doc, win: env.win, nav: env.nav, loc: env.loc, stepDelayMs: 0 });
 
   const expectations = [
-    ['zh-CN', 'zh-CN', '复制', '打开侧边会话'],
-    ['zh-TW', 'zh-TW', '複製', '開啟側邊會話'],
-    ['zh-HK', 'zh-TW', '複製', '開啟側邊會話'],
-    ['yue', 'zh-CN', '复制', '打开侧边会话'],
+    ['zh-CN', 'zh-CN', '复制', '打开侧边提问'],
+    ['zh-TW', 'zh-TW', '複製', '開啟側邊提問'],
+    ['zh-HK', 'zh-TW', '複製', '開啟側邊提問'],
+    ['yue', 'zh-CN', '复制', '打开侧边提问'],
     ['en', 'en', 'Copy', 'Open side chat'],
     ['ja', 'ja', 'コピー', 'サイド会話を開く'],
     ['ko', 'ko', '복사', '사이드 채팅 열기'],

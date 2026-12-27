@@ -370,7 +370,7 @@ test('同一 surface-composer-card 节点圆角从 28px 切换为 10px/14px/6px 
   assert.ok(uiRt.includes('data-ag-cs-corners'), 'ui-runtime.js ROOT_ATTR_FILTER 必须包含 data-ag-cs-corners');
   assert.match(
     uiRt,
-    /if\s*\(an\s*===\s*'data-ag-prism-mode'\s*\|\|\s*an\s*===\s*'data-ag-cs-corners'\)\s*\{\s*invRim\(\);/,
+    /if\s*\(an\s*===\s*'data-ag-prism-mode'\s*\|\|\s*an\s*===\s*'data-ag-cs-corners'\)\s*\{?\s*invRim\(\)[;,]/,
     'ui-runtime.js 必须在 data-ag-prism-mode 或 data-ag-cs-corners 变更时立即调用 invRim()'
   );
 });
@@ -808,7 +808,7 @@ test('data-ag-cs-prism-reflect="top" 对称顶部同源棱镜反射：物理光�
     'style.css 必须为 reflect="top" 挂载共享 .ag-cs-prism-rim-cv 定位样式且不破坏既有 bottom 选择器契约'
   );
   assert.ok(
-    css.includes('html[data-ag-cs-style][data-ag-cs-composer="off"] [data-ag-cs-prism-reflect="top"]>.ag-cs-prism-rim-cv'),
+    css.includes('composer="off"') && css.includes('[data-ag-cs-prism-reflect="top"]') && css.includes('>.ag-cs-prism-rim-cv'),
     'style.css 必须在 composer="off" 时同步隐藏 top 反射 canvas'
   );
   assert.equal(css.includes(':has('), false, 'style.css 必须 0 :has(');

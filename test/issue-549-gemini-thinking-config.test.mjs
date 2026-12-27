@@ -1,11 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   ThoughtTranslatorService,
   buildGeminiThinkingConfig,
   buildNoThinkingParams,
 } from '../vendor/thought-translator/translator-service.mjs';
 import { buildChatReq, adaptBody } from '../vendor/prompt-enhancer/enhancer-helpers.mjs';
+
+function makeTmpConfigDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-i549-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
 
 test('Issue #549: buildGeminiThinkingConfig maps every official Gemini model family accurately', () => {
   assert.deepEqual(buildGeminiThinkingConfig('gemini-4-carbon'), { thinkingConfig: { includeThoughts: false, thinkingLevel: 'LOW' } });
@@ -24,8 +33,8 @@ test('Issue #549: buildGeminiThinkingConfig maps every official Gemini model fam
   assert.equal(buildNoThinkingParams('gemini-2.0-flash', 'https://generativelanguage.googleapis.com', 'gemini'), null);
 });
 
-test('Issue #549: Gemini _buildChatRequest, reply extraction, SSE scanner, and Anthropic thinking filter', () => {
-  const svc = new ThoughtTranslatorService({ fetchImpl: async () => new Response('{}', { status: 200 }) });
+test('Issue #549: Gemini _buildChatRequest, reply extraction, SSE scanner, and Anthropic thinking filter', (t) => {
+  const svc = new ThoughtTranslatorService({ configDir: makeTmpConfigDir(t), fetchImpl: async () => new Response('{}', { status: 200 }) });
   const req = svc._buildChatRequest({
     baseUrl: 'https://generativelanguage.googleapis.com',
     apiKey: 'k-test',
@@ -63,9 +72,9 @@ test('Issue #549: Gemini _buildChatRequest, reply extraction, SSE scanner, and A
   assert.equal(anthSse.acc, 'ok');
 });
 
-test('Issue #549: Gemini _sendWithThinkingFallback downgrades MINIMAL->LOW->null and NEVER sends reasoning_effort', async () => {
+test('Issue #549: Gemini _sendWithThinkingFallback downgrades MINIMAL->LOW->null and NEVER sends reasoning_effort', async (t) => {
   const seen = [];
-  const svc = new ThoughtTranslatorService({ fetchImpl: async () => new Response('{}', { status: 200 }) });
+  const svc = new ThoughtTranslatorService({ configDir: makeTmpConfigDir(t), fetchImpl: async () => new Response('{}', { status: 200 }) });
 
   // Case 1: MINIMAL 400 -> LOW 200 (caches LOW)
   const r1 = await svc._sendWithThinkingFallback(

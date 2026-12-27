@@ -625,7 +625,12 @@ test('5. Ch17 projectPartitions renderSig/UI badges, Ch3 sidebarStudio question/
   const errBtn = branch.querySelector('.ag-prism-part-conv-row[data-cascade-id="c-err"]');
   assert.equal(errBtn?.getAttribute('data-ag-conv-state'), 'error');
   assert.ok(errBtn?.querySelector('.ag-pp-err'));
-  assert.ok(partitionsUi.PARTITIONS_CSS.includes('html[data-ag-theme-id]:not([data-ag-theme-id="classic"]) :is(.ag-pp-wait,.ag-pp-err){display:none;}'));
+  assert.ok(
+    partitionsUi.PARTITIONS_CSS.includes('html[data-ag-theme-id]:not([data-ag-theme-id="classic"])') &&
+      partitionsUi.PARTITIONS_CSS.includes('.ag-pp-wait') &&
+      partitionsUi.PARTITIONS_CSS.includes('.ag-pp-err') &&
+      partitionsUi.PARTITIONS_CSS.includes('display:none')
+  );
 
   // (c) Ch17 createHostBridge reads __agPrismConvStateBridge & subscribes/unsubscribes ag-prism:conv-state-change
   let hostChangeCalls = 0;

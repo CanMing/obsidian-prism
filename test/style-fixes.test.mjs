@@ -307,7 +307,7 @@ test('#392: style.css logoInk & sidebar spark target app-logo-menu-trigger>svg:f
 
   const animSrc = fs.readFileSync(path.join(ROOT, 'animated-icons.js'), 'utf8');
   assert.ok(animSrc.includes('|app-logo-menu-trigger|'), 'animated-icons.js tid regex must exclude app-logo-menu-trigger');
-  assert.ok(animSrc.includes("if (cl(btn, '[data-testid=\"app-logo-menu-trigger\"]')) return '';"), 'animated-icons.js must guard ancestor app-logo-menu-trigger');
+  assert.ok(animSrc.includes('cl(b, `[data-testid="app-logo-menu-trigger"]'), 'animated-icons.js must guard ancestor app-logo-menu-trigger');
 });
 
 test('Hotfix Bug 1 & #535: overview-shell keeps ::before decoupling while scrollable popup overlays paint frosted glass directly on container', () => {
@@ -393,7 +393,8 @@ test('Hotfix Bug 1 & #535: overview-shell keeps ::before decoupling while scroll
 
   const ovBrAfter = flatRules.find(
     (r) =>
-      r.selector.includes('[data-ag-cs-overview-shell="1"][data-ag-overview-running="1"]::after') &&
+      r.selector.includes('[data-ag-overview-running="1"]') &&
+      r.selector.includes('::after') &&
       r.body.includes('ag-ov-br')
   );
   assert.ok(ovBrAfter, 'ag-ov-br::after rule must exist');

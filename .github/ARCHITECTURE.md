@@ -112,7 +112,7 @@
 ---
 
 ### 铁律 ⑨ · 12 语种一等公民与文案净洁
-*11 First-Class Locales & Clean Terminology*
+*12 First-Class Locales & Clean Terminology*
 
 1. **统一 12 语种一等公民**：全仓 UI、词典与服务端文案统一收口至 **`zh-CN`、`zh-TW`、`en`、`ja`、`ko`、`es`、`fr`、`de`、`tr`、`vi`、`pt-BR`、`ru`** 12 个标准语种（依 [`ADR-010`](../docs/adr/ADR-010-11-locales-gate-admission.md) 与 [`ADR-014`](../docs/adr/ADR-014-12-locales-russian-gate-admission.md)，含土耳其语 `tr`、越南语 `vi`、巴西葡萄牙语 `pt-BR` 与俄语 `ru` 一等覆盖）；非 CJK 语种（`en`、`ko`、`es`、`fr`、`de`、`tr`、`vi`、`pt-BR`、`ru`）严格 **0 汉字（CJK）泄漏**。
 2. **0 新增 `yue` 独立分支**：严禁在词典表或 UI 选项中新增或保留 `yue` 独立列；仅在 `normalizeLanguage` / `normalizeGreetingLang` 等规范化入口保留将历史 `'yue'` / `'zh-yue'` 平滑映射为 `'zh-CN'` 的向后兼容逻辑。

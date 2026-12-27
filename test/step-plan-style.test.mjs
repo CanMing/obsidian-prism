@@ -479,12 +479,12 @@ test('host-workbench-enhancer detects status-task-running, enforces grid-rows-[1
 
   // Expanding running-items-panel to grid-rows-[1fr] or mounting status-task-running inside overview activates ambient
   runPanel.className = 'grid grid-rows-[1fr]';
-  ctl.sync({ o: true });
+  ctl.sync({ o: true, f: true });
   assert.equal(ovShell.getAttribute('data-ag-overview-running'), '1', 'expanded 1fr running-items-panel with status-task-running must activate overview-running');
 
   runPanel.className = 'grid grid-rows-[0fr]';
   bgRowOv.appendChild(makeNode('svg', { attrs: { 'data-testid': 'status-task-running' } }));
-  ctl.sync({ o: true });
+  ctl.sync({ o: true, f: true });
   assert.equal(bgRowOv.getAttribute('data-ag-sub-running'), '1', 'background-task-row with status-task-running must get data-ag-sub-running="1"');
   assert.equal(secBtn.getAttribute('data-ag-sub-sec-running'), '1');
   assert.equal(ovShell.getAttribute('data-ag-overview-running'), '1');
@@ -1263,7 +1263,7 @@ test('Home snow --ag-cs-snow-top sync (mascot-independent), targetFps native fal
   assert.equal(shell.style.getPropertyValue('--ag-cs-snow-top'), '', 'destroy() must remove --ag-cs-snow-top');
 });
 
-test('Round 3 polish (#1753/#1755): Overview close+reopen restores subagent ambient glow, Ctrl+Enter/cross-node caret invalidateLayout, applyRootAttrs idempotency, doc-hidden pause without freezing win-blur', () => {
+test('Round 3 polish (#1753/#1755): Overview close+reopen restores subagent ambient glow, Ctrl+Enter/cross-node caret invalidateLayout, applyRootAttrs idempotency, doc-hidden pause without freezing win-blur', async () => {
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
   const enhancerMod = require('../host-workbench-enhancer.js');
   const scMod = require('../stream-choreography.js');
@@ -1424,6 +1424,8 @@ test('Round 3 polish (#1753/#1755): Overview close+reopen restores subagent ambi
     rootMo.emit([{ type: 'childList', target: body, addedNodes: [], removedNodes: [ov1.gutter] }]);
     flushRafs();
     const ov2 = buildOverviewSubtree();
+    await new Promise((r) => setTimeout(r, 140));
+    nowMs += 200;
     body.appendChild(ov2.gutter);
     rootMo.emit([{ type: 'childList', target: body, addedNodes: [ov2.gutter], removedNodes: [] }]);
     flushRafs();

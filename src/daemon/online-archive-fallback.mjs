@@ -120,11 +120,36 @@ function addUuidMatches(set, raw) {
   }
 }
 
+const OPEN_PANES_PROBE_EXPR = `(() => {
+  try {
+    const out = { ok: true, href: typeof location !== 'undefined' ? String(location.href || '') : '', ids: [] };
+    const seen = new Set();
+    const add = (v) => { if (typeof v === 'string' && v && !seen.has(v)) { seen.add(v); out.ids.push(v); } };
+    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+      const nodes = document.querySelectorAll('[data-cascade-id]');
+      for (let i = 0; i < nodes.length; i++) {
+        const el = nodes[i];
+        if (!el || typeof el.getAttribute !== 'function') continue;
+        const inSb = typeof el.closest === 'function' && el.closest('[data-testid="conversation-list-sidebar"]');
+        if (inSb && el.getAttribute('data-selected') !== 'true') continue;
+        add(el.getAttribute('data-cascade-id'));
+      }
+    }
+    return out;
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  }
+})()`;
+
 /**
- * Collect cascade/conversation UUIDs currently active in any connected Antigravity window.
+ * Collect cascade/conversation UUIDs currently active or open in any connected pane/window,
+ * along with whether every live window was successfully probed (fail-closed when unverifiable).
  */
-export async function collectActiveWindowCascadeIds(upd, _testOverrides = null, { arch = null, archiveDir = '' } = {}) {
+export async function collectActiveWindowProtection(upd, _testOverrides = null, { arch = null, archiveDir = '' } = {}) {
   const ids = new Set();
+  let verified = true;
+  let failedWindows = 0;
+  const shouldProbe = !_testOverrides || _testOverrides?.probeOpenPanes === true;
   const extra = _testOverrides?.activeCascadeIds;
   if (Array.isArray(extra) || extra instanceof Set) {
     for (const raw of extra) addUuidMatches(ids, raw);
@@ -139,18 +164,51 @@ export async function collectActiveWindowCascadeIds(upd, _testOverrides = null, 
         addUuidMatches(ids, entry.lastCascadeId);
         addUuidMatches(ids, entry.url);
         addUuidMatches(ids, entry.targetUrl);
-        if (typeof entry.session?.evaluate === 'function' && !_testOverrides) {
+        if (shouldProbe) {
+          if (typeof entry.session?.evaluate !== 'function') {
+            verified = false;
+            failedWindows += 1;
+            continue;
+          }
           try {
-            const href = await Promise.race([
-              entry.session.evaluate('typeof location!=="undefined"?String(location.href||""):""').catch(() => ''),
-              new Promise((r) => setTimeout(() => r(''), 600)),
-            ]);
-            addUuidMatches(ids, href);
-          } catch {}
+            const probeTimedOut = Symbol('timeout');
+            let timer = null;
+            const res = await Promise.race([
+              Promise.resolve().then(() => entry.session.evaluate(OPEN_PANES_PROBE_EXPR)),
+              new Promise((r) => { timer = setTimeout(() => r(probeTimedOut), 1200); timer?.unref?.(); }),
+            ]).finally(() => { if (timer) clearTimeout(timer); });
+            if (res === probeTimedOut || !res || res === false) {
+              verified = false;
+              failedWindows += 1;
+            } else if (typeof res === 'string') {
+              addUuidMatches(ids, res);
+            } else if (typeof res === 'object') {
+              if (res.ok === false) {
+                verified = false;
+                failedWindows += 1;
+              } else {
+                addUuidMatches(ids, res.href);
+                if (Array.isArray(res.ids)) {
+                  for (const raw of res.ids) addUuidMatches(ids, raw);
+                }
+              }
+            } else {
+              verified = false;
+              failedWindows += 1;
+            }
+          } catch {
+            verified = false;
+            failedWindows += 1;
+          }
         }
       }
     }
-  } catch {}
+  } catch {
+    if (shouldProbe) {
+      verified = false;
+      failedWindows += 1;
+    }
+  }
   try {
     const telActive = upd?.telemetry?.getActiveCascadeId?.();
     addUuidMatches(ids, telActive);
@@ -166,7 +224,14 @@ export async function collectActiveWindowCascadeIds(upd, _testOverrides = null, 
       }
     } catch {}
   }
-  return ids;
+  return { ids, verified, failedWindows };
+}
+
+/**
+ * Collect cascade/conversation UUIDs currently active in any connected Antigravity window.
+ */
+export async function collectActiveWindowCascadeIds(upd, _testOverrides = null, opts = {}) {
+  return (await collectActiveWindowProtection(upd, _testOverrides, opts)).ids;
 }
 
 async function rebuildFreshStorageHealth({
@@ -234,7 +299,38 @@ export async function executeOnlineArchiveAndRefresh({
   snapshottedUsageCount = 0,
   _testOverrides = null,
 }) {
-  const activeIds = await collectActiveWindowCascadeIds(upd, _testOverrides, { arch, archiveDir });
+  const protection = await collectActiveWindowProtection(upd, _testOverrides, { arch, archiveDir });
+  if (!protection.verified) {
+    const freshBase = await rebuildFreshStorageHealth({
+      upd,
+      arch,
+      convDir,
+      archiveDir,
+      subagentMaxAgeHours,
+      guardState,
+      autoArchiveOnExit,
+      action: 'archive-and-restart',
+      _testOverrides,
+    });
+    return {
+      ...freshBase,
+      ok: false,
+      code: 'OPEN_PANES_UNVERIFIED',
+      error: `Unable to verify open panes in ${protection.failedWindows} live window(s); online archive skipped`,
+      scheduled: false,
+      onlineArchive: true,
+      relaunched: false,
+      method: 'online-lock-safe',
+      movedCount: 0,
+      movedMb: 0,
+      brainMovedCount: 0,
+      brainMovedMb: 0,
+      skippedLockedCount: 0,
+      batchName: null,
+      snapshottedUsageCount,
+    };
+  }
+  const activeIds = protection.ids;
   const archRes = arch.archiveConversations({
     convDir,
     archiveDir,
