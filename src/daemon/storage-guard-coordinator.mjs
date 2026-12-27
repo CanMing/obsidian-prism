@@ -23,7 +23,7 @@ import {
   handleStorageAction,
 } from './storage-guard-actions.mjs';
 import { dispatchDetachedExitArchive } from './exit-archive-runner.mjs';
-import { executeOnlineRestoreAndRefresh } from './online-archive-fallback.mjs';
+import { executeOnlineRestoreAndRefresh, shouldPreferOnlineFallbackWhenBusy } from './online-archive-fallback.mjs';
 import serviceLocale from '../utils/service-locale.cjs';
 import storageMessages from '../utils/service-messages-storage.cjs';
 
@@ -64,17 +64,22 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
       return { ...lockClaim.errorResult, action: 'restore-archive', batches };
     }
     try {
+      let forceOnlineDueToBusy = false;
       if (_testOverrides?.forceBusy !== true) {
         const idleState = await checkActiveHostIdleState(upd, _testOverrides);
         if (!idleState?.idle) {
-          return {
-            ok: false,
-            action: 'restore-archive',
-            code: 'HOST_BUSY',
-            error: getStorageMessage('hostBusyRestore', reqLang),
-            idleState,
-            batches,
-          };
+          if (shouldPreferOnlineFallbackWhenBusy(_testOverrides)) {
+            forceOnlineDueToBusy = true;
+          } else {
+            return {
+              ok: false,
+              action: 'restore-archive',
+              code: 'HOST_BUSY',
+              error: getStorageMessage('hostBusyRestore', reqLang),
+              idleState,
+              batches,
+            };
+          }
         }
       }
       const batchRes = resolveValidatedArchiveBatch(batches, rawInput, { reqLang, requireNonEmpty: true });
@@ -82,6 +87,10 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
         return { ...batchRes.errorResult, action: 'restore-archive' };
       }
       const resolvedBatchName = batchRes.batch.batchName;
+      if (forceOnlineDueToBusy) {
+        const res = await executeOnlineRestoreAndRefresh({ upd, arch, convDir, archiveDir, includeBrain: rawInput?.includeBrain !== false, batchName: resolvedBatchName, lang: reqLang, guardState: readStorageGuardState(upd), autoArchiveOnExit: getAutoArchiveOnExitSetting(upd), _testOverrides });
+        return { ...res, batchesCount: res.batchesCount ?? batches.length };
+      }
       const cdp = upd.getCdp();
       let host = null;
       if (typeof _testOverrides?.detectHost === 'function') {

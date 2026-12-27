@@ -66,6 +66,20 @@ export function isWindowsHostSidecarJobObject(_testOverrides = null) {
 }
 
 /**
+ * True only when the host is running inside a Windows Antigravity sidecar Job Object
+ * with no resident external watcher. In that path, busy sessions can safely use the
+ * windowless online lock-safe fallback (excluding all active/running cascade IDs)
+ * instead of being blocked by offline-era HOST_BUSY.
+ */
+export function shouldPreferOnlineFallbackWhenBusy(_testOverrides = null) {
+  if (typeof _testOverrides?.spawnHook === 'function') return false;
+  if (isLocalWatcherAlive(_testOverrides)) return false;
+  return isWindowsHostSidecarJobObject(_testOverrides);
+}
+
+const ACTIVE_CATALOG_STATUS_RE = /^(?:2|3|CASCADE_RUN_STATUS_(?:2|3))$|(?:RUNNING|CANCELING)/i;
+
+/**
  * Monitor a spawned one-shot watcher process so restricted nested-job exits (code !== 0 / error)
  * abort claim polling immediately instead of stalling 6.5s.
  */
@@ -109,7 +123,7 @@ function addUuidMatches(set, raw) {
 /**
  * Collect cascade/conversation UUIDs currently active in any connected Antigravity window.
  */
-export async function collectActiveWindowCascadeIds(upd, _testOverrides = null) {
+export async function collectActiveWindowCascadeIds(upd, _testOverrides = null, { arch = null, archiveDir = '' } = {}) {
   const ids = new Set();
   const extra = _testOverrides?.activeCascadeIds;
   if (Array.isArray(extra) || extra instanceof Set) {
@@ -141,6 +155,17 @@ export async function collectActiveWindowCascadeIds(upd, _testOverrides = null) 
     const telActive = upd?.telemetry?.getActiveCascadeId?.();
     addUuidMatches(ids, telActive);
   } catch {}
+  if (arch && typeof arch.loadCatalogIndex === 'function' && archiveDir) {
+    try {
+      const cat = arch.loadCatalogIndex(archiveDir);
+      for (const [rawId, info] of Object.entries(cat?.entries || {})) {
+        if (ACTIVE_CATALOG_STATUS_RE.test(String(info?.status || ''))) {
+          addUuidMatches(ids, rawId);
+          addUuidMatches(ids, info?.parentId);
+        }
+      }
+    } catch {}
+  }
   return ids;
 }
 
@@ -209,7 +234,7 @@ export async function executeOnlineArchiveAndRefresh({
   snapshottedUsageCount = 0,
   _testOverrides = null,
 }) {
-  const activeIds = await collectActiveWindowCascadeIds(upd, _testOverrides);
+  const activeIds = await collectActiveWindowCascadeIds(upd, _testOverrides, { arch, archiveDir });
   const archRes = arch.archiveConversations({
     convDir,
     archiveDir,
@@ -241,6 +266,7 @@ export async function executeOnlineArchiveAndRefresh({
       onlineArchive: true,
       relaunched: false,
       movedCount,
+      movedBytes: Number(archRes?.movedBytes) || 0,
       movedMb,
       brainMovedCount,
       brainMovedMb,

@@ -347,3 +347,118 @@ test('online-archive 4: 12-locale UI strings for onlineArchivedMsg/onlineSkipped
     }
   }
 });
+
+test('online-archive 5: busy sessions bypass HOST_BUSY directly to online mode on Win32 sidecar job (0 watcher spawn) while keeping HOST_BUSY for offline paths', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-online-busy-'));
+  try {
+    const convDir = path.join(tmp, 'conversations');
+    const brainDir = path.join(tmp, 'brain');
+    const archiveDir = path.join(tmp, 'conversations_archive');
+    fs.mkdirSync(convDir, { recursive: true });
+    fs.mkdirSync(brainDir, { recursive: true });
+    fs.mkdirSync(archiveDir, { recursive: true });
+
+    const now = Date.now();
+    const oldIso = new Date(now - 5 * 3600 * 1000).toISOString();
+    const deadSubId = makeUuid(101);
+    const runningMainId = makeUuid(102);
+    const childOfRunningId = makeUuid(103);
+    const runningSubId = makeUuid(104);
+    for (const id of [deadSubId, runningMainId, childOfRunningId, runningSubId]) {
+      fs.writeFileSync(path.join(convDir, `${id}.db`), 'db-data');
+      fs.mkdirSync(path.join(brainDir, id), { recursive: true });
+      fs.writeFileSync(path.join(brainDir, id, 'note.txt'), 'ok');
+    }
+    arch.saveCatalogIndex(archiveDir, {
+      [deadSubId]: { subagent: true, lastModifiedTime: oldIso, status: '1' },
+      [runningMainId]: { subagent: false, lastModifiedTime: oldIso, status: '2' },
+      [childOfRunningId]: { subagent: true, parentConversationId: runningMainId, lastModifiedTime: oldIso, status: '1' },
+      [runningSubId]: { subagent: true, lastModifiedTime: oldIso, status: '2' },
+    }, { mergeExisting: false });
+
+    const upd = makeFakeUpd(tmp);
+    let spawnCalled = 0;
+    const busyArchiveRes = await handleStorageAction(
+      upd,
+      'archive-and-restart',
+      {
+        convDir,
+        archiveDir,
+        brainDir,
+        now,
+        skipUsageSnapshot: true,
+        platform: 'win32',
+        inHostJobObject: true,
+        watcherAlive: false,
+        watcherExeExists: true,
+        watcherExePath: path.join(tmp, 'obsidian-prism-watcher.exe'),
+        checkIdle: async () => ({ idle: false, runningCount: 2, reason: 'running-cascade' }),
+        spawnFn: () => { spawnCalled += 1; throw new Error('must not spawn watcher while busy'); },
+      },
+      { confirm: true, lang: 'zh-CN', includeBrain: true }
+    );
+    assert.equal(spawnCalled, 0, 'busy Win32 sidecar must skip watcher spawn to avoid closing host window');
+    assert.equal(busyArchiveRes.ok, true);
+    assert.equal(busyArchiveRes.onlineArchive, true);
+    assert.equal(busyArchiveRes.scheduled, false);
+    assert.equal(busyArchiveRes.relaunched, false);
+    assert.equal(busyArchiveRes.method, 'online-lock-safe');
+    assert.equal(busyArchiveRes.movedCount, 1);
+    assert.equal(busyArchiveRes.brainMovedCount, 1);
+    assert.equal(fs.existsSync(path.join(convDir, `${deadSubId}.db`)), false);
+    assert.equal(fs.existsSync(path.join(convDir, `${runningMainId}.db`)), true);
+    assert.equal(fs.existsSync(path.join(convDir, `${childOfRunningId}.db`)), true);
+    assert.equal(fs.existsSync(path.join(convDir, `${runningSubId}.db`)), true);
+    assert.ok(arch.readLastArchiveResult(archiveDir)?.movedBytes > 0, 'last archive result must persist movedBytes');
+
+    // Busy restore on Win32 sidecar job also bypasses HOST_BUSY directly without spawning watcher
+    const busyRestoreRes = await handleRestoreArchiveAction(
+      upd,
+      { confirm: true, batchName: busyArchiveRes.batchName, lang: 'zh-CN', includeBrain: true },
+      {
+        convDir,
+        archiveDir,
+        brainDir,
+        now,
+        platform: 'win32',
+        inHostJobObject: true,
+        watcherAlive: false,
+        watcherExeExists: true,
+        watcherExePath: path.join(tmp, 'obsidian-prism-watcher.exe'),
+        checkIdle: async () => ({ idle: false, runningCount: 1, reason: 'running-cascade' }),
+        spawnFn: () => { spawnCalled += 1; throw new Error('must not spawn watcher while busy'); },
+      }
+    );
+    assert.equal(spawnCalled, 0);
+    assert.equal(busyRestoreRes.ok, true);
+    assert.equal(busyRestoreRes.onlineRestore, true);
+    assert.equal(busyRestoreRes.restoredCount, 1);
+    assert.equal(busyRestoreRes.restoredBrainCount, 1);
+    assert.equal(fs.existsSync(path.join(convDir, `${deadSubId}.db`)), true);
+
+    // Offline paths (resident watcher alive, or macOS/Linux) MUST still strictly block with HOST_BUSY
+    for (const ov of [
+      { platform: 'win32', inHostJobObject: true, watcherAlive: true },
+      { platform: 'darwin', inHostJobObject: false, watcherAlive: false },
+    ]) {
+      const blockedArch = await handleStorageAction(
+        upd,
+        'archive-and-restart',
+        { convDir, archiveDir, brainDir, now, skipUsageSnapshot: true, ...ov, checkIdle: async () => ({ idle: false, runningCount: 1 }) },
+        { confirm: true, lang: 'en' }
+      );
+      assert.equal(blockedArch.ok, false);
+      assert.equal(blockedArch.code, 'HOST_BUSY');
+
+      const blockedRest = await handleRestoreArchiveAction(
+        upd,
+        { confirm: true, batchName: 'latest', lang: 'en' },
+        { convDir, archiveDir, brainDir, now, ...ov, checkIdle: async () => ({ idle: false, runningCount: 1 }) }
+      );
+      assert.equal(blockedRest.ok, false);
+      assert.equal(blockedRest.code, 'HOST_BUSY');
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

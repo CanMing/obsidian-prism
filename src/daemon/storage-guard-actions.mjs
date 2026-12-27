@@ -14,6 +14,7 @@ import {
   resolveUsableOneShotWatcherExe,
   isLocalWatcherAlive,
   isWindowsHostSidecarJobObject,
+  shouldPreferOnlineFallbackWhenBusy,
   attachWatcherFastFailMonitor,
   executeOnlineArchiveAndRefresh,
 } from './online-archive-fallback.mjs';
@@ -675,22 +676,30 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
     }
 
     if (action === 'archive-and-restart') {
+      let forceOnlineDueToBusy = false;
       if (_testOverrides?.forceBusy !== true) {
         const idleState = await checkActiveHostIdleState(upd, _testOverrides);
         if (!idleState?.idle) {
-          return {
-            ok: false,
-            action,
-            code: 'HOST_BUSY',
-            error: getStorageMessage('hostBusyArchive', reqLang),
-            idleState,
-          };
+          if (shouldPreferOnlineFallbackWhenBusy(_testOverrides)) {
+            forceOnlineDueToBusy = true;
+          } else {
+            return {
+              ok: false,
+              action,
+              code: 'HOST_BUSY',
+              error: getStorageMessage('hostBusyArchive', reqLang),
+              idleState,
+            };
+          }
         }
       }
       const snapRes = scan.archivableSubagents?.length > 0 && !_testOverrides?.skipUsageSnapshot
         ? await snapshotUsageBeforeArchive(upd, scan.archivableSubagents, { maxFetch: 24, timeoutMs: 6000 }).catch(() => ({ fetched: 0, flushed: false }))
         : { fetched: 0, flushed: true };
       upd.telemetry.flushUsageDiskCache();
+      if (forceOnlineDueToBusy) {
+        return await executeOnlineArchiveAndRefresh({ upd, arch, convDir, archiveDir, includeBrain: rawInput?.includeBrain !== false, mode: 'subagents', subagentMaxAgeHours: subagentHours, lang: reqLang, guardState: readStorageGuardState(upd), autoArchiveOnExit: getAutoArchiveOnExitSetting(upd), snapshottedUsageCount: snapRes.fetched || 0, _testOverrides });
+      }
       const cdp = upd.getCdp();
       let host = null;
       if (typeof _testOverrides?.detectHost === 'function') host = await _testOverrides.detectHost();
