@@ -174,12 +174,15 @@ test('Ultra effort tier ordering (xhigh < ultra < max), parsing, 9/11-locale lab
   assert.deepEqual(catalog.EFFORT_ORDER, ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'ultra', 'max']);
   assert.deepEqual(hostBridge.EFFORT_ORDER, ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'ultra', 'max']);
   assert.equal(catalog.EFFORT_LABELS.ultra, 'Ultra');
-  assert.equal(catalog.EFFORT_LABELS_ZH.ultra, '极致');
-  assert.equal(catalog.EFFORT_LABELS_ZH_TW.ultra, '極致');
+  assert.deepEqual(catalog.EFFORT_LABELS_ZH, { off: '无', minimal: '极低', low: '低', medium: '中', high: '高', xhigh: '极高', ultra: '极致', max: '最大' });
+  assert.deepEqual(catalog.EFFORT_LABELS_ZH_TW, { off: '無', minimal: '極低', low: '低', medium: '中', high: '高', xhigh: '極高', ultra: '極致', max: '最大' });
   assert.equal(hostBridge.EFFORT_LABELS.ultra, 'Ultra');
   assert.equal(hostBridge.normalizeEffortToken('ultra'), 'ultra');
   assert.equal(hostBridge.normalizeEffortToken('极致'), 'ultra');
   assert.equal(hostBridge.normalizeEffortToken('極致思考'), 'ultra');
+  assert.equal(hostBridge.normalizeEffortToken('无'), 'off');
+  assert.equal(hostBridge.normalizeEffortToken('無'), 'off');
+  assert.equal(catalog.parseElementModelLabel('Gemini 4 Carbon (无)').effort, 'off');
 
   // 2) Parsing parenthesized & family-prefixed bare Ultra
   for (const [label, expectedBase] of [
@@ -215,9 +218,18 @@ test('Ultra effort tier ordering (xhigh < ultra < max), parsing, 9/11-locale lab
     ['low', 'medium', 'high', 'xhigh', 'ultra', 'max']
   );
 
-  // 4) 9-locale 3D i18n + 11-locale 2D i18n include ultra (0 CJK in non-CJK locales)
+  // 4) 12-locale 3D i18n + 12-locale 2D i18n include ultra, ru, and official Antigravity 2.43+ zh-CN/zh-TW labels (0 CJK in non-CJK locales)
+  assert.deepEqual(i18n9.getPack('zh-CN').eff, { off: '无', minimal: '极低', low: '低', medium: '中', high: '高', xhigh: '极高', ultra: '极致', max: '最大' });
+  assert.deepEqual(i18n9.getPack('zh-TW').eff, { off: '無', minimal: '極低', low: '低', medium: '中', high: '高', xhigh: '極高', ultra: '極致', max: '最大' });
+  assert.deepEqual(view2d.getI18nPack('zh-CN').effLabels, { off: '无', minimal: '极低', low: '低', medium: '中', high: '高', xhigh: '极高', ultra: '极致', max: '最大' });
+  assert.deepEqual(view2d.getI18nPack('zh-TW').effLabels, { off: '無', minimal: '極低', low: '低', medium: '中', high: '高', xhigh: '極高', ultra: '極致', max: '最大' });
+  assert.equal(view2d.getI18nPack('zh-CN').thinkAria, '推理等级');
+  assert.equal(view2d.getI18nPack('zh-TW').thinkAria, '推理等級');
+  const picker3dSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-picker.js'), 'utf8');
+  assert.ok(picker3dSrc.includes('|推理等级|推理等级|编排状态|'), '3D periodic-picker zh-CN effortTitle must align to 推理等级');
+  assert.ok(picker3dSrc.includes('|推理等級|推理等級|編排狀態|'), '3D periodic-picker zh-TW effortTitle must align to 推理等級');
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  for (const loc of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR']) {
+  for (const loc of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR', 'ru']) {
     const pk3 = i18n9.getPack(loc);
     const pk2 = view2d.getI18nPack(loc);
     assert.ok(pk3.eff.ultra, `3D i18n pack ${loc} must define eff.ultra`);

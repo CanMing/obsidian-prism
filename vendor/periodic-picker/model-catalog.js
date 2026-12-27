@@ -39,8 +39,8 @@
     var EFFORT_ORDER = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'ultra', 'max'];
     var EFFORT_NORM_MAP={off:0.12,minimal:0.2,low:0.25,medium:0.5,high:0.78,xhigh:0.94,ultra:1.0,max:1.0};
     var EFFORT_LABELS={off:'Off',minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'Extra',ultra:'Ultra',max:'Max'};
-    var EFFORT_LABELS_ZH={off:'关闭',minimal:'极低',low:'低思考',medium:'中思考',high:'高思考',xhigh:'超高',ultra:'极致',max:'极高'};
-    var EFFORT_LABELS_ZH_TW={off:'關閉',minimal:'極低',low:'低思考',medium:'中思考',high:'高思考',xhigh:'超高',ultra:'極致',max:'極高'};
+    var EFFORT_LABELS_ZH={off:'无',minimal:'极低',low:'低',medium:'中',high:'高',xhigh:'极高',ultra:'极致',max:'最大'};
+    var EFFORT_LABELS_ZH_TW={off:'無',minimal:'極低',low:'低',medium:'中',high:'高',xhigh:'極高',ultra:'極致',max:'最大'};
 
     var MODEL_TRIGGER_TEXT_RE =
       /(?:gemini|hydrogen|helium|carbon|neon|argon|flash|claude|sonnet|opus|haiku|gpt|openai|o1|o3|o4|codex|orchestrator|编排|调度器)/i;
@@ -49,7 +49,7 @@
       /\b(?:orchestrator|flash|banana|image|imagen|claude|anthropic|sonnet|opus|haiku|gpt|openai|codex|deepseek|llama|mistral|qwen)\b|\bo[134](?:-[a-z0-9]+)?\b|编排|调度器/i;
 
     var ZH_EFFORT_PAREN_RE =
-      /\s*[（(]\s*(超高|极高|極高|特高|很高|超深|极致思考|極致思考|极致|極致|高思考|高推理|中思考|中等思考|低思考|低推理|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|深度思考|思考中?|中等|高|中|低|自动|自動|关闭|關閉|不推理)\s*[)）]\s*$/;
+      /\s*[（(]\s*(超高|极高|極高|特高|很高|超深|极致思考|極致思考|极致|極致|高思考|高推理|中思考|中等思考|低思考|低推理|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|深度思考|思考中?|中等|高|中|低|自动|自動|关闭|關閉|不推理|无|無)\s*[)）]\s*$/;
 
     var EN_EFFORT_PAREN_RE =
       /\s*\(\s*(off|minimal|low|medium|med|high|xhigh|extra(?:\s+high)?|ultra|max|auto)(?:\s+thinking)?\s*\)\s*$/i;
@@ -477,7 +477,7 @@
       if (word === '中' || word === '中等' || word === '中思考' || word === '中等思考') return 'medium';
       if (word === '极低' || word === '極低' || word === '最小' || word === '最低' || word === '极简' || word === '極簡') return 'minimal';
       if (word === '低' || word === '低思考' || word === '低推理') return 'low';
-      if (word === '关闭' || word === '關閉' || word === '关' || word === '關' || word === '不推理') return 'off';
+      if (word === '关闭' || word === '關閉' || word === '关' || word === '關' || word === '不推理' || word === '无' || word === '無') return 'off';
       if (word === '自动' || word === '自動') return 'auto';
       return 'high';
     }
