@@ -3441,8 +3441,12 @@ test('Campaign C: exit auto-archive immediate wake, detached dispatch, watcher-o
 
     // 7) tools/install-plugin.cjs syncStandaloneWatcherExe copies exe atomically
     const installPluginMod = require(path.join(ROOT, 'tools/install-plugin.cjs'));
+    const fakeSrcDir = path.join(tmpRoot, 'fake-src');
+    const fakeSrcExeDir = path.join(fakeSrcDir, 'dist', 'unsigned');
+    fs.mkdirSync(fakeSrcExeDir, { recursive: true });
+    fs.writeFileSync(path.join(fakeSrcExeDir, 'obsidian-prism-watcher.exe'), Buffer.from('MZ'));
     const watcherTmpDir = path.join(tmpRoot, 'watcher-sync');
-    const syncRes = installPluginMod.syncStandaloneWatcherExe({ sourceDir: ROOT, watcherDir: watcherTmpDir, platformOverride: 'win32' });
+    const syncRes = installPluginMod.syncStandaloneWatcherExe({ sourceDir: fakeSrcDir, watcherDir: watcherTmpDir, platformOverride: 'win32' });
     assert.equal(syncRes.synced, true);
     assert.ok(fs.existsSync(path.join(watcherTmpDir, 'obsidian-prism-watcher.exe')));
   } finally {
