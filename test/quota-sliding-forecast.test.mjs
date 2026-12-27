@@ -25,8 +25,11 @@ test('QuotaPaceTracker: cold-start single point uses smooth cycle fallback with 
   assert.equal(w.paceTrend, 'slow');
   assert.ok(Number.isFinite(w.etaMs) && w.etaMs > 0);
 
-  // Pure usage-core fallback also drops rigid 6% cliff (5.5% used -> paceTrend='fast' on fresh weekly window -> ~34h << 167.8h)
-  const fc = usageCore.quotaForecast({ remaining: 0.945, resetAt: t0 + 167.8 * HR }, 'weekly', t0);
+  // Pure usage-core fallback matches weekly +-10% tolerance: 5.5% used stays on_track, 11% used triggers fast & smooth exhaustInMs (no 6% cliff)
+  const fcMild = usageCore.quotaForecast({ remaining: 0.945, resetAt: t0 + 167.8 * HR }, 'weekly', t0);
+  assert.equal(fcMild.paceTrend, 'on_track');
+  assert.equal(fcMild.willExhaust, false);
+  const fc = usageCore.quotaForecast({ remaining: 0.89, resetAt: t0 + 167.8 * HR }, 'weekly', t0);
   assert.equal(fc.paceTrend, 'fast');
   assert.equal(fc.willExhaust, true);
   assert.ok(Number.isFinite(fc.exhaustInMs) && fc.exhaustInMs > 0);

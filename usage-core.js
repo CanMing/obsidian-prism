@@ -214,21 +214,21 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
   const shortEta=(ms,l)=>{l=resolveLang(l);const v=numOr(ms);return v>0&&fin(v)?fmtEtaSec(mx(1,rd(v/1e3)),l):t8(4,l);};
   const quotaForecast=(b,wk,nowMs=Date.now())=>{
     const rem=quotaRemaining(b,nowMs);if(rem===null)return null;
-    const now=numOr(nowMs),sp=wk==='weekly'?6048e5:18e6,r0=numOr(b?.resetAt??b?.resetTime),rMs=isN(r0)?(r0>1e11?r0:r0*1e3):(tsToMs(r0)||NaN);
+    const now=numOr(nowMs),isW=wk==='weekly',sp=isW?6048e5:18e6,th=isW?.1:.05,r0=numOr(b?.resetAt??b?.resetTime),rMs=isN(r0)?(r0>1e11?r0:r0*1e3):(tsToMs(r0)||NaN);
     const mk=(er,fd,we,ei,pr,st,ra,ri,ex=null,pd=null,pt='idle')=>({window:wk,remaining:rem,endRemaining:er,forecastDrop:fd,willExhaust:we,exhaustInMs:ei,paceRatio:pr,status:st,resetAtMs:ra,resetInMs:ri,expectedRemaining:ex,paceDelta:pd,paceTrend:pt});
     if(!fin(rMs)||rMs<=now)return mk(rem,0,false,null,0,rem<1?'ok':'idle',fin(rMs)?rMs:null,0);
     const lf=mx(0,mn(sp,rMs-now)),el=mx(0,sp-lf),used=mx(0,1-rem);
     const bkP=b?.pace,bkT=b?.paceTrend,hasBk=isObj(b)&&(isN(b.expPct)||bkT==='fast'||bkT==='on_track'||bkT==='slow'||bkP==='low'||bkP==='tight'||bkP==='ok'||bkP==='idle');
     if(hasBk){
       const ex=isN(b.expPct)&&fin(b.expPct)?mx(0,mn(1,b.expPct/100)):null,pd=ex===null?null:+(rem-ex).toFixed(4);
-      const pt=(bkT==='fast'||bkT==='on_track'||bkT==='slow')?bkT:(bkT==='idle'||ex===null)?'idle':((rem<=.01&&ex>.02)||pd<=-.05)?'fast':pd>=.05?'slow':'on_track';
+      const pt=(bkT==='fast'||bkT==='on_track'||bkT==='slow')?bkT:(bkT==='idle'||ex===null)?'idle':((rem<=.01&&ex>.02)||pd<=-th)?'fast':pd>=th?'slow':'on_track';
       const em=isN(b.etaMs)&&fin(b.etaMs)&&b.etaMs>=0?rd(b.etaMs):null,we=rem<=.005||(em!==null&&lf>0&&em<lf*.95);
       const er=em>0&&lf>0?mx(0,mn(rem,rem-(rem/em)*lf)):rem<=.005?0:rem,pr=ex!==null&&ex<.98?+((1-rem)/mx(.02,1-ex)).toFixed(2):0;
       const st=(rem<=.005||(we&&(bkP==='low'||bkP==='tight')))?'exhaust':(bkP==='low'||bkP==='tight')?'tight':bkP==='idle'?'idle':'ok';
       return mk(er,mx(0,rem-er),we,we?(em??(rem<=.005?0:null)):null,pr,st,rMs,lf,ex,pd,pt);
     }
     const ex=(lf>0&&lf<sp&&(rem<.995||lf<sp*.98))?+mx(0,mn(1,lf/sp)).toFixed(4):null,pd=ex===null?null:+(rem-ex).toFixed(4);
-    const pt=ex===null?'idle':((rem<=.01&&ex>.02)||pd<=-.05)?'fast':pd>=.05?'slow':'on_track';
+    const pt=ex===null?'idle':((rem<=.01&&ex>.02)||pd<=-th)?'fast':pd>=th?'slow':'on_track';
     if(used<.005||el<6e4)return mk(rem,0,rem<=.005,rem<=.005?0:null,0,rem<=.005?'exhaust':'idle',rMs,lf,ex,pd,pt);
     const burn=used/mx(el,wk==='weekly'?72e5:9e5),er=mx(0,mn(rem,rem-burn*lf)),id=el/sp,pr=id>.02?used/id:used/.02,tz=burn>0?rem/burn:Infinity,we=rem<=.01||(tz<lf*.95&&(rem<=.35||pt==='fast'||tz<=72e5));
     return mk(er,mx(0,rem-er),we,fin(tz)&&we?mx(0,rd(tz)):null,+pr.toFixed(2),we?'exhaust':pr>1.18&&used>=.05&&(rem<=.35||pt==='fast')?'tight':'ok',rMs,lf,ex,pd,pt);
@@ -237,7 +237,8 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
     if (!isObj(fc) || !isN(fc.expectedRemaining) || !fin(fc.expectedRemaining)) return null;
     const l = resolveLang(langOrZh), rem = isN(fc.remaining) ? mx(0, mn(1, fc.remaining)) : 0, exp = mx(0, mn(1, fc.expectedRemaining));
     const delta = isN(fc.paceDelta) ? fc.paceDelta : +(rem - exp).toFixed(4);
-    const trend = fc.paceTrend === 'fast' || fc.paceTrend === 'slow' || fc.paceTrend === 'on_track' ? fc.paceTrend : fc.paceTrend === 'steady' ? 'on_track' : ((rem <= 0.01 && exp > 0.02) || delta <= -0.05 ? 'fast' : delta >= 0.05 ? 'slow' : 'on_track');
+    const th = fc.window === 'weekly' ? 0.1 : 0.05;
+    const trend = fc.paceTrend === 'fast' || fc.paceTrend === 'slow' || fc.paceTrend === 'on_track' ? fc.paceTrend : fc.paceTrend === 'steady' ? 'on_track' : ((rem <= 0.01 && exp > 0.02) || delta <= -th ? 'fast' : delta >= th ? 'slow' : 'on_track');
     const sev = trend === 'fast' ? (rem <= 0.15 || delta <= -0.2 ? 2 : 1) : 0;
     const label = t8(trend === 'fast' ? 10 : trend === 'slow' ? 12 : 11, l);
     const remPct = rd(rem * 100), expPct = rd(exp * 100), signedDiff = remPct - expPct, diffPct = M.abs(signedDiff);
