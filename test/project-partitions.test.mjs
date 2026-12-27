@@ -2514,3 +2514,59 @@ test('virtualized-out project options menu resolves Pin, Settings, Reveal, and c
     globalThis.document = origD;
   }
 });
+
+test('syncHiddenShowMore hides show-more rows only for partitioned projects and clears shift/hidden attrs on unassign or teardown', () => {
+  const uiMod = require(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-ui.js'));
+  const hostMod = require(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-host.js'));
+  assert.ok(uiMod.PARTITIONS_CSS.includes('[data-ag-pp-hidden-more="1"]'), 'PARTITIONS_CSS must collapse data-ag-pp-hidden-more rows');
+
+  const mkRow = (attrs = {}) => {
+    const map = new Map(Object.entries(attrs).map(([k, v]) => [k, String(v)]));
+    return {
+      getAttribute: (k) => (map.has(k) ? map.get(k) : null),
+      hasAttribute: (k) => map.has(k),
+      setAttribute: (k, v) => map.set(k, String(v)),
+      removeAttribute: (k) => map.delete(k),
+    };
+  };
+
+  const rAssignedGroup = mkRow({ 'data-index': '0', 'data-ag-pp-shift-item': '1' });
+  const rAssignedIdFallback = mkRow({ 'data-index': '1', 'data-ag-pp-shift-item': '1' });
+  const rUnassigned = mkRow({ 'data-index': '2', 'data-ag-pp-shift-item': '1' });
+  const rStandalone = mkRow({ 'data-index': '3' });
+  const rOwned = mkRow({ 'data-index': '0', 'data-ag-owned': '1' });
+  const rows = [rAssignedGroup, rAssignedIdFallback, rUnassigned, rStandalone, rOwned];
+
+  const items = [
+    { type: 'show-more', id: 'show-more-p1', groupId: 'p1', label: 'Show 40 more' },
+    { type: 'show-more', id: 'show-more-p2', label: 'Show 2 more' },
+    { type: 'show-more', id: 'show-more-p3', groupId: 'p3', label: 'Show 5 more' },
+    { type: 'show-more', id: 'show-more-standalone', groupId: 'standalone', label: 'Show 8 more' },
+  ];
+  const cv = mkRow({ 'data-ag-pp-virtual-host': '1' });
+  cv.children = rows;
+  const listEl = {
+    children: [cv],
+    __reactFiber$test: { memoizedProps: { items, onToggleCollapseSection() {} }, return: null },
+  };
+  const docRef = {
+    querySelectorAll: (sel) => (sel === '[data-ag-pp-hidden-more]' ? rows.filter((r) => r.hasAttribute('data-ag-pp-hidden-more')) : []),
+  };
+
+  hostMod.syncHiddenShowMore(listEl, { p1: 'part-a', p2: 'part-b' }, docRef);
+  assert.equal(rAssignedGroup.getAttribute('data-ag-pp-hidden-more'), '1');
+  assert.equal(rAssignedGroup.hasAttribute('data-ag-pp-shift-item'), false);
+  assert.equal(rAssignedIdFallback.getAttribute('data-ag-pp-hidden-more'), '1');
+  assert.equal(rAssignedIdFallback.hasAttribute('data-ag-pp-shift-item'), false);
+  assert.equal(rUnassigned.hasAttribute('data-ag-pp-hidden-more'), false);
+  assert.equal(rUnassigned.getAttribute('data-ag-pp-shift-item'), '1');
+  assert.equal(rStandalone.hasAttribute('data-ag-pp-hidden-more'), false);
+  assert.equal(rOwned.hasAttribute('data-ag-pp-hidden-more'), false);
+
+  hostMod.syncHiddenShowMore(listEl, { p2: 'part-b' }, docRef);
+  assert.equal(rAssignedGroup.hasAttribute('data-ag-pp-hidden-more'), false);
+  assert.equal(rAssignedIdFallback.getAttribute('data-ag-pp-hidden-more'), '1');
+
+  hostMod.syncHiddenShowMore(null, null, docRef);
+  assert.equal(rAssignedIdFallback.hasAttribute('data-ag-pp-hidden-more'), false);
+});

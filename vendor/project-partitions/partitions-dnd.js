@@ -5,9 +5,10 @@
 'use strict';
 if (!G) return;
 const STYLE_ID = 'ag-prism-partitions-dnd-css';
-const U = G.__agPrismProjectPartitionsUi || (typeof require === 'function' ? require('./partitions-ui.js') : null);
-const I18N_MOD = G.__agPrismProjectPartitionsI18n || (typeof require === 'function' ? require('./partitions-i18n.js') : null);
+const U = G.__agPrismProjectPartitionsUi || require('./partitions-ui.js');
+const I18N_MOD = G.__agPrismProjectPartitionsI18n || require('./partitions-i18n.js');
 const { safe: sf, isFn, qs, qsa, ga, sa1: sa, ra, rmNode, cls, isOwned, getDomBus, markOwned, el: mkEl, makeIcon } = U;
+const { DND_I18N: I18N, resolveLang: normalizeLang } = I18N_MOD;
 const DROP_A='data-sidebar-section-drop-id',SHIFT_A='data-ag-pp-shift-item',MAIN_HDR='main-section-header',ROOT_C='ag-prism-partitions-root',ROOT_S='.'+ROOT_C,PART_A='data-part-id',PROJ_A='data-project-id',SEC_S='.ag-prism-part-section',PROJ_SEL=`.ag-prism-part-project[${PROJ_A}],.ag-prism-part-proj-row[${PROJ_A}]`,VIRT_A='virtual-after-projects',ANCHOR_A='data-ag-part-anchor',TID_A='data-testid';
 const MAIN_SEL=`[${DROP_A}="${MAIN_HDR}"]`,ANCHOR_SEL=`${MAIN_SEL},[${TID_A}="projects-section-header"],[${TID_A}="pinned-section-header"],[${TID_A}="pinned-section"],[data-pinned-section="true"]`;
 const isOwn=(n,r)=>!n||n===r||isOwned(n)||n.classList?.contains?.(ROOT_C);
@@ -15,14 +16,8 @@ const hasAnchor=(nl,r,any)=>{for(const n of nl||[])if(n?.nodeType===1&&!isOwn(n,
 const isAnchorMut=(m,l,r)=>m&&(m.type==='childList'?((!m.addedNodes?.length&&!m.removedNodes?.length)?!isOwn(m.target,r):hasAnchor(m.addedNodes,r,m.target===l)||hasAnchor(m.removedNodes,r,m.target===l)):m.type==='attributes'&&!isOwn(m.target,r)&&(m.attributeName==='style'?(ga(m.target,DROP_A)===MAIN_HDR||Boolean(qs(m.target,MAIN_SEL))):(m.attributeName===DROP_A||m.attributeName===TID_A||m.attributeName==='data-pinned-section')));
 const DRAG_THRESHOLD_PX=5,EDGE_ZONE_PX=40,AUTO_ASSIGN_TTL_MS=60000;
 const SUPPORTED_LOCALES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR', 'ru']);
-const I18N=I18N_MOD?.DND_I18N||{};
 const DND_CSS='html[data-ag-cs-style]{& .ag-prism-part-sec-head,& .ag-prism-part-proj-row{touch-action:none}& .ag-pp-drag-src{opacity:.42!important;transition:opacity .12s}& .ag-pp-drop-target{background:var(--ag-prism-accent-soft)!important;box-shadow:inset 0 0 0 1px var(--ag-prism-accent-border);border-radius:var(--ag-cs-r-md,6px)}& .ag-pp-drop-line{position:fixed;left:0;top:0;z-index:10001;height:2px;border-radius:2px;background:var(--ag-prism-accent);box-shadow:0 0 8px var(--ag-prism-accent-border);pointer-events:none;opacity:0;visibility:hidden;will-change:transform}& .ag-pp-drag-ghost{position:fixed;left:0;top:0;z-index:10002;max-width:220px;padding:5px 10px;border-radius:10px;background:var(--ag-prism-bg-popover);border:1px solid var(--ag-prism-border-default);box-shadow:inset 0 1px 0 var(--ag-prism-glass-sheen),var(--ag-prism-shadow-popover);color:var(--ag-prism-text-primary);font:500 12px/1.3 var(--font-sans,system-ui,sans-serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;will-change:transform}& .ag-pp-sec-expall,& .ag-pp-sec-addproj{appearance:none;width:20px;height:20px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted-foreground,var(--ag-prism-text-muted));display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background-color .12s,color .12s;&:hover{background:var(--sidebar-secondary,var(--ag-prism-bg-hover,rgba(255,255,255,.08)));color:var(--foreground,var(--ag-prism-text-primary))}}& [data-ag-pp-virtual-host="1"]{padding-bottom:var(--ag-pp-shift-y,0px);box-sizing:content-box}& [data-ag-pp-shift-item="1"]{margin-top:var(--ag-pp-shift-y,0px)!important}& .ag-prism-partitions-root[data-ag-part-anchor="virtual-after-projects"]{position:absolute;left:0;right:0;top:var(--ag-pp-anchor-y,60px);z-index:15}}';
-const normalizeLang=(raw,win)=>(I18N_MOD?.resolveLang?I18N_MOD.resolveLang(raw,win):'en');
-function t(lang,key,vars){
-const loc=I18N[lang]?lang:normalizeLang(lang);
-let out=(I18N[loc]||I18N.en)[key]||I18N.en[key]||key;
-if(vars)for(const k of Object.keys(vars))out=out.split('{'+k+'}').join(String(vars[k]));
-return out;}
+const t=(lang,key,vars)=>{const s=(I18N[I18N[lang]?lang:normalizeLang(lang)]||I18N.en)[key]||I18N.en[key]||key;return vars?s.split('{name}').join(String(vars.name)):s;};
 function parseTranslateY(el){const m=String(el?.style?.transform||ga(el,'style')||'').match(/translateY\(\s*(-?\d+(?:\.\d+)?)px\s*\)/i);return m?Number(m[1]):null;}
 function findVirtualCanvas(listEl){for(const ch of listEl?.children||[])if(!isOwn(ch)&&qs(ch,`${MAIN_SEL},[${DROP_A}="pinned"],[${TID_A}="pinned-section-header"]`))return ch;return null;}
 const findVirtualProjectsHdr=cv=>[...(cv?.children||[])].find(c=>c&&(ga(c,DROP_A)===MAIN_HDR||qs(c,MAIN_SEL)))||null;
@@ -84,7 +79,7 @@ for (const ch of canvas.children || []) {
 if (!ch || ch === rootEl || isOwned(ch)) continue;
 const ty = collapsed ? null : parseTranslateY(ch);
 const drop = ty !== null && ty >= y - 1 ? (ga(ch, DROP_A) || ga(qs(ch, `[${DROP_A}]`), DROP_A) || '') : null;
-const want = drop !== null && drop !== 'pinned' && drop !== MAIN_HDR;
+const want = drop !== null && drop !== 'pinned' && drop !== MAIN_HDR && !ga(ch, 'data-ag-pp-hidden-more');
 if (want) { if (ga(ch, SHIFT_A) !== '1') sa(ch, SHIFT_A, '1'); } else ra(ch, SHIFT_A);
 }
 }
@@ -220,7 +215,7 @@ if(hit?.kind==='partition-order'||hit?.kind==='project-order'){line=1;showDropLi
 else if(hit?.kind==='project-into-part')hl=hit.el;
 else if(hit?.kind==='project-remove')txt+=` · ${tr('dropOut')}`;
 if(!line)hideDropLine();setDropHighlight(hl);if(ghostEl)ghostEl.textContent=txt;}
-function onPointerMove(ev){if(dead||!drag||!ev)return;const cx=Number(ev.clientX)||0,cy=Number(ev.clientY)||0;if(!drag.active){if(Math.hypot(cx-drag.startX,cy-drag.startY)<=DRAG_THRESHOLD_PX)return;drag.active=true;}ev.preventDefault?.();pendingMove={cx,cy,target:ev.target};if(!isFn(win?.requestAnimationFrame)){flushPendingMove();return;}if(!moveRaf)moveRaf=win.requestAnimationFrame(flushPendingMove);}
+function onPointerMove(ev){if(dead||!drag||!ev)return;const cx=+ev.clientX||0,cy=+ev.clientY||0;if(!drag.active){if(Math.hypot(cx-drag.startX,cy-drag.startY)<=DRAG_THRESHOLD_PX)return;drag.active=true;}ev.preventDefault?.();pendingMove={cx,cy,target:ev.target};isFn(win?.requestAnimationFrame)?(!moveRaf&&(moveRaf=raf(flushPendingMove))):flushPendingMove();}
 function onPointerUp(ev){
 if(!drag)return;
 const mv=(drag.active&&Number.isFinite(ev?.clientX)&&Number.isFinite(ev?.clientY))?{cx:ev.clientX,cy:ev.clientY,target:ev.target||pendingMove?.target}:pendingMove;
@@ -242,9 +237,9 @@ function clrShiftRaf(){caf(vShiftRaf);vShiftRaf=0;}
 const reanchor=(l,r)=>{if(!dead&&l?.isConnected!==false&&r?.isConnected!==false){mountPartitionsRoot(l,r);syncAfterRender(l,r);sf(()=>onCollapseSync?.(l,r));}};
 function flushVirtualShift(){
 vShiftRaf=0;if(dead)return;
-if(vCanvasEl){if(vRootEl?.isConnected===false){detachVirtualObservers();return;}if(!isHiddenBox(vCanvasEl)&&vListEl?.isConnected!==false&&(vRootEl.parentNode!==vCanvasEl||parseTranslateY(findVirtualProjectsHdr(vCanvasEl))===null)){reanchor(vListEl,vRootEl);return;}syncVirtualCanvasShift(vCanvasEl,vRootEl);}
+if(vCanvasEl){if(vRootEl?.isConnected===false){detachVirtualObservers();return;}if(!isHiddenBox(vCanvasEl)&&vListEl?.isConnected!==false&&(vRootEl.parentNode!==vCanvasEl||parseTranslateY(findVirtualProjectsHdr(vCanvasEl))===null)){reanchor(vListEl,vRootEl);return;}syncVirtualCanvasShift(vCanvasEl,vRootEl);sf(()=>onCollapseSync?.(vListEl,vRootEl));}
 else if(vAnchorMo&&vListEl?.isConnected!==false&&vRootEl?.isConnected!==false&&!isHiddenBox(vListEl)){const info=resolvePartitionsMountAnchor(vListEl);if(info.anchorKind!==ga(vRootEl,ANCHOR_A)||vRootEl.parentNode!==info.parent||vRootEl.nextSibling!==info.before)reanchor(vListEl,vRootEl);}}
-function scheduleVirtualShift(){if(dead)return;if(!isFn(win?.requestAnimationFrame)){flushVirtualShift();return;}if(!vShiftRaf)vShiftRaf=raf(flushVirtualShift);}
+function scheduleVirtualShift(){if(!dead)(isFn(win?.requestAnimationFrame)?(!vShiftRaf&&(vShiftRaf=raf(flushVirtualShift))):flushVirtualShift());}
 function detachVirtualObservers(){clrShiftRaf();sf(()=>vCanvasMo?.disconnect?.());sf(()=>vRootRo?.disconnect?.());vCanvasMo=null;vRootRo=null;if(vCanvasEl){clearVirtualCanvasShift(vCanvasEl);vCanvasEl=null;}if(vRootEl){rootHeightCache.delete(vRootEl);vRootEl=null;}}
 function detachAnchorObserver(){clrShiftRaf();sf(()=>vAnchorMo?.disconnect?.());vAnchorMo=null;vAnchorEl=null;}
 function bindAnchorObserver(listEl){
@@ -267,7 +262,7 @@ const RO = win?.ResizeObserver || G.ResizeObserver;
 vCanvasMo = mkMo((muts) => {
 if(dead||(Array.isArray(muts)&&muts.length&&!muts.some((m)=>(m.type==='childList'&&(m.target===canvas||hasAnchor(m.addedNodes,vRootEl)||hasAnchor(m.removedNodes,vRootEl)))||(m.type==='attributes'&&(m.target===canvas||(m.target?.parentNode===canvas&&m.target!==vRootEl&&!isOwn(m.target)))))))return;
 scheduleVirtualShift();
-}, canvas, { childList: true, attributes: true, subtree: true, attributeFilter: ['style'] });
+}, canvas, { childList: true, attributes: true, subtree: true, attributeFilter: ['style', 'data-index'] });
 if (isFn(RO)) {
 let prevH = rootHeightCache.get(rootEl) || 0;
 vRootRo = new RO((entries) => {

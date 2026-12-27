@@ -4,15 +4,8 @@
   'use strict';
   if (!G) return;
 
-  const UI =
-    G.__agPrismProjectPartitionsUi ||
-    (typeof window !== 'undefined' && window.__agPrismProjectPartitionsUi) ||
-    (typeof require === 'function' ? require('./partitions-ui.js') : null);
-  const HOST =
-    G.__agPrismProjectPartitionsHost ||
-    (typeof window !== 'undefined' && window.__agPrismProjectPartitionsHost) ||
-    (typeof require === 'function' ? require('./partitions-host.js') : null);
-  if (!UI || !HOST) return;
+  const UI = G.__agPrismProjectPartitionsUi || require('./partitions-ui.js');
+  const HOST = G.__agPrismProjectPartitionsHost || require('./partitions-host.js');
 
   const { STORAGE_KEY, STYLE_ID, HIDE_STYLE_ID, ROOT_ATTR, I18N, safe, fmt, cssEsc, isFn, qs, qsa, ga, sa1, ra, rmNode, clrTm, on, stopEv, onClk, ap, resolveLang, isOwned, getDomBus, markOwned, el, makeIcon, makeIconBtn, dismissNativeMenu: dismissNatMenu } = UI;
   const { isStr, isObj, hasOwn, normKey, normalizePartitionsState } = HOST;
@@ -37,7 +30,7 @@
     };
     const isProjExpanded = (pid) => { const k = normKey(pid); return !!(k && hasOwn.call(state.expandedProjects, k) && state.expandedProjects[k]); };
     const showAllPids = new Set(), knownPids = new Set();
-    const host = HOST.createHostBridge({ win, doc, hostStore: opts.hostStore, hostServices: opts.hostServices, hostRouter: opts.hostRouter, hostClient: opts.hostClient, onHostChange: () => schedRender() });
+    const host = HOST.createHostBridge({ win, doc, hostStore: opts.hostStore, hostServices: opts.hostServices, hostRouter: opts.hostRouter, hostClient: opts.hostClient, onHostChange: () => schedRender(), getP2p: () => state.projectToPartition });
 
     let bodyMo = null, domBusUnsub = null, obsList = null, renderRaf = 0, pollTm = 0, toastEl = null, toastTm = 0, toastOutTm = 0;
     let trig = null, natEl = null, subEl = null, menuEl = null, wrapEl = null, dlgEl = null, subTm = 0, editingCid = '';
