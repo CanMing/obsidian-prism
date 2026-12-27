@@ -1,7 +1,6 @@
 // Obsidian Prism - Project Partitions 12-locale i18n dictionary
-(function (root) {
+(function (G) {
   'use strict';
-  const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
   if (!G) return;
 
   const I18N_KEYS = 'partition|newPartition|renamePartition|deletePartition|moveUp|moveDown|removeFromPartition|noPartitions|emptyProjects|emptyConvs|copyProjectName|projectSettings|revealInExplorer|deleteProject|newConvInProject|projectOptions|partitionOptions|showMore|showLess|inputPlaceholder|confirm|cancel|copied|movedTo|removedToast|createdToast|renamedToast|deletedToast|duplicateName|emptyName|untitled|now|pinConv|unpinConv|markUnread|markRead|renameConv|archiveConv|copyTitle|copyId|splitRight|splitDown|stopConv|deleteConv|delConvTitle|delConvMsg|archivedToast|undo|copiedTitle|copiedId|splitErr|actionFailed|moreOptions'.split('|');
@@ -19,13 +18,45 @@
     'pt-BR': 'Partição|Nova Partição|Renomear Partição|Excluir Partição|Mover para Cima|Mover para Baixo|Remover da Partição|Nenhuma partição ainda|Sem projetos|Sem conversas|Copiar Nome do Projeto|Configurações do Projeto|Mostrar no Explorador|Excluir Projeto|Nova Conversa no Projeto|Opções do projeto|Opções da partição|Mostrar mais|Mostrar menos|Nome da partição|Confirmar|Cancelar|Nome do projeto copiado|Movido para "{0}"|Movido de volta para Projects|Partição "{0}" criada|Renomeado para "{0}"|Partição excluída; projetos retornaram para Projects|Este nome de partição já existe|O nome da partição não pode ficar vazio|Sem título|agora|Fixar|Desafixar|Não lida|Lida|Renomear|Arquivar|Copiar título|Copiar ID|Dividir à direita|Dividir abaixo|Parar|Excluir|Excluir conversa|Excluir "{0}"?|"{0}" arquivada|Desfazer|Título copiado|ID copiado|Abra a conversa primeiro|Falhou|Mais opções',
     ru: 'Раздел|Новый раздел|Переименовать раздел|Удалить раздел|Переместить вверх|Переместить вниз|Убрать из раздела|Разделов пока нет|Нет проектов|Нет чатов|Копировать имя|Настройки проекта|Показать в проводнике|Удалить проект|Новый чат в проекте|Опции проекта|Опции раздела|Показать ещё|Свернуть|Имя раздела|Подтвердить|Отмена|Имя скопировано|Перемещено в «{0}»|Возвращено в Projects|Создан раздел «{0}»|Переименовано в «{0}»|Раздел удалён; проекты в Projects|Раздел уже существует|Имя не может быть пустым|Без названия|сейчас|Закрепить|Открепить|Не прочитано|Прочитано|Переименовать|В архив|Копировать заголовок|Копировать ID|Разделить вправо|Разделить вниз|Остановить|Удалить|Удалить чат|Удалить «{0}» навсегда?|В архиве: «{0}»|Отменить|Заголовок скопирован|ID скопирован|Сначала откройте чат|Ошибка|Ещё',
   };
-  const I18N = {};
-  for (const [k, raw] of Object.entries(I18N_PACKS)) {
-    const arr = raw.split('|');
-    const obj = {};
-    for (let i = 0; i < I18N_KEYS.length; i++) obj[I18N_KEYS[i]] = arr[i] || '';
-    I18N[k] = obj;
+  const packDict = (keys, packs, frz) => {
+    const out = {};
+    for (const [k, raw] of Object.entries(packs)) {
+      const arr = raw.split('|'), obj = {};
+      for (let i = 0; i < keys.length; i++) obj[keys[i]] = arr[i] || '';
+      out[k] = frz ? Object.freeze(obj) : obj;
+    }
+    return frz ? Object.freeze(out) : out;
+  };
+  const I18N = packDict(I18N_KEYS, I18N_PACKS);
+
+  const DND_I18N = packDict('expandAll|collapseAll|addProj|dropOut|autoAssigned|draggingPart|draggingProj'.split('|'), {
+    'zh-CN': '展开分区内全部项目|收起分区内全部项目|在此分区新建项目|拖出分区（归入未分组）|新项目已自动归入「{name}」|调整分区排序|拖动项目',
+    'zh-TW': '展開分區內全部專案|收合分區內全部專案|在此分區新增專案|拖出分區（歸入未分組）|新專案已自動歸入「{name}」|調整分區排序|拖曳專案',
+    en: 'Expand all projects in partition|Collapse all projects in partition|New project in this partition|Remove from partition|New project auto-assigned to "{name}"|Reorder partition|Move project',
+    ja: 'パーティション内をすべて展開|パーティション内をすべて折りたたむ|このパーティションに新規プロジェクト|パーティションから外す|新規プロジェクトを「{name}」へ自動分類しました|パーティション並べ替え|プロジェクトを移動',
+    ko: '파티션 내 모든 프로젝트 펼치기|파티션 내 모든 프로젝트 접기|이 파티션에 새 프로젝트 추가|파티션에서 빼기|새 프로젝트가 "{name}"에 자동 분류되었습니다|파티션 순서 변경|프로젝트 이동',
+    es: 'Expandir todos los proyectos|Contraer todos los proyectos|Nuevo proyecto en esta particion|Sacar de la particion|Proyecto nuevo asignado a "{name}"|Reordenar particion|Mover proyecto',
+    fr: 'Tout deplier dans la partition|Tout replier dans la partition|Nouveau projet dans cette partition|Retirer de la partition|Nouveau projet classe dans "{name}"|Reordonner la partition|Deplacer le projet',
+    de: 'Alle Projekte aufklappen|Alle Projekte einklappen|Neues Projekt in dieser Partition|Aus Partition entfernen|Neues Projekt zu "{name}" zugeordnet|Partition sortieren|Projekt verschieben',
+    tr: 'Bolumdeki tum projeleri ac|Bolumdeki tum projeleri kapat|Bu bolumde yeni proje|Bolumden cikar|Yeni proje "{name}" bolumune atandi|Bolum sirasini degistir|Projeyi tasi',
+    vi: 'Mo rong tat ca du an|Thu gon tat ca du an|Du an moi trong phan vung nay|Bo khoi phan vung|Du an moi da tu gan vao "{name}"|Sap xep phan vung|Di chuyen du an',
+    'pt-BR': 'Expandir todos os projetos|Recolher todos os projetos|Novo projeto nesta particao|Remover da particao|Novo projeto atribuido a "{name}"|Reordenar particao|Mover projeto',
+    ru: 'Развернуть все проекты|Свернуть все проекты|Новый проект в разделе|Убрать из раздела|Новый проект добавлен в «{name}»|Порядок разделов|Перенос проекта',
+  }, 1);
+
+  function resolveLang(raw, win) {
+    let s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
+    if (!s || s === 'auto') s = String(win?.navigator?.language || 'en').toLowerCase().replace(/_/g, '-');
+    if (/^zh-(?:tw|hk|mo|hant)/.test(s)) return 'zh-TW';
+    if (/^(?:zh|yue(?:-|$))|cantonese/.test(s)) return 'zh-CN';
+    if (/^(?:tr|turkish|türkçe|turkce)$|^tr-/.test(s)) return 'tr';
+    if (/^(?:vi|vietnamese|tiếng việt|tieng viet)$|^vi-/.test(s)) return 'vi';
+    if (/^(?:pt(?:-|$)|portuguese|portugu[eê]s)/.test(s)) return 'pt-BR';
+    if (/^(?:ru|russian|русск)/.test(s)) return 'ru';
+    const m = s.match(/^(ja|ko|es|fr|de|tr|vi|ru)\b/);
+    return m ? m[1] : 'en';
   }
+  Object.defineProperties(I18N, { DND_I18N: { value: DND_I18N }, resolveLang: { value: resolveLang } });
 
   const F0 = 'M3 7.5A2 2 0 0 1 5 5.5H9.6L11.4 7.5H19A2 2 0 0 1 21 9.5V17A2 2 0 0 1 19 19H5A2 2 0 0 1 3 17Z';
   const F1 = 'M3 7.5A2 2 0 0 1 5 5.5H9.4L11.2 7.5H18.5A1.5 1.5 0 0 1 20 9V10.5H5.5L3 17.5Z';

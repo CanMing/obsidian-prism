@@ -1,7 +1,6 @@
 // Obsidian Prism - Project Partitions Host Bridge (React/Redux catalog, conversations & navigation)
-(function (root) {
+(function (G) {
   'use strict';
-  const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
   if (!G) return;
 
   const U = G.__agPrismProjectPartitionsUi || null;
@@ -11,6 +10,10 @@
   const isFn = U?.isFn || ((v) => typeof v === 'function');
   const qs = U?.qs || ((n, s) => n?.querySelector?.(s) || null), qsa = (n, s) => (isFn(n?.querySelectorAll) ? safe(() => n.querySelectorAll(s)) || [] : 0);
   const ga = U?.ga || ((n, k) => n?.getAttribute?.(k));
+  const isOwned = U?.isOwned || ((n) => ga(n, 'data-ag-owned') === '1' || ga(n, 'data-ag-prism-theme-pack-owned') === '1');
+  const clrTm = U?.clrTm || ((id) => (id && clearTimeout(id), 0));
+  const sb = (d) => qs(d, SIDEBAR_SEL);
+  const getDomBus = U?.getDomBus || ((w) => w?.__agPrismDomBus || G.__agPrismDomBus);
   const isBool = (v) => typeof v === 'boolean', isObj = (v) => !!(v && typeof v === 'object'), isStr = (v) => typeof v === 'string', isArr = Array.isArray, isFin = Number.isFinite;
   const trimStr = (v) => (isStr(v) ? v.trim() : ''), str = (v) => String(v || '');
   const selDrop = (id) => `${SIDEBAR_SEL} [data-sidebar-section-drop-id="${cssEsc(id)}"]`;
@@ -172,7 +175,7 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
     if (!(boxH > 0)) return 0;
     if (ga(rootEl, 'data-ag-part-anchor') === 'virtual-after-projects' || (rootEl.parentNode && rootEl.parentNode !== listEl)) return Math.round(boxH);
     let canvas = rootEl.nextElementSibling || null;
-    while (canvas && (ga(canvas, 'data-ag-owned') === '1' || ga(canvas, 'data-ag-prism-theme-pack-owned') === '1')) canvas = canvas.nextElementSibling || null;
+    while (canvas && isOwned(canvas)) canvas = canvas.nextElementSibling || null;
     if (!canvas) return 0;
     return Math.round(typeof canvas.offsetTop === 'number' && typeof rootEl.offsetTop === 'number' && canvas.offsetTop > rootEl.offsetTop ? canvas.offsetTop - rootEl.offsetTop : boxH);
   }
@@ -259,21 +262,25 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
       return !!(store && services);
     }
 
+    function findSidebarListProps() {
+      for (let d = 0, f = findFiber(sb(doc)); d < 10 && f; d++, f = f.return) {
+        const mp = f.memoizedProps;
+        if (isArr(mp?.items) && 'onToggleCollapseSection' in mp) return mp;
+      }
+      return null;
+    }
+
     function readProjOrder() {
-      const order = new Map();
-      for (let d = 0, f = findFiber(qs(doc, SIDEBAR_SEL)); d < 10 && f; d++, f = f.return) {
-        const items = f.memoizedProps?.items;
-        if (!isArr(items) || !('onToggleCollapseSection' in f.memoizedProps)) continue;
-        let idx = 0;
-        for (const it of items) {
-          if (it?.type === 'header' && isStr(it.id) && it.id.startsWith('header-')) {
-            const pid = it.id.slice(7);
-            order.set(pid, idx++);
-            if (isBool(it.expanded)) nativeExpMap.set(pid, it.expanded);
-            else if (isBool(it.collapsed) || isBool(it.isCollapsed)) nativeExpMap.set(pid, !(it.collapsed ?? it.isCollapsed));
-          }
+      const order = new Map(), items = findSidebarListProps()?.items;
+      if (!isArr(items)) return order;
+      let idx = 0;
+      for (const it of items) {
+        if (it?.type === 'header' && isStr(it.id) && it.id.startsWith('header-')) {
+          const pid = it.id.slice(7);
+          order.set(pid, idx++);
+          if (isBool(it.expanded)) nativeExpMap.set(pid, it.expanded);
+          else if (isBool(it.collapsed) || isBool(it.isCollapsed)) nativeExpMap.set(pid, !(it.collapsed ?? it.isCollapsed));
         }
-        return order;
       }
       return order;
     }
@@ -305,7 +312,7 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
       const fromHostCatalog = isFn(provider?.getState), list = safe(() => provider?.getState?.()) || [];
       if (isArr(list)) {
         const hm = new Map();
-        for (const s of (list.length && qsa(qs(doc, SIDEBAR_SEL), '[data-sidebar-section-drop-id]')) || []) {
+        for (const s of (list.length && qsa(sb(doc), '[data-sidebar-section-drop-id]')) || []) {
           const i = ga(s, 'data-sidebar-section-drop-id'), h = i && !hm.has(i) && qs(s, '[data-testid="project-header"]');
           if (h) hm.set(i, h);
         }
@@ -354,7 +361,7 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
         }
         if (!matched.size) continue;
         if (!ri) {
-          sc = qs(doc, SIDEBAR_SEL) || doc;
+          sc = sb(doc) || doc;
           const ns = qsa(sc, '[data-cascade-id]');
           ri = ns ? new Map() : 1;
           if (ns) for (const e of ns) {
@@ -409,7 +416,7 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
     }
 
     function captureAllNativeProjectCallbacks() {
-      const list = qs(doc, SIDEBAR_SEL);
+      const list = sb(doc);
       if (!list) return;
       for (const r of qsa(list, '[data-sidebar-section-drop-id]') || []) {
         const pid = ga(r, 'data-sidebar-section-drop-id');
@@ -417,9 +424,27 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
       }
     }
 
-    function getNativeProjectCallbacks(projectId) {
+  const toFileUri = (s) => (/^file:\/\//i.test(s) ? s : /^[a-z]:[\\/]/i.test(s) ? 'file:///' + s.replace(/\\/g, '/') : s[0] === '/' ? 'file://' + s : '');
+    function resolveFallbackProjectCallbacks(pid, proj) {
+      probe();
+      const pms = getPms(), raw = proj?.raw, skip = !!(raw?.isPlaceholder || pid === 'default-cli-project'), lp = findSidebarListProps();
+      const hit = isFn(lp?.customHeaderRenderer) && isArr(lp.items) && lp.items.find((it) => it?.type === 'header' && it.id === `header-${pid}`);
+      const p = hit && safe(() => lp.customHeaderRenderer(hit))?.props;
+      const onPinClick = isFn(p?.onTogglePin) ? () => safe(() => p.onTogglePin(pid)) : null;
+      const onSettingsClick = !skip && !raw?.isWorkspaceOnly && isFn(router?.navigate)
+        ? () => { safe(() => pms?.enrichProject?.(pid)); safe(() => router.navigate({ search: (pr) => ({ ...(isObj(pr) ? pr : {}), settingsOpen: true, settingsProjectId: pid }), unsafeRelative: 'path' })); }
+        : null;
+      const uri = toFileUri(str(proj?.fileUri || proj?.localUri));
+      const onRevealClick = !proj?.remoteKind && uri && isFn(win?.electronNative?.revealInFilePicker) ? () => safe(() => win.electronNative.revealInFilePicker(uri)) : null;
+      const onDeleteClick = !skip && isFn(pms?.deleteProject) ? () => runClient(() => pms.deleteProject(pid)) : null;
+      return (onPinClick || onSettingsClick || onRevealClick || onDeleteClick)
+        ? { onPinClick, isPinned: !!(onPinClick && p?.isPinned), onCopyClick: null, onSettingsClick, onRevealClick, onDeleteClick, needsDeleteConfirm: !!onDeleteClick }
+        : null;
+    }
+
+    function getNativeProjectCallbacks(projectId, project = null) {
       const row = qs(doc, selDrop(projectId));
-      return (row ? captureCallbacksFromRow(projectId, row) : null) || nativeCbMap.get(projectId) || null;
+      return (row ? captureCallbacksFromRow(projectId, row) : null) || nativeCbMap.get(projectId) || resolveFallbackProjectCallbacks(projectId, project);
     }
 
     function findNativeRow(cid) { return cid ? qs(doc, `[data-testid="conversation-row-sidebar"][data-cascade-id="${cssEsc(cid)}"]`) : null; }
@@ -513,8 +538,8 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
     }
 
     const notifyVirt = (virt, setFn, scrollMargin) => safe(() => { setFn.call(virt, { ...virt.options, scrollMargin }); virt.getMeasurements?.(); virt.maybeNotify?.(); });
-    const isBusGuarded = () => !!((win?.__agPrismDomBus || G.__agPrismDomBus)?.isTransitionGuarded?.());
-    const clrMarginTm = () => { if (marginTm) { clearTimeout(marginTm); marginTm = 0; } marginTries = 0; };
+    const isBusGuarded = () => !!(getDomBus(win)?.isTransitionGuarded?.());
+    const clrMarginTm = () => { marginTm = clrTm(marginTm); marginTries = 0; };
     function schedMargin() {
       if (disposed || marginTm || !marginList || !marginRoot) return;
       marginTm = setTimeout(() => {
@@ -567,13 +592,12 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
 
     function dispose() {
       disposed = true; restoreMargin();
-      if (changeTm) { clearTimeout(changeTm); changeTm = 0; }
-      changePending = false;
+      changeTm = clrTm(changeTm); changePending = false;
       for (const u of [storeUnsub, pmsUnsub, bridgeUnsub]) if (u) safe(u);
       storeUnsub = pmsUnsub = bridgeUnsub = null;
       nativeCbMap.clear(); nativeExpMap.clear();
     }
-    const b = {
+    return {
       probe, readProjects, readConversationsByProject, getActiveCascadeId, isNativeProjectExpanded,
       navigateToConversation: (c) => { if (c) { const h = `/c/${encodeURIComponent(c)}`; navigateViaHost([{ to: '/c/$cascadeId', params: { cascadeId: c } }, { to: h }], h); } },
       navigateToNewConversation: (p) => { p && navigateViaHost([{ to: '/', search: { project: p } }], `/?project=${encodeURIComponent(p)}`); },
@@ -581,7 +605,6 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
       archiveConversation, unarchiveConversation, togglePinConversation, setConversationUnread,
       renameConversation, stopConversation, deleteConversation, splitConversation, copyText, syncScrollMargin, dispose,
     };
-    return b;
   }
 
   const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
