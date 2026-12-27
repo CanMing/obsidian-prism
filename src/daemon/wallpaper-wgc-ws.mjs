@@ -196,9 +196,15 @@ export function connectLoopbackWebSocket(urlStr, handlers = {}, opts = {}) {
       if (closed) return; closed = true;
       resetRxState();
       if (socket && !socket.destroyed) {
-        try { const p = Buffer.allocUnsafe(2); p.writeUInt16BE(code, 0); socket.write(encodeClientWsFrame(0x8, p)); } catch {}
-        try { socket.end(); } catch {}
-        try { socket.destroy(); } catch {}
+        const s = socket;
+        try {
+          const p = Buffer.allocUnsafe(2); p.writeUInt16BE(code, 0);
+          s.end(encodeClientWsFrame(0x8, p), () => { try { s.destroy(); } catch {} });
+          const kt = setTimeout(() => { try { s.destroy(); } catch {} }, 150);
+          if (typeof kt.unref === 'function') kt.unref();
+        } catch {
+          try { s.destroy(); } catch {}
+        }
       }
     };
     const sendRaw = (opcode, data) => {

@@ -459,12 +459,21 @@ test('connectLoopbackWebSocket: 安全校验、超 16MB 熔断(1009)、分片超
     await new Promise((r) => httpSrv.close(r));
   }
 
+  const waitUntil = async (pred, timeoutMs = 5000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (!pred() && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+  };
+
   // 2) 单帧宣称 MAX_WS_FRAME_BYTES + 1 -> 1009 关闭
   for (const claimedLen of [MAX_WS_FRAME_BYTES + 1, 64 * 1024 * 1024]) {
     let sawCode = null;
+    const rxChunks = [];
     const srv = await startRawWsServer((sock) => {
       sock.on('data', (d) => {
-        for (const f of decodeClientFrames(d)) {
+        rxChunks.push(d);
+        for (const f of decodeClientFrames(Buffer.concat(rxChunks))) {
           if (f.opcode === 0x8 && f.payload.length >= 2) sawCode = f.payload.readUInt16BE(0);
         }
       });
@@ -473,7 +482,7 @@ test('connectLoopbackWebSocket: 安全校验、超 16MB 熔断(1009)、分片超
     let client;
     try {
       client = await connectLoopbackWebSocket(`ws://127.0.0.1:${srv.port}/stream`, {});
-      await new Promise((r) => setTimeout(r, 40));
+      await waitUntil(() => client.isClosed() && sawCode === 1009);
       assert.equal(client.isClosed(), true, `claimed=${claimedLen}`);
       assert.equal(sawCode, 1009, `expected 1009 for claimed=${claimedLen}`);
     } finally {
@@ -485,9 +494,11 @@ test('connectLoopbackWebSocket: 安全校验、超 16MB 熔断(1009)、分片超
   // 3) 分片帧累计超过 16MB -> 1009 关闭
   {
     let sawCode = null;
+    const rxChunks = [];
     const srv = await startRawWsServer((sock) => {
       sock.on('data', (d) => {
-        for (const f of decodeClientFrames(d)) {
+        rxChunks.push(d);
+        for (const f of decodeClientFrames(Buffer.concat(rxChunks))) {
           if (f.opcode === 0x8 && f.payload.length >= 2) sawCode = f.payload.readUInt16BE(0);
         }
       });
@@ -500,7 +511,7 @@ test('connectLoopbackWebSocket: 安全校验、超 16MB 熔断(1009)、分片超
     let client;
     try {
       client = await connectLoopbackWebSocket(`ws://127.0.0.1:${srv.port}/stream`, {});
-      await new Promise((r) => setTimeout(r, 120));
+      await waitUntil(() => client.isClosed() && sawCode === 1009);
       assert.equal(client.isClosed(), true);
       assert.equal(sawCode, 1009);
     } finally {

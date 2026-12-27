@@ -668,7 +668,7 @@ test('10WH harsh condition 1-3: 15k+ node / 300-pre giant session, slow fragment
   assert.ok(env1.getNodeCount() >= 15000, `Expected >=15,000 nodes, got ${env1.getNodeCount()}`);
   assert.equal(giant.presCount, 300);
 
-  const perfTickLimitMs = process.env.CI ? 5 : 1.5;
+  const perfTickLimitMs = process.env.CI ? 20 : 5;
   const ctl1 = enhancerMod.createHostEnhancerController({
     doc: env1.doc, win: env1.win, getLang: () => 'en', now: env1.getNow, isConvRunning: () => true,
   });

@@ -5,20 +5,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
-## [1.1.7-beta.1] - 2026-12-28
+## [1.1.7-beta.2] - 2026-12-28
 
-> **Pre-release Beta Train**: **Obsidian Prism `v1.1.7-beta.1`** is the community soak-test pre-release carrying the full two-wave 10WH performance architecture, Russian (`ru`) 12th locale, online lock-safe Windows archiving, `Ch26` conv-state bridge, sliding-window quota forecasts, Swiss v3 Mascot Codex, and 12 merged community PRs — **now hardened with the P0 `Classic`-theme `Ch32 holidaySnow` `window.removeEventListener` crash fix (`#569`, `#571`), the identical `Ch14 effortSlider` Orchestrator fallback fix, a 534-file static tokenizer ratchet, and CI flake hardening**. For zero-risk daily production use, stay on **Stable `v1.1.6` (`Latest`)**; switch to Beta in **Prism Dock → System → About & Updates** to help soak-test this train ahead of `v1.1.7` Stable.
+> **Pre-release Beta Train**: **Obsidian Prism `v1.1.7-beta.2`** is the community soak-test pre-release carrying two waves of full-stack performance upgrades, Russian (`ru`) as the 12th canonical locale, windowless online lock-safe Windows archiving, the read-only `Ch26` conv-state bridge, sliding-window quota forecasts, Swiss v3 Mascot Codex, and 12 merged community PRs — **hardened with the P0 `Classic`-theme `Ch32 holidaySnow` `window.removeEventListener` crash fix (`#569`, `#571`), an identical latent `Ch14 effortSlider` Orchestrator fallback fix, a 534-file static tokenizer ratchet, and CI timing stabilization**. For zero-risk daily production use, stay on **Stable `v1.1.6` (`Latest`)**; switch to **Beta** in **Prism Dock → System → About & Updates** to help soak-test this train ahead of the upcoming Stable release.
 >
-> **预发布 Beta 班车**：**Obsidian Prism `v1.1.7-beta.1`** 是面向社区提前验收的预发布尝鲜版，完整搭载两期 10WH 全栈性能架构升级、俄语（`ru`）第 12 语种、Windows 受限嵌套 Job 免关窗在线锁安全归档、`Ch26` 会话状态桥、滑动窗口配额预测、Swiss v3 桌宠图鉴与 12 条社区 PR —— **并已彻底根治 `Classic` 主题下 `Ch32 holidaySnow` `window.removeEventListener` 抛 `TypeError: m?.get is not a function` 导致的崩溃与宿主退出循环（`#569`、`#571`）、清除 `Ch14` 同源潜伏缺陷、落盘全仓 534 文件静态棘轮与 CI 防抖**。日常追求绝对稳定请继续使用 **正式版 `v1.1.6`（`Latest`）**；欢迎在 **Prism Dock → 系统 → 通用与关于** 切换 Beta 通道提前验测。
+> **预发布 Beta 班车**：**Obsidian Prism `v1.1.7-beta.2`** 是面向社区提前验收的预发布尝鲜版，完整搭载两期 10WH 全栈性能架构升级、俄语（`ru`）第 12 语种、Windows 受限嵌套 Job 免关窗在线锁安全归档、`Ch26` 会话状态桥、滑动窗口配额预测、Swiss v3 桌宠图鉴与 12 条社区 PR —— **并已彻底根治 `Classic` 主题下 `Ch32 holidaySnow` `window.removeEventListener` 抛 `TypeError: m?.get is not a function` 导致的崩溃与宿主退出循环（`#569`、`#571`）、清除 `Ch14` 同源潜伏缺陷、落盘全仓 534 文件静态棘轮与 CI 防抖**。日常追求绝对稳定请继续使用 **正式版 `v1.1.6`（`Latest`）**；欢迎在 **Prism Dock → 系统 → 通用与关于** 切换 Beta 通道提前验测。
 >
 > *3D Periodic Table Console attribution: optional `periodic-keyboard-3d` DLC assets build upon [RMvdesi/prism-periodic-console](https://github.com/RMvdesi/prism-periodic-console) under GPL-3.0.*
 
 ### Upgrade & Installation Notes / 升级与安装温馨提示
 
-- **Pre-release Channel (`6` Official Installers, Zero Managed Portable `.zip`)**: Installing `v1.1.7-beta.1` preserves all user data (`config.json`, `custom.css`, `wallpapers/`, `project-partitions.json`, `composer-drafts`, mascot bond/codex progress, DLC packs, `themePrefs`, `effortMemoryMap`, and telemetry ledgers) losslessly. Windows `obsidian-prism-watcher.exe` is rebuilt at PE `1.1.7.1` (`asInvoker`).
-  - **预发布通道（`6` 个官方安装包、不含受管便携 `.zip`）**：覆盖升级 100% 无损保留全部配置、样式、壁纸、分区、草稿、桌宠进度、DLC 扩展包、`themePrefs`、`effortMemoryMap` 与遥测账本；Windows `obsidian-prism-watcher.exe` 已重编为 PE `1.1.7.1`（`asInvoker`）。
+- **Pre-release Channel (`6` Official Installers, Zero Managed Portable `.zip`)**: Installing `v1.1.7-beta.2` preserves all user data (`config.json`, `custom.css`, `wallpapers/`, `project-partitions.json`, `composer-drafts`, mascot bond/codex progress, DLC packs, `themePrefs`, `effortMemoryMap`, and telemetry ledgers) losslessly. Windows `obsidian-prism-watcher.exe` is rebuilt at PE `1.1.7.2` (`asInvoker`).
+  - **预发布通道（`6` 个官方安装包、不含受管便携 `.zip`）**：覆盖升级 100% 无损保留全部配置、样式、壁纸、分区、草稿、桌宠进度、DLC 扩展包、`themePrefs`、`effortMemoryMap` 与遥测账本；Windows `obsidian-prism-watcher.exe` 已重编为 PE `1.1.7.2`（`asInvoker`）。
 - **Zero-`.exe` CLI Alternative**: Deploy directly from source with zero binaries via `npm run install:plugin` (Node.js >= 22 required).
   - **免 `.exe` CLI 安装方式**：严格杀软环境下可直接跳过 `.exe`，执行 `npm run install:plugin` 纯净源码部署（零二进制、需 Node.js >= 22）。
+- **Updated Signed `periodic-keyboard-3d` DLC**: Re-signed with Ed25519 V2 to include Russian (`ru`) and `Antigravity 2.43+` effort-tier labels; `src/config/dlc-trust-roots.cjs` appends the new digest while keeping all prior digests compatible.
+  - **签名 3D 周期表 DLC 更新**：`periodic-keyboard-3d` 已重打 Ed25519 V2 签名包以包含俄语与 `2.43+` 官方档位译名；`src/config/dlc-trust-roots.cjs` 仅末尾追加新哈希，完整保留历史旧包兼容。
 
 ---
 
@@ -30,14 +32,35 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   - Added full guarded listener regression coverage (`scroll`, `resize`, `keydown`, `blur`, `focus`, `message`, plain & snow `pointermove`) plus a permanent 534-file production tokenizer static ratchet in `test/holiday-snow-and-mascot-winter.test.mjs`.
 - **Same-Class `Ch14 effortSlider` & `Ch13` Cleanup**:
   - Fixed the identical latent `&&` + optional-method trap in `vendor/effort-slider/upstream-client.js` (`_syncAgDom` Orchestrator fallback `os?.querySelector`) with an isolated no-`_MS` regression test in `test/effort-slider-cascading-menu.test.mjs`, and converted `vendor/pulse-dashboard/inline-fallback.js` to explicit ternary form.
-- **CI & Release Hygiene**:
-  - Stabilized 3 shared-runner timing tests (`perf-10wh-usage-ledger-incremental`, `telemetry-external-theme-contract`, `native-host-i18n-coexist`) and restricted `.github/workflows/release-drafter.yml` to manual `workflow_dispatch` only.
+- **WebSocket Close Flush & CI Hygiene**:
+  - Flushed WebSocket close frames via `socket.end(frame, destroy)` with a `150ms` unref'd fallback in `src/daemon/wallpaper-wgc-ws.mjs`, stabilized shared-runner timing assertions across 5 test suites, and restricted `.github/workflows/release-drafter.yml` to manual `workflow_dispatch` only.
 
-#### Full Feature & Performance Train Carried Forward (Soak-Testing Before Next Stable)
-- **Two-Wave Full-Stack 10WH Performance Architecture & `Ch32` Extraction**: 19 merged upgrades (WAL telemetry cache, incremental `transcript.jsonl` tail-seeking, unified `__agHostBridge`, split `Ch1` `newDoc` Core/BootCfg, `ChunkQueue` + 32-bit XOR WGC WS, two-tier archive drift guard, zero-copy `host-i18n` fast yield, Win/macOS installer SSOT codegen, and `Ch32 holidaySnow` extraction reclaiming `13.9 KB` from `Ch1`).
-- **Russian (`ru`) 12th Locale & `Antigravity v2.43+` Alignment (`#544`, `#498`, `PR #555`, `#556`)**: Complete `ru` coverage across **32 channels**, **100-key JS/C#/Swift SSOT**, refreshed signed `periodic-keyboard-3d` DLC, `Ultra` tier & 90-element canary generalization, and sliding-window quota forecasts with `±10%` weekly tolerance & high-remaining guards.
-- **Windows Online Lock-Safe Archive Fallback (`#534`, `#554` diagnosis) & Read-Only `Ch26` Conv-State Bridge**: Windowless lock-safe archiving & conflict-free restore for restricted Win32 sidecar jobs (bypassing offline `HOST_BUSY` while protecting active runs), plus unified fiber/Redux/DOM `Ch26` state tracking.
-- **12 Merged Community PRs & 15+ Resolved Community Reports**: Swiss v3 Mascot Codex (`PR #442` / `#466`), Dock reset/FLIP polish (`PR #537`, `PR #538`), sidebar partition & `show-more` fixes (`PR #539`, `PR #551`, `PR #553`, `PR #567`), effort-slider & multi-pane thought translator fixes (`PR #555`, `PR #558`, `PR #561`, `PR #562`), expanded step titles (`PR #559`), zero-flicker modal/lightbox backdrops, CSS compiler descendant-space fix, and `#535`, `#541–#550`, `#552`.
+#### Full-Stack Performance Architecture (Waves 1 & 2) & `Ch32 holidaySnow` Extraction
+- **19 Merged Performance Upgrades**:
+  - Added append-only JSONL WAL telemetry caching with 6-layer uninstall cleanup across JS/C#/Swift, incremental `transcript.jsonl` tail-seeking with Buffer prefiltering, bounded memoization & cold-tail rollup storage, and epoch guards (`_heavyTxEpoch`) preventing `releaseIdle` / `disposeAll` races on heavy local transcripts (`#546`).
+  - Unified Fiber/Store/Theme helpers behind `window.__agHostBridge`, split `Ch1` `newDoc` Core/BootCfg payloads, added single-controller `Ch13 telemetry` coordination (`pulse-vial-bridge.js` un-minified cleanly), moved WGC WebSocket framing to `ChunkQueue` + 32-bit XOR, introduced two-tier `O(1)+500ms` archive drift guards, zero-copy `host-i18n` fast-yield, streaming `Ch15` zero-reflow updates, `O(N)` `Ch17`/`Ch31` selector pre-indexing, and `codegen-installer-ssot.mjs` parity between Win/macOS installers (`main.swift` split with `LosslessLauncher.swift`).
+  - Fixed a packed `Ch5 thought` `codeHash` mismatch so cold starts restore `.bundle-cache.json` hits consistently (`22/22`).
+- **`Ch32 holidaySnow` & 100-Key Tri-Platform SSOT**:
+  - Extracted `Ch32 holidaySnow` from `Ch1` (`Ch1[auto]` drops below `439 KB`, `0 B` when disabled or under external themes), bringing the registry to **`32` channels (`Ch2–Ch32`, `31` active + `1` deferred `Ch29 nativeSkin`)**.
+  - Aligned **100 configuration keys** across JS/C#/Swift (`uiFontSize` `'18px'`, `chatFontWeight`, 3-tier `composerPrismRim` with legacy boolean migration, `spinnerTone`, and `titlebarIconBlend`).
+
+#### Russian (`ru`) 12th Locale & `Antigravity v2.43+` Compatibility
+- **Russian (`ru`) First-Class Support (`#544`, `#498`)**:
+  - Added full Russian coverage across schema, core, backend, native Win/macOS installers, `hostI18n[ru]`, `swarmI18n[ru]`, Cyrillic `[\u0400-\u04FF]` thought detection, Prism Dock (`dock-i18n-v2-ru.js` + `v3` packs), Omni, Sidebar, Workbench, and `ADR-014` gates (`0` CJK characters in non-CJK locales).
+- **Effort Labels, Periodic Picker & Canary Generalization (`PR #555`, `#556`)**:
+  - Added `ultra` tier ordering (`xhigh < ultra < max`) with anti-empty-prefix protection for legacy `Gemini Ultra`, 90-element left-to-right parsing + canary sub-variant coexistence, and aligned 12-locale `Antigravity 2.43+` effort labels across `effort-slider` and `periodic-picker`.
+- **Passive Sliding-Window Quota Forecast & Weekly High-Remaining Guard**:
+  - Added pure in-memory `QuotaPaceTracker` (24-sample window, mid-cycle reset detection, `10~90 min` / `30 min` differentiated slope thresholds, duty-cycle damping, and `30 min` idle decay) with `subgrid` quota bar alignment, `±10%` weekly tolerance, high-remaining false-alarm guards, and clean `.pv-qval` formatting.
+
+#### Windows Online Lock-Safe Archive Fallback, `Ch26` State Bridge & Runtime Fixes
+- **Restricted Nested-Job Online Lock-Safe Archive & Restore (`#534`, `#554` diagnosis)**:
+  - Introduced `src/daemon/online-archive-fallback.mjs` with watcher fast-fail abort, per-item `EBUSY`/`EPERM`/`EACCES` atomic rollback/skip, conflict-free online restore, `movedBytes` persistence in `.last-archive-result.json`, and 12-locale Banner/Dock feedback; bypassed offline-era `HOST_BUSY` directly to windowless online mode on restricted Win32 sidecar jobs while protecting all open panes and active runs, and unblocked Linux `antigravity-app` exit auto-archive (`#534`).
+- **Unified Read-Only `Ch26` `__agPrismConvStateBridge` & UI Polish**:
+  - Added read-only `src/runtime/conv-state-bridge.js` fusing Fiber/Redux/active-card/DOM states across native sidebar, `Ch17`, `Ch3`, and `Ch1` (`0` extra RPCs, `0` badge injection under external themes).
+  - Preserved CSS descendant spaces before pseudo-selectors in `src/compiler/part-preprocess.cjs` (fixing 16 runtime modules), eliminated lightbox/modal backdrop-filter flicker under external themes, suppressed native selection pills during context menus, flattened pure-bubble share actions, gated the prompt outline rail to `>= 4` turns, and shipped `#535`, `#541–#550`, `#552`, `revealInFolder` migration, smart entry bottom-pin (`ENTRY_PIN_MS=2400`), and external-theme `0-op` idle.
+
+#### Merged Community Pull Requests (12 PRs)
+- **Swiss v3 Mascot Codex ([PR #442](https://github.com/RMvdesi/obsidian-prism/pull/442) / `#466`)**, **Prism Dock Reset & FLIP Polish ([PR #537](https://github.com/RMvdesi/obsidian-prism/pull/537), [PR #538](https://github.com/RMvdesi/obsidian-prism/pull/538))**, **Sidebar Reorder & Project Partitions ([PR #539](https://github.com/RMvdesi/obsidian-prism/pull/539), [PR #551](https://github.com/RMvdesi/obsidian-prism/pull/551), [PR #553](https://github.com/RMvdesi/obsidian-prism/pull/553), [PR #567](https://github.com/RMvdesi/obsidian-prism/pull/567))**, **Effort Slider & Model Picker Stability ([PR #555](https://github.com/RMvdesi/obsidian-prism/pull/555), [PR #558](https://github.com/RMvdesi/obsidian-prism/pull/558), [PR #561](https://github.com/RMvdesi/obsidian-prism/pull/561))**, and **Expanded Step Titles & Multi-Pane Thought Scanning ([PR #559](https://github.com/RMvdesi/obsidian-prism/pull/559), [PR #562](https://github.com/RMvdesi/obsidian-prism/pull/562))**.
 
 ---
 
@@ -46,204 +69,42 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 #### P0 崩溃根治与全仓同源清零（`#569`、`#571`）
 - **修复 `Ch32 holidaySnow` 拦截 `window.removeEventListener` 误抛 `TypeError`（`src/runtime/holiday-snow-enhancer.js`）**：
   - 恢复非 `pointermove` 事件的首行直接原生透传（`if (tp !== 'pointermove') return oRm.call(W, tp, l, op);`）并收紧 `guard(on)` 布尔归一，彻底消除 `Classic` 主题（`motionLevel !== 'off'`）下 `false?.get(k)` 触发的 `TypeError: m?.get is not a function` 崩溃与宿主重启/退出循环。
-  - 在 `test/holiday-snow-and-mascot-winter.test.mjs` 补齐 `scroll`/`resize`/`keydown`/`blur`/`focus`/`message`/普通与雪景 `pointermove` 全量守护回归单测，并新增全仓 534 生产文件 tokenizer 静态棘轮。
+  - 在 `test/holiday-snow-and-mascot-winter.test.mjs` 补齐全量守护回归单测，并新增全仓 534 生产文件 tokenizer 静态棘轮。
 - **全仓同源扫雷（`Ch14 effortSlider` 与 `Ch13` 收敛）**：
-  - 同步根治 `vendor/effort-slider/upstream-client.js` 中 `_syncAgDom` 无 `_MS` 降级分支在 `Orchestrator` 下 `os === false` 触发 `os?.querySelector(...)` 的同源潜伏炸弹（补齐隔离回归单测 `test/effort-slider-cascading-menu.test.mjs`），并将 `vendor/pulse-dashboard/inline-fallback.js` 收敛为显式三元写法。
-- **CI 共享 Runner 防抖与发版流治理**：
-  - 消除 3 条共享 Runner 计时抖动断言（`perf-10wh-usage-ledger-incremental`、`telemetry-external-theme-contract`、`native-host-i18n-coexist`），并将 `.github/workflows/release-drafter.yml` 收口为仅手动 `workflow_dispatch`。
+  - 同步根治 `vendor/effort-slider/upstream-client.js` 中 `_syncAgDom` 无 `_MS` 降级分支在 `Orchestrator` 下 `os === false` 触发 `os?.querySelector(...)` 的同源潜伏隐患（补齐隔离回归单测），并将 `vendor/pulse-dashboard/inline-fallback.js` 收敛为显式三元写法。
+- **WebSocket 关闭帧冲刷与 CI 稳定性加固**：
+  - 在 `src/daemon/wallpaper-wgc-ws.mjs` 将 `closeSocket` 改为 `socket.end(frame, destroy)` 配 `150ms` unref 兜底防止高负载丢失 `1009` 关闭码；加固 5 套共享 Runner 计时防抖断言，并将 `.github/workflows/release-drafter.yml` 收口为仅手动 `workflow_dispatch`。
 
-#### 本班车完整搭载的新特性与性能升级（面向社区提前验测）
-- **两期全栈 10WH 性能架构升级与 `Ch32` 独立**：19 项合流优化（追加式 WAL 遥测缓存、`transcript.jsonl` 增量尾指针、统一 `__agHostBridge`、`Ch1` `newDoc` Core/BootCfg 拆分、WGC WebSocket `ChunkQueue` + 32-bit XOR、两级归档漂移哨兵、`host-i18n` 零拷贝退位、Win/macOS 安装器单一真源生成及抽离 `Ch32 holidaySnow` 释放 `Ch1` `13.9 KB`）。
-- **第 12 官方语种俄语（`ru`）与 `Antigravity v2.43+` 深度适配（`#544`、`#498`、`PR #555`、`#556`）**：全栈俄语覆盖 **32 条通道**与 **100 键三端对齐**、重签 `periodic-keyboard-3d` 扩展包、`Ultra` 档位与 90 元素灰测泛化，以及滑动窗口配额预测（周额度 `±10%` 容差与高余量防误报）。
-- **Windows 免关窗在线锁安全归档（`#534`、`#554` 实证收敛）与只读 `Ch26` 会话状态桥**：Win32 受限嵌套 Job 忙态直通不关窗在线归档与无冲突恢复（保护活跃运行会话），新增只读 `Ch26` `__agPrismConvStateBridge`。
-- **12 条社区 PR 合流与 15+ 项社区反馈闭环**：Swiss v3 桌宠图鉴（`PR #442` / `#466`）、Dock 重置与 FLIP（`PR #537`、`PR #538`）、侧栏分区与 `show-more` 修复（`PR #539`、`PR #551`、`PR #553`、`PR #567`）、推理滑条与多窗格思维链扫描（`PR #555`、`PR #558`、`PR #561`、`PR #562`）、步骤标题换行（`PR #559`）、外置主题灯箱/遮罩零闪烁、CSS 编译器后代空格修复及 `#535`、`#541–#550`、`#552`。
+#### 两期全栈性能架构升级与 `Ch32 holidaySnow` 抽离
+- **19 项性能与架构合流优化**：追加式 JSONL WAL 遥测缓存（含 JS/C#/Swift 6 层卸载清理）、`transcript.jsonl` 增量尾指针与 `_heavyTxEpoch` 守卫（`#546`）、统一 `window.__agHostBridge`、`Ch1` `newDoc` Core/BootCfg 拆分、`Ch13` 单控制器与非混淆化 `pulse-vial-bridge.js`、WGC WebSocket `ChunkQueue` + 32-bit XOR、两级归档漂移哨兵、`host-i18n` 零拷贝快速退位、`Ch15` 零强制回流流式更新、`Ch17`/`Ch31` 单遍预索引、Win/macOS 安装器 SSOT 生成（`LosslessLauncher.swift` 拆分）及 `Ch5 thought` 缓存指纹修复。
+- **`Ch32 holidaySnow` 独立与 100 键三端对齐**：抽离 `Ch32 holidaySnow`（`Ch1[auto]` 低于 `439 KB`，关闭/外置主题态 `0 B`），通道扩至 **`32` 条**；三端对齐 **`100` 键配置**（`18px` 字号、`chatFontWeight`、三档 `composerPrismRim`、`spinnerTone`、`titlebarIconBlend`）。
+
+#### 第 12 官方语种俄语（`ru`）与 `Antigravity v2.43+` 深度适配
+- **俄语（`ru`）全栈一等支持（`#544`、`#498`）**：覆盖 32 条通道、Win/macOS 原生安装器、`hostI18n[ru]`、`swarmI18n[ru]`、西里尔思维链检测、Prism Dock、Omni/Sidebar/Workbench 与重签 `periodic-keyboard-3d` 扩展包。
+- **推理档位、灰测泛化与滑动窗口配额预测（[PR #555](https://github.com/RMvdesi/obsidian-prism/pull/555)、`#556`）**：支持 `ultra` 档位、90 元素与子变体共存、官方 `2.43+` 12 语档位译名，以及纯内存 `QuotaPaceTracker` 滑动窗口配额预测（周额度 `±10%` 容差、高余量防误报与 `subgrid` 对齐）。
+
+#### Windows 免关窗在线锁安全归档、`Ch26` 会话状态桥与体验修复
+- **受限嵌套 Job 免关窗在线归档与无冲突恢复（`#534`、实证收敛 `#554`）**：新增 `src/daemon/online-archive-fallback.mjs`，Win32 sidecar Job 忙态自动跳过 `HOST_BUSY` 直通在线锁安全归档（遇锁单条回滚跳过，保护全部打开窗格与运行中会话）；同步打通 Linux `antigravity-app` 退出自动归档（`#534`）。
+- **只读 `Ch26` 状态桥与全站体验精修**：新增 `src/runtime/conv-state-bridge.js` 打通原生/`Ch17`/`Ch3`/`Ch1` 四端状态（零额外 RPC、外置主题零徽章注入）；修复 CSS 编译器伪类后代空格（16 模块同源根治）、消除外置主题灯箱/遮罩毛玻璃闪烁、右键期间收起划词气泡、拆平纯气泡分享、大纲 `>= 4` 轮门控，并落地 `#535`、`#541–#550`、`#552`、`revealInFolder` 迁移、切会话智能贴底与外置主题真 `0-op` 休眠。
+
+#### 合入 12 条社区 Pull Requests
+- Swiss v3 桌宠图鉴（[PR #442](https://github.com/RMvdesi/obsidian-prism/pull/442) / `#466`）、Dock 重置与 FLIP（[PR #537](https://github.com/RMvdesi/obsidian-prism/pull/537)、[PR #538](https://github.com/RMvdesi/obsidian-prism/pull/538)）、侧栏分区与 `show-more` 修复（[PR #539](https://github.com/RMvdesi/obsidian-prism/pull/539)、[PR #551](https://github.com/RMvdesi/obsidian-prism/pull/551)、[PR #553](https://github.com/RMvdesi/obsidian-prism/pull/553)、[PR #567](https://github.com/RMvdesi/obsidian-prism/pull/567)）、推理滑条与模型选择器稳固（[PR #555](https://github.com/RMvdesi/obsidian-prism/pull/555)、[PR #558](https://github.com/RMvdesi/obsidian-prism/pull/558)、[PR #561](https://github.com/RMvdesi/obsidian-prism/pull/561)）、展开步骤标题换行与多窗格思维链扫描（[PR #559](https://github.com/RMvdesi/obsidian-prism/pull/559)、[PR #562](https://github.com/RMvdesi/obsidian-prism/pull/562)）。
 
 ---
 
 ### Acknowledgements / 社区致谢
 
-- Deepest gratitude to **[@hibikihinata05](https://github.com/hibikihinata05)** (`#569`) and **[@OddlyLabs](https://github.com/OddlyLabs)** (`#571`) for rapid A/B isolation and pinpoint root-cause diagnostics, plus every community contributor across our Wave 3 PRs (**@Gruu6y**, **@beihuNF**, **@Riverstrive**, **@zjp007**, **@zhanghf170-dotcom**, **@OyatsuSuki**, **@Healway**, **@TeR1R1**, **@sdhfsl**, **@daimestrike**).
+- Deepest gratitude to **[@hibikihinata05](https://github.com/hibikihinata05)** (`#569`) and **[@OddlyLabs](https://github.com/OddlyLabs)** (`#571`) for rapid A/B isolation and pinpoint root-cause diagnostics, plus every community contributor across our merged PRs and reports: **[@Gruu6y](https://github.com/Gruu6y)**, **[@beihuNF](https://github.com/beihuNF)**, **[@Riverstrive](https://github.com/Riverstrive)**, **[@zjp007](https://github.com/zjp007)**, **[@zhanghf170-dotcom](https://github.com/zhanghf170-dotcom)**, **[@OyatsuSuki](https://github.com/OyatsuSuki)**, **[@Healway](https://github.com/Healway)**, **[@TeR1R1](https://github.com/TeR1R1)**, **[@sdhfsl](https://github.com/sdhfsl)**, and **[@daimestrike](https://github.com/daimestrike)** (credited in [`docs/CONTRIBUTORS.md`](./docs/CONTRIBUTORS.md)).
 
 ---
 
 ## [1.1.6] - 2026-12-28
 
-> **Obsidian Prism `v1.1.6` (Stable / Recommended Baseline)** is anchored on the battle-tested `v1.1.3` core to guarantee 100% production stability on the Stable channel (`Latest`) while updating the `periodic-keyboard-3d` DLC trust root (`EED45A39...`) for seamless online DLC verification. New Wave 1–3 performance upgrades and community features (including the `#569`/`#571` fix) are available on the **`v1.1.7-beta.1`** pre-release train for community soak testing.
+> **Obsidian Prism `v1.1.6` (Stable / Recommended Baseline)** is built on our field-proven, rock-solid stable core for `Antigravity v2.33.0–v2.43.1` (**31** on-demand channels, **11** canonical locales), paired with updated Ed25519 / SHA-256 trust roots for the latest signed official DLC packs (`periodic-keyboard-3d` and `theme-borealis`).
 >
-> **Obsidian Prism `v1.1.6` 正式稳定版**基于经过大规模线上长跑验证的 `v1.1.3` 稳定内核发布，同步纳入最新 `periodic-keyboard-3d` 扩展包信任根以保障线上 DLC 100% 验签不断链；两期性能重构与社区新特性（已修复 `#569`/`#571`）已移至 **`v1.1.7-beta.1`** 预发布班车供社区提前验测。
->
-> *3D Periodic Table Console attribution: optional `periodic-keyboard-3d` DLC assets build upon [RMvdesi/prism-periodic-console](https://github.com/RMvdesi/prism-periodic-console) under GPL-3.0.*
-
----
-
-## [1.1.5] - 2026-12-28
-
-> **Obsidian Prism `v1.1.5` (Stable Hotfix)** resolves the **P0 `Classic`-theme crash & host exit loop (`#569`, `#571`)** where `Ch32 holidaySnow`'s `window.removeEventListener` wrapper threw `TypeError: m?.get is not a function` on non-`pointermove` events, fixes an **identical latent `&&` + optional-method trap** discovered via full-repository audit in `Ch14 effortSlider` (`upstream-client.js`), stabilizes 3 shared-CI timing assertions, switches `release-drafter.yml` to manual dispatch only, and ships every `v1.1.4` feature & performance upgrade intact for seamless 1-click upgrades from `v1.0.9–v1.1.4`.
->
-> **Obsidian Prism `v1.1.5` 正式热修版**彻底根治 **`Classic` 主题下 `Ch32 holidaySnow` 接管 `window.removeEventListener` 对非 `pointermove` 事件误抛 `TypeError: m?.get is not a function` 导致工作台崩溃与宿主反复退出的 P0 回归（`#569`、`#571`）**，同步通过全仓同源扫雷清除 `Ch14 effortSlider` 中同类 `&&` 接可选方法调用潜伏缺陷，加固 3 条云端共享 Runner 计时抖动断言，将 `release-drafter.yml` 收口为仅手动触发，并完整囊括 `v1.1.4` 全部性能优化与新特性，支持从 **`v1.0.9–v1.1.4`** 一键无损覆盖升级。
+> **Obsidian Prism `v1.1.6` 正式稳定版**基于经过大规模线上验证的稳定内核构建，全面适配 `Antigravity v2.33.0–v2.43.1`（**31** 条按需隔离通道、**11** 个官方语种），并同步更新了官方签名 DLC 扩展包（`periodic-keyboard-3d` 与 `theme-borealis`）的最新 Ed25519 / SHA-256 信任根，优先保障主力日常 100% 稳定可靠。
 >
 > *3D Periodic Table Console attribution: optional `periodic-keyboard-3d` DLC assets build upon [RMvdesi/prism-periodic-console](https://github.com/RMvdesi/prism-periodic-console) under GPL-3.0.*
-
-### Upgrade & Installation Notes / 升级与安装温馨提示
-
-- **Lossless 1-Click Upgrade from `v1.0.9–v1.1.4`**: Directly install over any prior `v1.0.9–v1.1.4` installation with zero data loss (`config.json`, `custom.css`, `wallpapers/`, `project-partitions.json`, `composer-drafts`, mascot bond/codex progress, DLC packs, `themePrefs`, `effortMemoryMap`, and telemetry ledgers are 100% preserved). Windows `obsidian-prism-watcher.exe` is rebuilt at PE `1.1.5.0` (`asInvoker`).
-  - **从 `v1.0.9–v1.1.4` 一键无损覆盖升级**：直接覆盖安装即可平滑升级，全部配置、样式、壁纸、分区、草稿、桌宠进度、DLC 扩展包、`themePrefs`、`effortMemoryMap` 与遥测账本 100% 无损保留；Windows `obsidian-prism-watcher.exe` 已重编为 PE `1.1.5.0`（`asInvoker`）。
-- **Zero-`.exe` CLI Alternative**: For strict endpoint antivirus environments, deploy directly from source with zero binaries via `npm run install:plugin` (Node.js >= 22 required).
-  - **免 `.exe` CLI 安装方式**：严格杀软环境下可直接跳过 `.exe`，执行 `npm run install:plugin` 纯净源码部署（零二进制、需 Node.js >= 22）。
-
----
-
-### English Summary
-
-#### P0 Crash & Host-Exit Loop Fix (`#569`, `#571`)
-- **`Ch32 holidaySnow` `window.removeEventListener` Guard Fix (`src/runtime/holiday-snow-enhancer.js`)**:
-  - In `v1.1.4`, compacting `wRm` introduced `const m = tp === 'pointermove' && pmW.get(l), ..., e = m?.get(k)`. For any non-`pointermove` event (`scroll`, `resize`, `keydown`, etc.), `m` evaluated to boolean `false`; because JavaScript optional chaining (`?.`) only short-circuits on `null`/`undefined`, `false?.get(k)` threw `TypeError: m?.get is not a function` during React commit/unmount cleanup, tripping the host error boundary and restart/exit loop under `Classic` theme (`motionLevel !== 'off'`).
-  - Restored strict immediate native forwarding (`if (tp !== 'pointermove') return oRm.call(W, tp, l, op);`) and strict boolean normalization in `guard(on)`, ensuring zero-overhead, zero-throw passthrough for all non-target events.
-  - Added regression coverage in `test/holiday-snow-and-mascot-winter.test.mjs` verifying guarded `addEventListener` / `removeEventListener` across `scroll`, `resize`, `keydown`, `blur`, `focus`, `message`, plain `pointermove`, and snow `pointermove` listeners.
-
-#### Same-Class Full-Repository Audit & CI Hygiene
-- **Same-Class `&&` + Optional-Method Hardening**:
-  - Audited all 534 production JS/CJS/MJS files for the same `cond && expr` → `v?.method()` anti-pattern and fixed the latent bomb in `vendor/effort-slider/upstream-client.js` (`_syncAgDom` fallback path where `trig && !profile.isOrchestrator && trig.querySelector(...)` yielded `false` on Orchestrator triggers before `os?.querySelector(...)`), plus cleaned `vendor/pulse-dashboard/inline-fallback.js` to explicit ternary form.
-  - Added an isolated no-`_MS` Orchestrator fallback regression test in `test/effort-slider-cascading-menu.test.mjs`.
-- **CI & Release Workflow Reliability**:
-  - Stabilized 3 shared-runner timing assertions (`test/perf-10wh-usage-ledger-incremental.test.mjs` deterministic bounded concurrency check, `test/telemetry-external-theme-contract.test.mjs` polling wait, and `test/native-host-i18n-coexist.test.mjs` deterministic `perfNowFn`).
-  - Restricted `.github/workflows/release-drafter.yml` to `workflow_dispatch` only so pushes to `main` never create stray empty draft releases.
-- **Complete `v1.1.4` Baseline Included**:
-  - Carries forward all `v1.1.4` enhancements (19 merged 10WH full-stack performance upgrades, Russian `ru` 12th canonical locale, Windows restricted-job online lock-safe archiving & restore, read-only `Ch26` conv-state bridge, sliding-window quota forecast with `±10%` weekly tolerance, zero-flicker external-theme modals/lightboxes, Swiss v3 Mascot Codex, and 12 community PRs).
-
----
-
-### 中文更新摘要
-
-#### P0 崩溃与宿主反复退出根治（`#569`、`#571`）
-- **修复 `Ch32 holidaySnow` 拦截 `window.removeEventListener` 误抛 `TypeError`（`src/runtime/holiday-snow-enhancer.js`）**：
-  - `v1.1.4` 压缩改写 `wRm` 时引入了 `const m = tp === 'pointermove' && pmW.get(l), ..., e = m?.get(k)`；当事件类型为非 `pointermove`（如 `scroll`/`resize`/`keydown` 等）时 `m` 求值为布尔值 `false`，而 JavaScript 可选链 `?.` 仅对 `null`/`undefined` 短路，导致 `false?.get(k)` 在 React 卸载清理阶段必抛 `TypeError: m?.get is not a function`，触发 `Classic` 主题（`motionLevel !== 'off'`）下宿主错误边界与反复重启/退出循环。
-  - 现已恢复非 `pointermove` 事件的首行直接原生透传（`if (tp !== 'pointermove') return oRm.call(W, tp, l, op);`）并收紧 `guard(on)` 布尔归一，确保全部非目标事件 100% 零开销、零异常无损透传。
-  - 在 `test/holiday-snow-and-mascot-winter.test.mjs` 补齐挂载 `holiday-snow-overlay` 激活守护后对 `scroll`/`resize`/`keydown`/`blur`/`focus`/`message`/普通与雪景 `pointermove` 增删监听器的全量回归单测。
-
-#### 全仓同源扫雷与 CI 稳定性加固
-- **全仓 534 生产文件同源缺陷一锅端清零**：
-  - 排查全仓同源「`cond && expr` 产布尔 `false` 后接 `v?.method()`」反模式，同步根治 `vendor/effort-slider/upstream-client.js` 中 `_syncAgDom` 降级分支在 `Orchestrator` 模型下 `os === false` 触发 `os?.querySelector(...)` 抛错的潜伏隐患，并将 `vendor/pulse-dashboard/inline-fallback.js` 收敛为显式三元写法；在 `test/effort-slider-cascading-menu.test.mjs` 补齐无 `_MS` 隔离降级回归用例。
-- **CI 共享 Runner 防抖与发版流治理**：
-  - 消除 3 条共享 Runner 计时抖动断言（`perf-10wh-usage-ledger-incremental` 改为真并发度断言、`telemetry-external-theme-contract` 改为确定性轮询等待、`native-host-i18n-coexist` 注入确定性 `perfNowFn`）。
-  - 将 `.github/workflows/release-drafter.yml` 收口为仅保留 `workflow_dispatch` 手动触发，彻底杜绝推送 `main` 时自动生成多余空草稿。
-- **完整囊括 `v1.1.4` 全部演进**：
-  - 完整继承 `v1.1.4` 全部能力（两期 19 项 10WH 全栈性能优化、第 12 官方语种俄语 `ru`、Windows 受限嵌套 Job 免关窗在线锁安全热归档与恢复、只读 `Ch26` 会话状态桥、滑动窗口配额耗尽预测、外置主题灯箱/遮罩零闪烁、Swiss v3 桌宠图鉴与 12 条社区 PR），并彻底消除 `Classic` 崩溃隐患。
-
----
-
-### Acknowledgements / 社区致谢
-
-- Deepest gratitude to **[@hibikihinata05](https://github.com/hibikihinata05)** (`#569`) for rapid A/B isolation across `v1.1.3`/`v1.1.4` and CDP toggle controls, and to **[@OddlyLabs](https://github.com/OddlyLabs)** (`#571`) for pinpointing the exact `wRm` stack trace, minimal 3-line console repro, and `false?.get(k)` root cause within minutes!
-
----
-
-## [1.1.4] - 2026-12-28
-
-> **Obsidian Prism `v1.1.4` (Stable)** delivers **two-wave full-stack performance architecture upgrades** (19 merged optimizations across WAL telemetry, incremental `transcript.jsonl` tail-seeking, unified `__agHostBridge`, Win/macOS installer SSOT codegen, and `Ch32 holidaySnow` extraction reclaiming `13.9 KB` from `Ch1`), **Russian (`ru`) as the 12th first-class locale (`32` registered channels, `100`-key JS/C#/Swift SSOT)**, **windowless online lock-safe conversation archiving & conflict-free restore** for restricted Windows nested jobs (with busy-session bypass and `8.33 GB` live verification), the **read-only `Ch26` `__agPrismConvStateBridge`**, **sliding-window quota depletion forecasts with `±10%` weekly tolerance, high-remaining false-alarm guards, `Ultra` tier & 90-element canary generalization**, **zero-flicker modal/lightbox backdrop harmony under external themes**, **CSS compiler descendant-space preservation**, **Swiss v3 Mascot Codex ([PR #442](https://github.com/RMvdesi/obsidian-prism/pull/442) / `#466`)**, and **12 merged community PRs + 16 resolved community reports**.
->
-> **Obsidian Prism `v1.1.4` 正式版**带来**两期全栈十倍性能架构升级**（19 项合流优化涵盖追加式 WAL 遥测缓存、`transcript.jsonl` 增量尾指针、统一 `__agHostBridge`、Win/macOS 安装器单一真源生成与抽离 `Ch32 holidaySnow` 释放 `Ch1` `13.9 KB` 余量）、**第 12 官方语种俄语（`ru`，`32` 条注册通道、JS/C#/Swift `100` 键对齐）**、**Windows 受限嵌套 Job 免关窗在线锁安全热归档与无冲突恢复**（忙态自动直通在线保护运行中会话）、**只读 `Ch26` `__agPrismConvStateBridge` 会话特殊状态桥**、**滑动窗口配额耗尽预测（周额度 `±10%` 容差与高余量防误报）+ `Ultra` 与 90 元素灰测泛化**、**外置主题下图片灯箱与全站模态遮罩毛玻璃零闪烁根治**、**CSS 编译器伪类后代空格修复**、**Swiss v3 桌宠图鉴（[PR #442](https://github.com/RMvdesi/obsidian-prism/pull/442) / `#466`）**，以及 **12 条社区 PR 合流与 16 项社区反馈闭环**。
->
-> *3D Periodic Table Console attribution: optional `periodic-keyboard-3d` DLC assets build upon [RMvdesi/prism-periodic-console](https://github.com/RMvdesi/prism-periodic-console) under GPL-3.0.*
-
-### Upgrade & Installation Notes / 升级与安装温馨提示
-
-- **Lossless Upgrade from `v1.1.3` (or earlier)**: Upgrading preserves `config.json`, `custom.css`, `wallpapers/`, `project-partitions.json`, `composer-drafts`, mascot bond/codex progress, DLC packs, `themePrefs`, `effortMemoryMap`, and telemetry ledgers losslessly. Windows `obsidian-prism-watcher.exe` is rebuilt at PE `1.1.4.0` (`asInvoker`).
-  - **无损覆盖升级**：从 `v1.1.3`（或更早版本）升级时，全部配置、样式、壁纸、分区、草稿、桌宠进度、DLC 扩展包、`themePrefs`、`effortMemoryMap` 与遥测账本 100% 无损保留；Windows `obsidian-prism-watcher.exe` 已重编为 PE `1.1.4.0`（`asInvoker`）。
-- **Zero-`.exe` CLI Alternative**: For strict endpoint antivirus environments, deploy directly from source with zero binaries via `npm run install:plugin` (Node.js >= 22 required).
-  - **免 `.exe` CLI 安装方式**：严格杀软环境下可直接跳过 `.exe`，执行 `npm run install:plugin` 纯净源码部署（零二进制、需 Node.js >= 22）。
-- **Updated Signed `periodic-keyboard-3d` DLC**: Re-signed with Ed25519 V2 to include Russian (`ru`) and `Antigravity 2.43+` effort-tier labels; `src/config/dlc-trust-roots.cjs` appends the new digest while keeping all prior digests compatible.
-  - **签名 3D 周期表 DLC 更新**：`periodic-keyboard-3d` 已重打 Ed25519 V2 签名包以包含俄语与 `2.43+` 官方档位译名；`src/config/dlc-trust-roots.cjs` 仅末尾追加新哈希，完整保留历史旧包兼容。
-
----
-
-### English Summary
-
-#### Full-Stack Performance Architecture (Waves 1 & 2) & `Ch32 holidaySnow` Extraction
-- **19 Merged Performance Upgrades**:
-  - Added append-only JSONL WAL telemetry caching with 6-layer uninstall cleanup across JS/C#/Swift, incremental `transcript.jsonl` tail-seeking with Buffer prefiltering, bounded memoization & cold-tail rollup storage, and epoch guards (`_heavyTxEpoch`) preventing `releaseIdle` / `disposeAll` races on heavy local transcripts (`#546`).
-  - Unified Fiber/Store/Theme helpers behind `window.__agHostBridge`, split `Ch1` `newDoc` Core/BootCfg payloads, added single-controller `Ch13 telemetry` coordination (`pulse-vial-bridge.js` un-minified cleanly), moved WGC WebSocket framing to `ChunkQueue` + 32-bit XOR, introduced two-tier `O(1)+500ms` archive drift guards, zero-copy `host-i18n` fast-yield, streaming `Ch15` zero-reflow updates, `O(N)` `Ch17`/`Ch31` selector pre-indexing, and `codegen-installer-ssot.mjs` parity between Win/macOS installers (`main.swift` split with `LosslessLauncher.swift`).
-  - Fixed a packed `Ch5 thought` `codeHash` mismatch so cold starts restore `.bundle-cache.json` hits consistently (`22/22`).
-- **`Ch32 holidaySnow` & 100-Key Tri-Platform SSOT**:
-  - Extracted `Ch32 holidaySnow` from `Ch1` (`Ch1[auto]` drops to `438,657 B`, `0 B` when disabled or under external themes), bringing the registry to **`32` channels (`Ch2–Ch32`, `31` active + `1` deferred `Ch29 nativeSkin`)**.
-  - Aligned **100 configuration keys** across JS/C#/Swift (`uiFontSize` `'18px'`, `chatFontWeight`, 3-tier `composerPrismRim` with legacy boolean migration, `spinnerTone`, and `titlebarIconBlend`).
-
-#### Russian (`ru`) 12th Locale & `Antigravity v2.43+` Compatibility
-- **Russian (`ru`) First-Class Support (`#544`, `#498`)**:
-  - Added full Russian coverage across schema, core, backend, native Win/macOS installers, `hostI18n[ru]`, `swarmI18n[ru]`, Cyrillic `[\u0400-\u04FF]` thought detection, Prism Dock (`dock-i18n-v2-ru.js` + `v3` packs), Omni, Sidebar, Workbench, and `ADR-014` gates (`0` CJK characters in non-CJK locales).
-- **Effort Labels, Periodic Picker & Canary Generalization (`PR #555`, `#556`)**:
-  - Added `ultra` tier ordering (`xhigh < ultra < max`) with anti-empty-prefix protection for legacy `Gemini Ultra`, 90-element left-to-right parsing + canary sub-variant coexistence, and aligned 12-locale `Antigravity 2.43+` effort labels across `effort-slider` and `periodic-picker` (appending the new `periodic-picker.js` SHA-256 to `dlc-trust-roots.cjs`).
-- **Passive Sliding-Window Quota Forecast & Weekly High-Remaining Guard**:
-  - Added pure in-memory `QuotaPaceTracker` (24-sample window, mid-cycle reset detection, `10~90 min` / `30 min` differentiated slope thresholds, duty-cycle damping, and `30 min` idle decay) with `subgrid` quota bar alignment and clean `.pv-qval` formatting.
-  - Widened weekly `paceTrend` tolerance to `±10%` (keeping `5h` at `±5%`), guarded `isBehindPace && depletingEarly` behind `rem <= 0.50` (and `etaMs <= min(leftMs * 0.6, 24h)` for weekly) so day-1 high-remaining pools stay `'ok'`, and aligned `QuotaPaceTracker`, `pulse-vial-bridge.js`, and `usage-core.js` (`Ch12`).
-
-#### Windows Online Lock-Safe Archive Fallback, `Ch26` State Bridge & Runtime Fixes
-- **Restricted Nested-Job Online Lock-Safe Archive & Restore (`#534`, `#554` diagnosis)**:
-  - Reverted permissive outer-job breakaway flags after live Win11 25H2 testing proved grandparent `KILL_ON_JOB_CLOSE` jobs silently terminate child watchers on host quit; introduced `src/daemon/online-archive-fallback.mjs` with watcher fast-fail abort, per-item `EBUSY`/`EPERM`/`EACCES` atomic rollback/skip, conflict-free online restore, `movedBytes` persistence in `.last-archive-result.json`, and 12-locale Banner/Dock feedback.
-  - Bypassed offline-era `HOST_BUSY` directly to windowless online mode on Win32 sidecar jobs without a resident watcher (protecting all open CDP window and `RUNNING`/`CANCELING` IDs and their parents), while preserving strict `HOST_BUSY` on macOS/Linux and resident-watcher paths. Also unblocked Linux `antigravity-app` exit auto-archive (`#534`).
-- **Unified Read-Only `Ch26` `__agPrismConvStateBridge` (`[TH-014]`)**:
-  - Added `src/runtime/conv-state-bridge.js` fusing Fiber/Redux/active-card/DOM states across native sidebar, `Ch17`, `Ch3`, and `Ch1` (`0` extra RPCs, `0` badge injection under external themes, fixes `CANCELING=3` misclassification).
-- **UI Polish, Compiler Fix & Reliability**:
-  - Preserved CSS descendant spaces before pseudo-selectors in `foldStaticCssConstTokens` (`src/compiler/part-preprocess.cjs`), fixing top-pinned wide context menus under external themes across 16 runtime modules.
-  - Eliminated lightbox & modal backdrop-filter flicker under external themes (`Ch27`/`Ch16`/`Ch3`/`Ch17`/`Ch28`), moving `role="dialog"` off fullscreen scrims and flattening Chromium GPU `BackdropRoot` stacks.
-  - Suppressed native selection pills while context menus are open, flattened pure-bubble share actions, gated the prompt outline rail to `>= 4` turns, and aligned Chinese `引用` / `侧边提问` terminology.
-  - Shipped **scrollable popup glass direct-rendering & rim-canvas skip (`#535`)**, **Horizon Glow seamless shader (`#547`)**, **local Home history decoupling from `telemetryModule=off` + `dlc_loopback_blocked` hosts/offline-ZIP guidance (`#548`)**, **non-dev `custom.css` hot-reload (`#541`)**, **`18px` `uiFontSize` & font-weight lock (`#542`)**, **silver glass `composerPrismRim` & camp spinner tone (`#543`)**, **blended titlebar extension icons (`#552`)**, **takeover card `58vh` exemption (`#545`)**, **heavy local transcript unfreeze (`#546`)**, **model-tiered Gemini `thinkingConfig` (`#549`)**, **`Alt+Tab` composer focus retention (`#550`)**, **`revealInFolder` migration & touch focus heal**, **smart entry bottom-pin (`ENTRY_PIN_MS=2400`)**, and **external-theme `0-op` idle**.
-
-#### Merged Community Pull Requests
-- **Swiss v3 Mascot Codex ([PR #442](https://github.com/RMvdesi/obsidian-prism/pull/442) / `#466`)**: Redesigned Mascot Codex theme, Dock summary card, and Shadow DOM style mount.
-- **Prism Dock Reset & FLIP Polish ([PR #537](https://github.com/RMvdesi/obsidian-prism/pull/537), [PR #538](https://github.com/RMvdesi/obsidian-prism/pull/538))**: Fixed reset-button visibility/default-state sync and added rAF FLIP retry with reset click animation.
-- **Sidebar Reorder & Project Partitions ([PR #539](https://github.com/RMvdesi/obsidian-prism/pull/539), [PR #551](https://github.com/RMvdesi/obsidian-prism/pull/551), [PR #553](https://github.com/RMvdesi/obsidian-prism/pull/553), [PR #567](https://github.com/RMvdesi/obsidian-prism/pull/567))**: Refined external-pill offset & offscreen expansion, preserved native-visible automation sidecar projects, anchored the `+` add-project popover with virtualized project menu fallbacks, and hid trailing native `show-more` rows for partitioned projects (`Ch17` kept under `90,112 B`).
-- **Effort Slider & Model Picker Stability ([PR #555](https://github.com/RMvdesi/obsidian-prism/pull/555), [PR #558](https://github.com/RMvdesi/obsidian-prism/pull/558), [PR #561](https://github.com/RMvdesi/obsidian-prism/pull/561))**: Aligned 12-locale `2.43+` effort labels, stabilized main `.agy-overlay` width during Orchestrator slider drags, and prevented re-entrant double mounts while sweeping orphan `.ces-ag-section` nodes.
-- **Expanded Step Titles & Multi-Pane Thought Scanning ([PR #559](https://github.com/RMvdesi/obsidian-prism/pull/559), [PR #562](https://github.com/RMvdesi/obsidian-prism/pull/562))**: Unwrapped expanded search/tool step titles (`src/theme/step-expand.css`, `-98 B` in `Ch1`), and extended thought-translator scanning & per-pane preloading across subagents, `side-question`, and split panes.
-
----
-
-### 中文更新摘要
-
-#### 两期全栈十倍性能架构升级与 `Ch32 holidaySnow` 抽离
-- **19 项性能与架构合流优化**：
-  - 落地追加式 JSONL WAL 遥测缓存（含 JS/C#/Swift 6 层卸载清理）、`transcript.jsonl` 增量尾指针与 Buffer 预筛、有界记忆化与冷尾折叠存储，并补齐 `_heavyTxEpoch` 代数守卫消除重型本地会话 `releaseIdle`/`disposeAll` 竞态（`#546`）。
-  - 统一 `window.__agHostBridge` Fiber/Store/Theme 共享原语、拆分 `Ch1` `newDoc` Core/BootCfg、收敛 `Ch13 telemetry` 单控制器与非混淆化 `pulse-vial-bridge.js`、升级 WGC WebSocket `ChunkQueue` + 32-bit XOR、落地两级 `O(1)+500ms` 归档漂移哨兵、`host-i18n` 零拷贝快速退位、`Ch15` 零强制回流流式更新、`Ch17`/`Ch31` 单遍 `O(N)` 预索引，以及 `codegen-installer-ssot.mjs` Win/macOS 安装器单一真源生成（`main.swift` 拆出 `LosslessLauncher.swift`）。
-  - 修复打包态 `Ch5 thought` `codeHash` 校验失配，恢复冷启动 `.bundle-cache.json` 全量命中（`22/22`）。
-- **`Ch32 holidaySnow` 独立与 100 键三端对齐**：
-  - 将冬季雪景增强从 `Ch1` 抽离为 **`Ch32 holidaySnow`**（`Ch1[auto]` 降至 `438,657 B`，关闭或外置主题态 `0 B`），通道注册表扩充至 **`32` 条（`Ch2–Ch32`，`31` 条活跃 + `1` 条暂缓 `Ch29 nativeSkin`）**。
-  - JS/C#/Swift 三端完成 **`100` 键对齐**（新增 `uiFontSize` `'18px'`、`chatFontWeight`、三档 `composerPrismRim` 兼容旧布尔、`spinnerTone` 与 `titlebarIconBlend`）。
-
-#### 第 12 官方语种俄语（`ru`）与 `Antigravity v2.43+` 深度适配
-- **俄语（`ru`）全栈一等支持（`#544`、`#498`）**：
-  - 全量覆盖 Schema、核心/后端、Win/macOS 原生安装器、`hostI18n[ru]`、`swarmI18n[ru]`、西里尔字母 `[\u0400-\u04FF]` 思维链检测、Prism Dock（`dock-i18n-v2-ru.js` 与 `v3` 全量包）、Omni、Sidebar、Workbench 与 `ADR-014` 门禁（非 CJK 语种 `0` 汉字泄漏）。
-- **推理档位译名、周期表与灰测泛化（[PR #555](https://github.com/RMvdesi/obsidian-prism/pull/555)、`#556`）**：
-  - 接入 `ultra` 档位（`xhigh < ultra < max`，防空前缀保护旧版 `Gemini Ultra`）、90 号元素左到右泛化解析与金丝雀子变体共存；在 `effort-slider` 与 `periodic-picker` 对齐 `Antigravity 2.43+` 12 语官方推理档位译名（保留 `ru` 与 `ultra`，`dlc-trust-roots.cjs` 仅末尾追加 `periodic-picker.js` 新哈希）。
-- **被动滑动窗口配额预测与周额度高余量防误报**：
-  - 新增纯内存 `QuotaPaceTracker`（24 点滑动窗、中途重置检测、周/5h 分级斜率门槛、占空比阻尼与 30 分钟闲置衰减），配额条启用 `subgrid` 对齐并保持 `.pv-qval` 表面清爽。
-  - 周窗口 `paceTrend` 容差放宽至 `±10%`（`5h` 保持 `±5%`），`isBehindPace && depletingEarly` 触发 `tight` 收紧至 `rem <= 0.50`（周窗口另要求 `etaMs <= min(leftMs * 0.6, 24h)`），消除周配额首日高余量误报橙条，并实现 `QuotaPaceTracker` × `pulse-vial-bridge.js` × `usage-core.js`（`Ch12`）三端 100% 同源。
-
-#### Windows 免关窗在线锁安全归档、`Ch26` 会话状态桥与体验修复
-- **受限嵌套 Job 在线锁安全归档与无冲突恢复（`#534`、实证回滚 `#554` 放行方案）**：
-  - Win11 25H2 实测证实祖父级 `KILL_ON_JOB_CLOSE` Job 会在宿主关闭时无声强杀子进程，已回滚宽松掩码放行并落地 `src/daemon/online-archive-fallback.mjs`：Watcher 快速失败秒级中止清标记、逐项遇 `EBUSY`/`EPERM`/`EACCES` 原子回滚跳过、无冲突在线恢复、`.last-archive-result.json` 持久化 `movedBytes` 与在线字段、12 语 Banner/Dock 文案对齐。
-  - Win32 sidecar Job 且无外部常驻 Watcher 时，忙态自动跳过 `HOST_BUSY` 与 `watcher.exe` 拉起，直通不关窗在线归档并保护全部打开窗格及 `RUNNING`/`CANCELING` 会话（macOS/Linux 与常驻 Watcher 严格保持 `HOST_BUSY`）；同步打通 Linux `antigravity-app` 退出自动归档（`#534`）。
-- **统一只读 `Ch26` `__agPrismConvStateBridge`（`[TH-014]`）**：
-  - 新增 `src/runtime/conv-state-bridge.js`，融合 Fiber/Redux/活跃卡/DOM 四级只读状态打通原生侧栏、`Ch17`、`Ch3` 与 `Ch1`（零额外 RPC，外置主题零徽章注入，修复 `CANCELING=3` 误标 error）。
-- **界面精修、编译器共性根治与稳定性**：
-  - 修复 `src/compiler/part-preprocess.cjs` 中 `foldStaticCssConstTokens` 吞掉伪类前后代空格的问题，一锅端消除外置主题下 16 个运行期模块的右键菜单顶置宽屏错位。
-  - 根治外置主题下图片灯箱与全站模态遮罩毛玻璃闪烁（跨 `Ch27`/`Ch16`/`Ch3`/`Ch17`/`Ch28` 统一语义变量、移出遮罩层 `role="dialog"`、扁平化 Chromium `BackdropRoot`）。
-  - 右键期间自动收起原生划词气泡、拆平纯气泡分享操作、大纲入口 `>= 4` 轮动态门控并统一 `引用` / `侧边提问` 术语。
-  - 同步交付：**可滚动浮层毛玻璃直绘与棱镜画布跳过（`#535`）**、**地平线极光消竖缝（`#547`）**、**首页历史统计与 `telemetryModule=off` 解耦及 `dlc_loopback_blocked` hosts/离线 `.zip` 引导（`#548`）**、**非 dev `custom.css` 热重载（`#541`）**、**`18px` 字号与代码字重锁定（`#542`）**、**纯银白光边与阵营转圈（`#543`）**、**顶栏扩展图标融合（`#552`）**、**审批接管卡 `58vh` 豁免（`#545`）**、**重型会话统计解冻（`#546`）**、**Gemini 分层 `thinkingConfig`（`#549`）**、**`Alt+Tab` 焦点保持（`#550`）**、**全站 `revealInFolder` 与触控焦点自愈**、**切会话智能贴底（`ENTRY_PIN_MS=2400`）** 与 **外置主题真 `0-op` 休眠**。
-
-#### 合入社区 Pull Requests
-- **Swiss v3 桌宠图鉴（[PR #442](https://github.com/RMvdesi/obsidian-prism/pull/442) / `#466`）**：图鉴主题重构、Dock 摘要卡与 Shadow DOM 样式挂载。
-- **Prism Dock 重置与 FLIP 动效（[PR #537](https://github.com/RMvdesi/obsidian-prism/pull/537)、[PR #538](https://github.com/RMvdesi/obsidian-prism/pull/538)）**：修复重置按钮显隐与默认态同步，补齐 rAF FLIP 重试与点击反馈动画。
-- **侧栏重排与项目分区（[PR #539](https://github.com/RMvdesi/obsidian-prism/pull/539)、[PR #551](https://github.com/RMvdesi/obsidian-prism/pull/551)、[PR #553](https://github.com/RMvdesi/obsidian-prism/pull/553)、[PR #567](https://github.com/RMvdesi/obsidian-prism/pull/567)）**：外部胶囊偏移与视野外展开保护、保留原生可见自动化 sidecar 项目、`+` 新建项目锚点与虚拟化菜单降级，以及已分区项目隐藏原生末尾 `show-more` 折叠行（`Ch17` 零放宽守住 `90,112 B`）。
-- **推理滑条与模型选择器稳固（[PR #555](https://github.com/RMvdesi/obsidian-prism/pull/555)、[PR #558](https://github.com/RMvdesi/obsidian-prism/pull/558)、[PR #561](https://github.com/RMvdesi/obsidian-prism/pull/561)）**：对齐 12 语 `2.43+` 推理档位译名、拖动 Orchestrator 滑条防宽抖动，以及防重入双挂载与孤儿 `.ces-ag-section` 清理。
-- **步骤标题展开与多窗格思维链扫描（[PR #559](https://github.com/RMvdesi/obsidian-prism/pull/559)、[PR #562](https://github.com/RMvdesi/obsidian-prism/pull/562)）**：展开搜索/工具步骤长标题自动换行并隐藏孤立空占位行（`src/theme/step-expand.css`，`Ch1` 净减 `98 B`），以及扩展子代理/`side-question`/分屏副窗扫描与独立 preload。
-
----
-
-### Acknowledgements / 社区致谢（Community Credits）
-
-- Heartfelt thanks to every community contributor and reporter who shaped **Obsidian Prism `v1.1.4`** (merged PR contributors carry Git commit `Author` attribution and permanent credits in [`docs/CONTRIBUTORS.md`](./docs/CONTRIBUTORS.md)):
-  - **Code Contributors (Merged PRs)**: **[@Gruu6y](https://github.com/Gruu6y)** ([PR #442](https://github.com/RMvdesi/obsidian-prism/pull/442)), **[@beihuNF](https://github.com/beihuNF)** ([PR #537](https://github.com/RMvdesi/obsidian-prism/pull/537), [PR #538](https://github.com/RMvdesi/obsidian-prism/pull/538)), **[@Riverstrive](https://github.com/Riverstrive)** ([PR #539](https://github.com/RMvdesi/obsidian-prism/pull/539)), **[@zjp007](https://github.com/zjp007)** ([PR #551](https://github.com/RMvdesi/obsidian-prism/pull/551), [PR #553](https://github.com/RMvdesi/obsidian-prism/pull/553)), **[@zhanghf170-dotcom](https://github.com/zhanghf170-dotcom)** ([PR #555](https://github.com/RMvdesi/obsidian-prism/pull/555), [PR #562](https://github.com/RMvdesi/obsidian-prism/pull/562)), **[@OyatsuSuki](https://github.com/OyatsuSuki)** ([PR #558](https://github.com/RMvdesi/obsidian-prism/pull/558), [PR #559](https://github.com/RMvdesi/obsidian-prism/pull/559)), **[@Healway](https://github.com/Healway)** ([PR #561](https://github.com/RMvdesi/obsidian-prism/pull/561)), and **[@TeR1R1](https://github.com/TeR1R1)** ([PR #567](https://github.com/RMvdesi/obsidian-prism/pull/567)).
-  - **Parallel Proposals & Community Reports**: **[@sdhfsl](https://github.com/sdhfsl)** (`PR #563–#566, #568`), **[@daimestrike](https://github.com/daimestrike)** (`PR #498`), and every reporter behind `#466`, `#528` (upgrade `theme-borealis` to `v0.2.3`), `#534`, `#535`, `#541–#550`, `#552`, and `#556`.
 
 ---
 
