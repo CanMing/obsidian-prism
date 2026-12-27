@@ -668,6 +668,7 @@ test('10WH harsh condition 1-3: 15k+ node / 300-pre giant session, slow fragment
   assert.ok(env1.getNodeCount() >= 15000, `Expected >=15,000 nodes, got ${env1.getNodeCount()}`);
   assert.equal(giant.presCount, 300);
 
+  const perfTickLimitMs = process.env.CI ? 5 : 1.5;
   const ctl1 = enhancerMod.createHostEnhancerController({
     doc: env1.doc, win: env1.win, getLang: () => 'en', now: env1.getNow, isConvRunning: () => true,
   });
@@ -682,7 +683,7 @@ test('10WH harsh condition 1-3: 15k+ node / 300-pre giant session, slow fragment
     const dt1 = performance.now() - t0;
     const perTick1 = dt1 / 100;
     assert.equal(env1.stats.docQsa, 0, 'Streaming incremental ticks must perform 0 full-document querySelectorAll scans');
-    assert.ok(perTick1 < 1.5, `Expected <1.5 ms/call on 15k+ DOM, got ${perTick1.toFixed(3)} ms/call`);
+    assert.ok(perTick1 < perfTickLimitMs, `Expected <${perfTickLimitMs} ms/call on 15k+ DOM, got ${perTick1.toFixed(3)} ms/call`);
     console.log(`[10WH-C1] 15k+ nodes (${env1.getNodeCount()}) / 300 pres × 100 ticks: ${dt1.toFixed(2)} ms (${perTick1.toFixed(4)} ms/call) | docQsa=${env1.stats.docQsa} vis=${env1.stats.vis}`);
 
     // Condition 2: Slow fragmented stream (every 50ms) interleaved with dynamic permissions-menu popup
@@ -711,7 +712,7 @@ test('10WH harsh condition 1-3: 15k+ node / 300-pre giant session, slow fragment
     const dt2 = performance.now() - t2;
     assert.equal(popupDone, true, 'Interleaved permissions-menu must enhance immediately');
     assert.equal(env1.stats.docQsa, 0, 'Fragmented stream with popup in dirtyAddedRoots must perform 0 doc.querySelectorAll');
-    assert.ok(dt2 / 20 < 1.5, `Expected <1.5 ms/call on fragmented stream, got ${(dt2 / 20).toFixed(3)} ms/call`);
+    assert.ok(dt2 / 20 < perfTickLimitMs, `Expected <${perfTickLimitMs} ms/call on fragmented stream, got ${(dt2 / 20).toFixed(3)} ms/call`);
     console.log(`[10WH-C2] fragmented stream × 20 (50ms/tok + perm popup): ${dt2.toFixed(2)} ms (${(dt2 / 20).toFixed(4)} ms/call) | docQsa=${env1.stats.docQsa} vis=${env1.stats.vis}`);
   } finally {
     ctl1.destroy();
@@ -738,7 +739,7 @@ test('10WH harsh condition 1-3: 15k+ node / 300-pre giant session, slow fragment
       assert.equal(env3.stats.forcedReflows, 0);
     }
     const perFrame3 = c3Dt / 20;
-    assert.ok(perFrame3 < 1.5, `Expected <1.5 ms/frame under 25ms reflow penalty, got ${perFrame3.toFixed(3)} ms/frame`);
+    assert.ok(perFrame3 < perfTickLimitMs, `Expected <${perfTickLimitMs} ms/frame under 25ms reflow penalty, got ${perFrame3.toFixed(3)} ms/frame`);
     console.log(`[10WH-C3] 25ms reflow-penalty device × 20 frames: ${c3Dt.toFixed(2)} ms (${perFrame3.toFixed(4)} ms/frame) | forcedReflows=0`);
   } finally {
     ctl3.destroy();

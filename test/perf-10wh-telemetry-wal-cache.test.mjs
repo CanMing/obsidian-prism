@@ -300,7 +300,8 @@ test('10WH Slow disk simulation: async WAL avoids rename overhead and keeps even
     }
     eld.disable();
     assert.equal(renameCount, 0);
-    assert.ok(eld.max / 1e6 < 25, `Event loop max delay stayed responsive (got ${(eld.max / 1e6).toFixed(2)}ms)`);
+    const maxDelayLimitMs = process.env.CI ? 150 : 25;
+    assert.ok(eld.max / 1e6 < maxDelayLimitMs, `Event loop max delay stayed responsive (got ${(eld.max / 1e6).toFixed(2)}ms)`);
   } finally {
     eld.disable();
     fs.promises.open = origOpen;

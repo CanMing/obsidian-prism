@@ -51,7 +51,7 @@ function buildAuxDockI18nPatchSnippet(rootDir, groupName) {
     if (Object.keys(sub).length) patch[l] = sub;
   }
   if (!Object.keys(patch).length) return '';
-  const expr = packDeflateBase91Expr(JSON.stringify(patch), { lzThreshold: 5600, minSavingsBytes: 64 });
+  const expr = packDeflateBase91Expr(serializeJsonForEval(patch), { lzThreshold: 5600, minSavingsBytes: 64 });
   return `(()=>{try{const g=typeof globalThis!='undefined'?globalThis:window,P=g.__agPrismDockI18n?.packs;if(!P)return;const d=JSON.parse(${expr});for(const l of Object.keys(d))if(P[l])Object.assign(P[l],d[l])}catch{}})()`;
 }
 

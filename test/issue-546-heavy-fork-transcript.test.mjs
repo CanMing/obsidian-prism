@@ -158,10 +158,14 @@ test('Issue #546: heavy local circuit refreshes usage from transcript.jsonl with
     enqueueLiveUsageSnapshot(tel, snap);
     commitPendingLiveUsageSnapshots(tel);
 
-    // Explicitly await heavy transcript refresh to assert deterministically
-    await new Promise((r) => setTimeout(r, 80));
+    // Bounded poll for heavy transcript refresh instead of fixed 80ms sleep (avoids loaded CI runner races)
     const scope = getUsageDiskCacheScope(tel, 'local', false);
-    const entry = scope.get(CID_A.toLowerCase());
+    const pollDeadline = Date.now() + 600;
+    let entry = scope.get(CID_A.toLowerCase());
+    while ((entry?.record?.calls || 0) < 2 && Date.now() < pollDeadline) {
+      await new Promise((r) => setTimeout(r, 20));
+      entry = scope.get(CID_A.toLowerCase());
+    }
     assert.ok(entry?.record, 'disk cache must hold refreshed record');
     assert.equal(entry.forkSliced, 1);
     assert.equal(entry.record.calls, 2);

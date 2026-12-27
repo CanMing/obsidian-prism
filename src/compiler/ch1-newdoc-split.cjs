@@ -2,7 +2,7 @@
 'use strict';
 
 const path = require('path');
-const { sha256Text } = require('../utils/fs-safe.cjs');
+const { sha256Text, serializeJsonForEval } = require('../utils/fs-safe.cjs');
 const { isShardedCachePath, resolveChannelShardFilename } = require('./cache-validate.cjs');
 
 function splitCh1InjectExpressionWithTemplate(expr, template) {
@@ -10,7 +10,7 @@ function splitCh1InjectExpressionWithTemplate(expr, template) {
   const prefix = template.basePrefix;
   const suffix = template.baseSuffix;
   const coreHash = template.baseSha256;
-  if (!prefix || !suffix || !coreHash) return null;
+  if (!prefix || !suffix || typeof coreHash !== 'string' || !/^[0-9a-f]{64}$/i.test(coreHash)) return null;
   if (expr.length <= prefix.length + suffix.length) return null;
   if (!expr.startsWith(prefix) || !expr.endsWith(suffix)) return null;
   const bootCfgJson = expr.slice(prefix.length, expr.length - suffix.length);
@@ -23,7 +23,7 @@ function splitCh1InjectExpressionWithTemplate(expr, template) {
   } catch {
     return null;
   }
-  const coreHashJson = JSON.stringify(coreHash);
+  const coreHashJson = serializeJsonForEval(coreHash);
   const coreSource = `(()=>{const f=function(__agPrismBootArg__){${prefix}__agPrismBootArg__${suffix}};f.__h=${coreHashJson};globalThis.__agPrismBootCore=f;})();`;
   const bootSource = `globalThis.__agPrismBootCore&&globalThis.__agPrismBootCore.__h===${coreHashJson}&&globalThis.__agPrismBootCore(${bootCfgJson});`;
   return {
