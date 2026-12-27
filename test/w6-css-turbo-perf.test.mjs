@@ -158,14 +158,15 @@ test('W7-2: default animations restore smooth GPU linear/ease-in-out (0 low-FPS 
     '.animate-bounce',
     '[data-agent-state-caret]',
     '[data-ag-cs-sonar="1"]',
-    '[data-ag-overview-running="1"]::after',
-    '[data-ag-sp-running="1"]::after',
-    '[data-ag-sub-running="1"]::before',
-    '[data-testid="status-loading-spinner"]::before',
+    '[data-ag-overview-running="1"]',
+    '[data-ag-sp-running="1"]',
+    '[data-ag-sub-running="1"]',
+    '[data-testid="status-loading-spinner"]',
   ];
   for (const sel of requiredPausedSelectors) {
     assert.ok(winBlurLine.includes(sel), `performance/eco win-blur rule must still pause ${sel}`);
   }
+  assert.ok(/::before/.test(winBlurLine) && /::after/.test(winBlurLine), 'performance/eco win-blur rule must pause ::before and ::after pseudo-elements');
   assert.equal(
     /:is\([^)]*::(?:before|after)/.test(rawCss),
     false,

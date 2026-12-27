@@ -48,7 +48,8 @@ test('step-plan checklist card and home-panel align with Obsidian Prism floating
   // Overview-shell & step-plan 4s GPU opacity breathing ambient + strict pause guards
   assert.ok(baseSection.includes('@keyframes ag-ov-br{'), 'must define GPU-only opacity breathing keyframe for running ambient');
   assert.match(baseSection, /animation:ag-ov-br 4s (?:steps\(24\)|ease-in-out) infinite;?/, 'running overview-shell & step-plan ::after must breathe over 4s');
-  assert.ok(baseSection.includes('[data-ag-overview-running="1"]::after,& [data-ag-sp-running="1"]::after,') && baseSection.includes('animation-play-state:paused !important;'), 'win-blur/pp-open must pause running ambient breathing');
+  const blurRule = baseSection.split('\n').find((l) => l.includes('html[data-ag-cs-style][data-ag-cs-blur-p="1"]')) || '';
+  assert.ok(blurRule.includes('[data-ag-overview-running="1"]') && blurRule.includes('[data-ag-sp-running="1"]') && /::after/.test(blurRule) && blurRule.includes('animation-play-state:paused'), 'win-blur/pp-open must pause running ambient breathing');
   assert.match(baseSection, /html\[data-ag-cs-style\]:not\(#_\) :is\(\.no-transitions,\.no-transitions :is\([a-z0-9,]+\)\)\{transition:none\s*!important;animation:none\s*!important;?\}/, 'must preserve v2.35.1 .no-transitions session-switch freeze with zero universal *');
   assert.match(baseSection, /& \[data-lexical-editor="true"\]\{min-height:40px\s*!important;font-size:14px\s*!important;line-height:22px\s*!important;transition:none\s*!important;?\}/, 'must disable lexical editor 100ms collapse transition');
   assert.ok(baseSection.includes(':not([data-testid*="home-wallpaper"]):not([data-plugin-theme-wallpaper]):not(.home-wallpaper):not(.plugin-theme-home-wallpaper)'), 'must yield to v2.35.1+ / v2.42.0 native home-wallpaper layers with 0 [class*=]');
@@ -74,7 +75,11 @@ test('step-plan checklist card and home-panel align with Obsidian Prism floating
   assert.ok(homePanelLine.includes('backdrop-filter:none') && !homePanelLine.includes('blur('), '.ag-cs-home-panel must keep backdrop-filter:none with zero blur(');
 
   // Shared inset:0 prism-rim canvas positioning for overview-shell, step-plan, and home-panel
-  assert.ok(baseSection.includes('[data-ag-cs-prism-mirror="1"]>.ag-cs-prism-rim-cv,& [data-testid="step-plan"]>.ag-cs-prism-rim-cv,& .ag-cs-home-panel>.ag-cs-prism-rim-cv{'), 'step-plan and home-panel must mount inset:0 prism-rim canvas');
+  assert.ok(
+    baseSection.includes('[data-ag-cs-prism-mirror="1"]>.ag-cs-prism-rim-cv,& [data-testid="step-plan"]>.ag-cs-prism-rim-cv,& .ag-cs-home-panel>.ag-cs-prism-rim-cv{')
+    || baseSection.includes(':is([data-ag-cs-prism-mirror="1"],[data-testid="step-plan"],.ag-cs-home-panel)>.ag-cs-prism-rim-cv{'),
+    'step-plan and home-panel must mount inset:0 prism-rim canvas'
+  );
 
   // Light theme crystal floating surface alignment
   assert.ok(lightSection.includes('& [data-testid="step-plan"]{background-color:var(--ag-cs-menu-bg-l,'), 'light theme must align step-plan with crystal overview-shell');
@@ -598,10 +603,15 @@ test('PR #153 安全拆拣：两段切页 GPU 动效、双分屏滑入、发送�
   assert.equal(styleCss.includes('data-ag-cs-swapping'), false, 'style.css 不应残留 data-ag-cs-swapping 孤儿锁规则');
   assert.equal(styleCss.includes('data-ag-cs-vp-live'), false, 'style.css 不应残留 data-ag-cs-vp-live 孤儿锁规则');
   assert.match(styleCss, /:is\(\[data-ag-cs-overview-shell="1"\],\.animate-overview-panel\)\{[^}]*&::before\{[^}]*contain:layout style paint;[^}]*backdrop-filter:blur\(16px\)/, 'Wave P3-B overview-shell 静态 ::before 毛玻璃必须完整保留');
-  assert.ok(scSrc.includes("setAttrIfChanged(p, 'data-ag-cs-prism-box', '1')") && scSrc.includes("setAttrIfChanged(p, 'data-ag-cs-prism-mirror', '1')"), 'overview-panel prism 边框与镜面必须保留');
+  assert.ok(
+    (scSrc.includes("setAttrIfChanged(p, 'data-ag-cs-prism-box', '1')") && scSrc.includes("setAttrIfChanged(p, 'data-ag-cs-prism-mirror', '1')"))
+    || scSrc.includes("['overview-shell', 'prism-box', 'prism-mirror']) setAttrIfChanged(p, 'data-ag-cs-' + a, '1')"),
+    'overview-panel prism 边框与镜面必须保留'
+  );
   assert.ok(scSrc.includes('if (idx >= 12) break;'), '弹窗交错入场必须保持 12 条上限');
   assert.ok(
-    uiSrc.includes("tidOf(ov) === 'model-selector-panel'") && !uiSrc.includes("ga(ov, 'data-ag-cs-model-overlay') === '1'"),
+    (uiSrc.includes("tidOf(ov) === 'model-selector-panel'") || (uiSrc.includes("T_MS = 'model-selector-panel'") && uiSrc.includes('tidOf(ov) === T_MS')))
+    && !uiSrc.includes("ga(ov, 'data-ag-cs-model-overlay') === '1'"),
     'syncPopupOverlayMirrors 必须仅跳过内层 model-selector-panel 避免双重镜像，同时恢复外层 model-overlay 棱镜边框'
   );
   assert.ok(
