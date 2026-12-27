@@ -10,7 +10,7 @@ const EXT='(?:png|jpe?g|webp|gif|bmp|avif|svg)',IMAGE_EXT_RE=new RegExp(`\\.${EX
 const qBr=(q)=>`(?<=${q})(?!https?:|data:|blob:)(?:[A-Za-z]:[\\\\/]|(?:\\.{1,2}|~)?\\/|[^\\s${q}<>|?*:\\r\\n\\\\/]+[\\\\/])[^${q}<>|?*:\\r\\n]+\\.${EXT}(?=${q})`;
 const BARE_IMG_RE=new RegExp(`(?:${qBr('"')}|${qBr("'")}|${qBr('`')}|(?<![A-Za-z0-9_])[A-Za-z]:[\\\\/][^\\s<>"'|?*:\\r\\n]+\\.${EXT}|(?<![${SL}):\\/.-])(?:\\.{1,2}\\/|~\\/|\\/(?![\\/\\s])|${SEG}\\/)(?:${SEG}\\/)*${SEG}\\.${EXT})(?=$|[\\s.,;:!?)\\]>"'\`])`,'gi');
 const SVG_EXT_RE=/\.svg(?:$|[?#])/i,STATIC_ART_RE=/^(?:https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?)?\/static\/artifacts\//i;
-const NO_TR='translate:no,data-no-translate:true,data-ag-localization-skip:true,data-agy-no-translate:true,data-antigravity-zh-skip:1,data-ag-no-i18n:,data-agi18n-ignore:true,data-ag-owned:1'.split(',').map((s)=>s.split(':'));
+const NO_TR='translate:no,data-no-translate:true,data-ag-localization-skip:true,data-agy-no-translate:true,data-antigravity-zh-skip:1,data-ag-no-i18n:,data-agi18n-ignore:true,data-ag-owned:1,data-ag-prism-theme-pack-owned:1'.split(',').map((s)=>s.split(':'));
 const makeIcon = G.__agPrismCodexFlowIcon || (typeof require === 'function' && require('./codex-flow-styles.js').makeIcon);
 
 const St=String,isA=Array.isArray,isFn=(v)=>typeof v==='function',isStr=(v)=>typeof v==='string',isObj=(v)=>Boolean(v&&typeof v==='object');

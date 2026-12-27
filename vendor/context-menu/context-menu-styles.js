@@ -30,6 +30,7 @@
     '&[data-ag-cs-motion="off"] :is(.ag-cs-ctx-menu,.ag-cs-ctx-submenu,.ag-cs-ctx-toast){animation:none!important;transition:none!important}',
     '&[data-ag-cs-ctx-open="1"] :is(.agy-selection-pill,.selection-quote-popup,[data-ag-cs-pill-suppressed="1"]){opacity:0!important;visibility:hidden!important;pointer-events:none!important}',
     '&:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-perf-mode="eco"],[data-ag-cs-motion="off"]) :is(.ag-cs-ctx-menu,.ag-cs-ctx-submenu){backdrop-filter:none!important}',
+    '&[data-ag-theme-id]:not([data-ag-theme-id="classic"]) :is(.ag-cs-ctx-menu,.ag-cs-ctx-submenu){backdrop-filter:var(--ag-prism-scrim-backdrop,none)!important}',
     '}',
     '@media (prefers-reduced-motion:reduce){:root:not([data-ag-cs-ignore-rm="1"]) :is(.ag-cs-ctx-menu,.ag-cs-ctx-submenu,.ag-cs-ctx-toast){animation:none!important;transition:none!important}}',
   ].join('');
