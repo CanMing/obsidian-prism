@@ -23,6 +23,7 @@ import {
   handleStorageAction,
 } from './storage-guard-actions.mjs';
 import { dispatchDetachedExitArchive } from './exit-archive-runner.mjs';
+import { executeOnlineRestoreAndRefresh } from './online-archive-fallback.mjs';
 import serviceLocale from '../utils/service-locale.cjs';
 import storageMessages from '../utils/service-messages-storage.cjs';
 
@@ -110,6 +111,10 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
         },
         _testOverrides
       );
+      if (spawnRes?.fallbackOnline) {
+        const res = await executeOnlineRestoreAndRefresh({ upd, arch, convDir, archiveDir, includeBrain: rawInput?.includeBrain !== false, batchName: resolvedBatchName, lang: reqLang, guardState: readStorageGuardState(upd), autoArchiveOnExit: getAutoArchiveOnExitSetting(upd), _testOverrides });
+        return { ...res, batchesCount: res.batchesCount ?? batches.length };
+      }
       if (spawnRes?.spawned) {
         upd._autoArchiveExitRan = true;
         if (!_testOverrides) upd._archiveScheduledAt = Date.now();

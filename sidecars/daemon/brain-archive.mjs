@@ -355,6 +355,7 @@ export function archiveBrainForItems({
   fsImpl = fs,
   moveDirFn = safeMoveBrainDirSync,
   retryOpts = null,
+  onlineMode = false,
 } = {}) {
   const resolvedBrain = path.resolve(brainDir || getDefaultBrainDir());
   if (!fsImpl.existsSync(resolvedBrain)) {
@@ -374,6 +375,7 @@ export function archiveBrainForItems({
   let movedBrainCount = 0;
   let movedBrainBytes = 0;
   const failedBrain = [];
+  const lockCodes = new Set(['EBUSY', 'EPERM', 'EACCES']);
 
   for (const item of movedItems) {
     const id = String(item?.id || '').trim().toLowerCase();
@@ -387,17 +389,27 @@ export function archiveBrainForItems({
       continue;
     }
     if (srcStat.isSymbolicLink() || !srcStat.isDirectory()) continue;
-    const stats = measureDirTreeStatsSync(src);
+    // In online mode, perform the O(1) rename first so locked folders fail immediately without walking thousands of files.
+    const preStats = onlineMode ? null : measureDirTreeStatsSync(src);
     const dst = path.join(batchBrainDir, id);
     try {
       moveDirFn(src, dst, { fsImpl, ...(retryOpts ? { retryOpts } : {}) });
+      let stats = preStats;
+      if (!stats) {
+        try { stats = measureDirTreeStatsSync(dst); } catch { stats = { bytes: 0, files: 0 }; }
+      }
       item.brainArchived = true;
       item.brainBytes = stats.bytes;
       item.brainRelPath = `brain/${id}`;
       movedBrainCount += 1;
       movedBrainBytes += stats.bytes;
     } catch (err) {
-      failedBrain.push({ id, error: err?.message || String(err) });
+      failedBrain.push({
+        id,
+        code: err?.code || '',
+        isLockErr: lockCodes.has(err?.code),
+        error: err?.message || String(err),
+      });
     }
   }
   return { movedBrainCount, movedBrainBytes, failedBrain };
@@ -653,7 +665,7 @@ export function getWatcherHandoffUnclaimedMessage(lang = 'en') {
   return WATCHER_UNCLAIMED_MSG[lang] || WATCHER_UNCLAIMED_MSG.en;
 }
 
-function isTaskClaimedInArchiveDir(archiveDir, taskId) {
+export function isTaskClaimedInArchiveDir(archiveDir, taskId) {
   const safeArchive = path.resolve(archiveDir);
   const activePath = path.join(safeArchive, '.archive-task-active.json');
   try {
@@ -684,6 +696,7 @@ export async function awaitWatcherHandoffClaim({
   pollMs = 100,
   lang = 'en',
   onPendingWritten = null,
+  shouldAbort = null,
 } = {}) {
   if (typeof onPendingWritten === 'function') {
     try { await onPendingWritten({ archiveDir, taskId, pendingFile }); } catch {}
@@ -692,9 +705,38 @@ export async function awaitWatcherHandoffClaim({
   const stepMs = Math.max(15, Math.min(200, Number(pollMs) || 100));
   const safeArchive = path.resolve(archiveDir);
   const activePath = path.join(safeArchive, '.archive-task-active.json');
+  const cleanupMarkers = () => {
+    let unlinkedPending = false;
+    if (pendingFile) {
+      try {
+        const curPending = JSON.parse(fs.readFileSync(pendingFile, 'utf8'));
+        if (String(curPending?.id || '') === String(taskId)) {
+          fs.unlinkSync(pendingFile);
+          unlinkedPending = true;
+        }
+      } catch (err) {
+        if (err?.code === 'ENOENT') unlinkedPending = true;
+      }
+    }
+    try {
+      if (fs.existsSync(activePath)) {
+        const cur = JSON.parse(fs.readFileSync(activePath, 'utf8'));
+        if (cur && cur.handoff === true && Number(cur.pid || 0) === 0 && String(cur.id || '') === String(taskId)) {
+          fs.unlinkSync(activePath);
+        }
+      }
+    } catch {}
+    return unlinkedPending;
+  };
   const deadline = Date.now() + waitMs;
   if (isTaskClaimedInArchiveDir(safeArchive, taskId)) return { claimed: true };
   while (Date.now() < deadline) {
+    if (typeof shouldAbort === 'function' && shouldAbort()) {
+      await new Promise((r) => setTimeout(r, 20));
+      if (isTaskClaimedInArchiveDir(safeArchive, taskId)) return { claimed: true };
+      cleanupMarkers();
+      return { claimed: false, aborted: true, code: 'WATCHER_JOB_RESTRICTED', error: getWatcherHandoffUnclaimedMessage(lang) };
+    }
     await new Promise((r) => setTimeout(r, stepMs));
     if (isTaskClaimedInArchiveDir(safeArchive, taskId)) return { claimed: true };
   }

@@ -951,7 +951,9 @@ export function archiveConversations({
   lockOpts = {},
   retryOpts = null,
   moveBrainDirFn = undefined,
+  onlineMode = false,
 } = {}) {
+  const winLockCodes = new Set(['EBUSY', 'EPERM', 'EACCES']);
   const msgLang = resolveServiceLocale(lang, 'en');
   const normalizedAllowlist = Array.from(
     new Set(
@@ -1010,7 +1012,7 @@ export function archiveConversations({
     }
   };
 
-  if (isRunning()) {
+  if (!onlineMode && isRunning()) {
     return {
       ok: false,
       code: 'LANGUAGE_SERVER_RUNNING',
@@ -1025,10 +1027,14 @@ export function archiveConversations({
       ok: true,
       dryRun: false,
       mode: effectiveMode,
+      ...(onlineMode ? { onlineArchive: true, skippedLockedCount: 0 } : {}),
       ...(scan.hasConservativeFallback ? { catalogFallbackUsed: true } : {}),
       movedCount: 0,
       movedBytes: 0,
       movedMb: 0,
+      movedBrainCount: 0,
+      movedBrainMb: 0,
+      batchName: null,
       batchDir: null,
       message: sMsg('noArchivableItems', msgLang),
     };
@@ -1039,6 +1045,7 @@ export function archiveConversations({
     const manifestPath = path.join(batchDir, 'manifest.json');
     const movedItems = [];
     const failedItems = [];
+    const skippedLockedItems = [];
     const partialSplits = [];
     let movedBytes = 0;
     let movedBrainCount = 0;
@@ -1075,8 +1082,9 @@ export function archiveConversations({
     assertPathChainNoSymlinks(batchDir, 'batch directory');
     persistManifest('in-progress');
 
-    const isRunningInLoop = createLoopRunningChecker(isRunning, checkRunning, 250);
+    const isRunningInLoop = onlineMode ? (() => false) : createLoopRunningChecker(isRunning, checkRunning, 250);
     const isRunningFinal = () => {
+      if (onlineMode) return false;
       try {
         if (typeof checkRunning === 'function') {
           return Boolean(checkRunning.__supportsForceFull ? checkRunning({ forceFullCheck: true }) : checkRunning());
@@ -1087,6 +1095,7 @@ export function archiveConversations({
       }
     };
     const abortIfHostRestartedBeforeCommit = () => {
+      if (onlineMode) return;
       if (isRunning()) {
         const abortErr = new Error('LANGUAGE_SERVER_STARTED_MID_ARCHIVE');
         abortErr.code = 'LANGUAGE_SERVER_RUNNING';
@@ -1111,6 +1120,7 @@ export function archiveConversations({
 
       const movedFiles = [];
       let itemFailed = null;
+      let itemLocked = false;
       for (const f of liveFiles) {
         const src = path.join(scan.convDir, f.name);
         const dst = path.join(batchDir, f.name);
@@ -1122,7 +1132,8 @@ export function archiveConversations({
           });
           movedFiles.push(f.name);
         } catch (err) {
-          if (err?.code === 'LANGUAGE_SERVER_RUNNING') abortedByHostRestart = true;
+          if (!onlineMode && err?.code === 'LANGUAGE_SERVER_RUNNING') abortedByHostRestart = true;
+          itemLocked = onlineMode && winLockCodes.has(err?.code);
           itemFailed = err?.message || String(err);
           rollbackMovedFilesSync({
             fromDir: batchDir,
@@ -1137,7 +1148,8 @@ export function archiveConversations({
         }
       }
       if (itemFailed) {
-        failedItems.push({ id: item.id, error: itemFailed });
+        if (itemLocked) skippedLockedItems.push({ id: item.id, reason: 'locked', error: itemFailed });
+        else failedItems.push({ id: item.id, error: itemFailed });
         if (partialSplits.length > 0) {
           persistManifest('in-progress');
         }
@@ -1179,6 +1191,7 @@ export function archiveConversations({
         batchDir,
         activeAllowlist: normalizedAllowlist,
         retryOpts,
+        onlineMode,
         ...(typeof moveBrainDirFn === 'function' ? { moveDirFn: moveBrainDirFn } : {}),
       });
       movedBrainCount = brainRes.movedBrainCount || 0;
@@ -1199,7 +1212,8 @@ export function archiveConversations({
           movedBytes = Math.max(0, movedBytes - (Number(rolled.bytes) || 0));
           movedItems.splice(idx, 1);
         }
-        failedItems.push(fb);
+        if (onlineMode && fb.isLockErr) skippedLockedItems.push({ id: fb.id, reason: 'brain-locked', error: fb.error });
+        else failedItems.push(fb);
       }
     }
 
@@ -1213,6 +1227,7 @@ export function archiveConversations({
 
     return {
       ok: failedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart,
+      ...(onlineMode ? { onlineArchive: true, skippedLockedCount: skippedLockedItems.length } : {}),
       ...(partialSplits.length > 0 ? { code: 'ROLLBACK_FAILED', error: sMsg('rollbackFailed', msgLang) } : {}),
       ...(abortedByHostRestart ? { code: 'LANGUAGE_SERVER_RUNNING', error: sMsg('abortedHostRestart', msgLang) } : {}),
       ...(scan.hasConservativeFallback ? { catalogFallbackUsed: true } : {}),
@@ -1224,6 +1239,7 @@ export function archiveConversations({
       movedBytes,
       movedMb: finalManifest.movedMb,
       movedBrainCount,
+      movedBrainBytes,
       movedBrainMb: finalManifest.movedBrainMb,
       failedItems,
       partialSplits,
@@ -1391,7 +1407,9 @@ export function restoreArchiveBatch({
   lockOpts = {},
   retryOpts = null,
   moveBrainDirFn = undefined,
+  onlineMode = false,
 } = {}) {
+  const winLockCodes = new Set(['EBUSY', 'EPERM', 'EACCES']);
   const msgLang = resolveServiceLocale(lang, 'en');
   const isRunning = () => {
     try {
@@ -1400,7 +1418,7 @@ export function restoreArchiveBatch({
       return true; // fail-closed
     }
   };
-  if (isRunning()) {
+  if (!onlineMode && isRunning()) {
     return {
       ok: false,
       code: 'LANGUAGE_SERVER_RUNNING',
@@ -1441,6 +1459,7 @@ export function restoreArchiveBatch({
 
     const restored = [];
     const skipped = [];
+    const skippedLocked = [];
     const failed = [];
     const partialSplits = [];
     const resolvedBrainDir = getDefaultBrainDir({ convDir: safeConvDir, brainDir });
@@ -1448,8 +1467,9 @@ export function restoreArchiveBatch({
 
     assertPathChainNoSymlinks(chosen.batchDir, 'batch directory');
     assertPathChainNoSymlinks(safeConvDir, 'conversations directory');
-    const isRunningInLoop = createLoopRunningChecker(isRunning, checkRunning, 250);
+    const isRunningInLoop = onlineMode ? (() => false) : createLoopRunningChecker(isRunning, checkRunning, 250);
     const isRunningFinal = () => {
+      if (onlineMode) return false;
       try {
         if (typeof checkRunning === 'function') {
           return Boolean(checkRunning.__supportsForceFull ? checkRunning({ forceFullCheck: true }) : checkRunning());
@@ -1461,6 +1481,7 @@ export function restoreArchiveBatch({
     };
     let abortedByHostRestart = false;
     const abortIfHostRestartedBeforeCommit = () => {
+      if (onlineMode) return;
       if (isRunning()) {
         const abortErr = new Error('LANGUAGE_SERVER_STARTED_MID_RESTORE');
         abortErr.code = 'LANGUAGE_SERVER_RUNNING';
@@ -1486,6 +1507,7 @@ export function restoreArchiveBatch({
       }
       const doneFiles = [];
       let errMsg = null;
+      let errLocked = false;
       const onRolledBack = typeof onFileRestored === 'function' ? (bfn) => onFileRestored(bfn, 'remove') : null;
       for (const fn of files) {
         const src = path.join(chosen.batchDir, fn);
@@ -1502,7 +1524,8 @@ export function restoreArchiveBatch({
             try { onFileRestored(fn, 'add'); } catch {}
           }
         } catch (err) {
-          if (err?.code === 'LANGUAGE_SERVER_RUNNING') abortedByHostRestart = true;
+          if (!onlineMode && err?.code === 'LANGUAGE_SERVER_RUNNING') abortedByHostRestart = true;
+          errLocked = onlineMode && winLockCodes.has(err?.code);
           errMsg = err?.message || String(err);
           rollbackMovedFilesSync({
             fromDir: safeConvDir,
@@ -1532,6 +1555,7 @@ export function restoreArchiveBatch({
             restoredBrainCount += 1;
           }
         } catch (bErr) {
+          errLocked = onlineMode && winLockCodes.has(bErr?.code);
           errMsg = bErr?.message || String(bErr);
           rollbackMovedFilesSync({
             fromDir: safeConvDir,
@@ -1546,7 +1570,8 @@ export function restoreArchiveBatch({
         }
       }
       if (errMsg) {
-        failed.push({ id: item.id, error: errMsg });
+        if (errLocked) skippedLocked.push({ id: item.id, reason: 'locked', error: errMsg });
+        else failed.push({ id: item.id, error: errMsg });
         if (abortedByHostRestart) break;
       }
       else if (doneFiles.length > 0 || brainMoved) restored.push(item.id);
@@ -1560,12 +1585,13 @@ export function restoreArchiveBatch({
     }
 
     let batchCleaned = false;
-    if (failed.length === 0 && partialSplits.length === 0 && !abortedByHostRestart) {
+    if (failed.length === 0 && skippedLocked.length === 0 && partialSplits.length === 0 && !abortedByHostRestart) {
       batchCleaned = cleanupEmptyBatchDirSync(chosen.batchDir, { markRestoredFallback: true }).cleaned;
     }
 
     return {
       ok: failed.length === 0 && partialSplits.length === 0 && !abortedByHostRestart,
+      ...(onlineMode ? { onlineRestore: true, skippedLockedCount: skippedLocked.length } : {}),
       ...(abortedByHostRestart ? { code: 'LANGUAGE_SERVER_RUNNING', error: sMsg('abortedHostRestart', msgLang) } : {}),
       batchName: chosen.batchName,
       restoredCount: restored.length,
@@ -1704,6 +1730,13 @@ export function writeLastArchiveResult(archiveDir = getDefaultArchiveDir(), resu
       relaunched: Boolean(result.relaunched),
       ...(result.catalogFallbackUsed ? { catalogFallbackUsed: true } : {}),
       ...(result.manualQuitRequired ? { manualQuitRequired: true } : {}),
+      ...(result.onlineArchive ? { onlineArchive: true } : {}),
+      ...(result.onlineRestore ? { onlineRestore: true } : {}),
+      ...(Number(result.brainMovedCount) > 0 ? { brainMovedCount: Number(result.brainMovedCount) } : {}),
+      ...(Number(result.brainMovedMb) > 0 ? { brainMovedMb: Number(result.brainMovedMb) } : {}),
+      ...(Number(result.restoredBrainCount) > 0 ? { restoredBrainCount: Number(result.restoredBrainCount) } : {}),
+      ...(Number(result.skippedCount) > 0 ? { skippedCount: Number(result.skippedCount) } : {}),
+      ...(Number(result.skippedLockedCount) > 0 ? { skippedLockedCount: Number(result.skippedLockedCount) } : {}),
       ...(Array.isArray(result.blockers) ? { blockers: summarizeBlockersForResult(result.blockers) } : {}),
     };
     atomicWriteJsonSync(filePath, payload);

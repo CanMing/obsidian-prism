@@ -50,6 +50,7 @@ function renderGen(ph,d,ctx,st,stale){
     if(!ctx?.openModal)return shE({code:UE});
     om({title:aL,body:T('sysArchiveConfirmDesc'),confirmText:T('sysArchiveConfirmBtn'),onConfirm:async(cls)=>{
       an.disabled=true;const r=await dk(AR,{confirm:true}).catch((e)=>({_e:e}));an.disabled=false;
+      if(!r._e&&r?.ok&&r.onlineArchive===true){const sk=Number(r.skippedLockedCount)>0?` (${r.skippedLockedCount})`:'';say(T('sysArchiveOnlineDone',{n:r.movedCount||0,mb:fmtMb(r.movedMb)})+sk,'ok');applyHealth(r);if(detLoaded)loadDet(true);return true;}
       if(!r._e&&r?.ok&&!r.watcherRequired&&r.scheduled!==false){say(T('sysArchiveStarted'),'ok');return true;}
       let out=r._e?(r._e?.humanError||r._e?.code?r._e:{code:BO}):(r&&typeof r==='object'?r:{code:UE});
       if(!r._e&&!out.humanError?.what){const rc=(out.reason||'')+'|'+(out.code||''),isW=out.watcherRequired||/watcher_required_win32_sidecar/i.test(rc),isU=/watcher_handoff_unclaimed/i.test(rc),isB=/host_busy/i.test(rc),msg=String(out.error||out.message||'').trim();if(isW||isU||isB||(msg&&!out.offline&&out.code!==BO))out={...out,humanError:{code:isW?'watcher_required_win32_sidecar':(isU?'watcher_handoff_unclaimed':(isB?'host_busy':(out.code||UE))),what:T('er.gen.w'),why:msg||(isW?'Watcher required (watcher_required_win32_sidecar)':(isU?'Watcher did not claim task (WATCHER_HANDOFF_UNCLAIMED)':'Host busy (HOST_BUSY)')),action:T('er.gen.a')}};}
@@ -135,6 +136,7 @@ function renderGen(ph,d,ctx,st,stale){
       onConfirm:async()=>{
         const bn=bSel.value;if(!bn){say(T('sysRestoreEmpty'),'warn');return false;}
         const r=await rp('restore-archive',{confirm:true,batchName:bn}).catch((e)=>({ok:false,error:String(e?.message||e)}));
+        if(r&&r.ok!==false&&r.onlineRestore===true){const sk=Number(r.skippedCount||0)+Number(r.skippedLockedCount||0);say(T('sysRestoreOnlineDone',{n:r.restoredCount||0})+(sk>0?` (${sk})`:''),'ok');applyHealth(r);if(detLoaded)loadDet(true);return true;}
         if(r&&r.ok!==false){say(T('sysArchiveStarted'),'ok');return true;}
         shE(r||{code:UE});return false;
       },
