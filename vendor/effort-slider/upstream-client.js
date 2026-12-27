@@ -12,20 +12,10 @@ if (!_MS && typeof require === "function") try { _MS = require("./model-sync-hel
 var _A_HP = "data-ces-hide-panel", _A_EG = "data-ces-effort-group-item", _A_HI = "data-ces-has-icon", _A_L2 = "data-ag-cs-orch-l2", _A_L3 = "data-ag-cs-orch-l3", _A_SUB = "data-ag-cs-model-submenu", _A_OR = "data-ces-orch-row", _A_SEL = "data-ces-model-selected", _A_OT = "data-ces-orch-tunable", PANEL_SHELL_ATTR = "data-ces-panel-shell", _S_MP = '[data-testid="model-selector-panel"]', _S_EG = '[data-testid="model-selector-effort-group"]', _S_ER = '[data-testid="model-selector-effort-group-row"]', _S_EH = '[data-testid="model-selector-effort-header"]', _S_EOPT = '[data-testid="model-selector-effort-option"]', _S_MI = '[data-testid="model-selector-item"]', _S_MO = '[data-testid="model-selector-orchestrator"]';
 var AG_EFFORT_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "ultra", "max"];
 var AG_EFFORT_LABELS = { off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", ultra: "Ultra", max: "Max" };
+var _L12 = "zh-CN,zh-TW,en,ja,ko,es,fr,de,tr,vi,pt-BR,ru".split(",");
+function _mkL12(s, sub) { var a = s.split("~"), o = {}; _L12.forEach((k, i) => { if (a[i]) o[k] = sub ? a[i].split("|") : a[i]; }); return o; }
 // Align zh-CN values with Antigravity 2.43+ native chrome.i18n (kX/pOc): 无/极低/低/中/高/极高/极致/最大
-var _EFF_LBL_I18N = {
-"zh-CN": "无|极低|低|中|高|极高|极致|最大".split("|"),
-"zh-TW": "無|極低|低|中|高|極高|極致|最大".split("|"),
-ja: "オフ|極小|低|中|高|超高|ウルトラ|最大".split("|"),
-ko: "끄기|최소|낮음|중간|높음|매우 높음|울트라|최대".split("|"),
-es: "Apag.|Mín.|Bajo|Medio|Alto|Extra|Ultra|Máx.".split("|"),
-fr: "Arrêt|Min.|Bas|Moyen|Élevé|Extra|Ultra|Max.".split("|"),
-de: "Aus|Min.|Niedrig|Mittel|Hoch|Extra|Ultra|Max.".split("|"),
-tr: "Kapalı|Asgari|Düşük|Orta|Yüksek|Ekstra|Ultra|Maks.".split("|"),
-vi: "Tắt|Tối thiểu|Thấp|Trung bình|Cao|Rất cao|Ultra|Tối đa".split("|"),
-"pt-BR": "Deslig.|Mín.|Baixo|Médio|Alto|Extra|Ultra|Máx.".split("|"),
-ru: "Выкл.|Мин.|Низк.|Сред.|Выс.|Экстра|Ультра|Макс.".split("|")
-};
+var _EFF_LBL_I18N = _mkL12("无|极低|低|中|高|极高|极致|最大~無|極低|低|中|高|極高|極致|最大~~オフ|極小|低|中|高|超高|ウルトラ|最大~끄기|최소|낮음|중간|높음|매우 높음|울트라|최대~Apag.|Mín.|Bajo|Medio|Alto|Extra|Ultra|Máx.~Arrêt|Min.|Bas|Moyen|Élevé|Extra|Ultra|Max.~Aus|Min.|Niedrig|Mittel|Hoch|Extra|Ultra|Max.~Kapalı|Asgari|Düşük|Orta|Yüksek|Ekstra|Ultra|Maks.~Tắt|Tối thiểu|Thấp|Trung bình|Cao|Rất cao|Ultra|Tối đa~Deslig.|Mín.|Baixo|Médio|Alto|Extra|Ultra|Máx.~Выкл.|Мин.|Низк.|Сред.|Выс.|Экстра|Ультра|Макс.", 1);
 function _effLang(d, w) {
 var r = getPrismRootAttr(d, w, "data-ag-cs-lang") || getPrismRootAttr(d, w, "data-ag-native-i18n") || getPrismRootAttr(d, w, "lang");
 return r ? _normSliderLang(r, w) : "en";
@@ -36,8 +26,8 @@ if (!s) return "";
 var p = _EFF_LBL_I18N[_effLang(d, w)], i = p ? AG_EFFORT_ORDER.indexOf(s) : -1;
 return (i >= 0 && p[i]) || AG_EFFORT_LABELS[s] || String(k || "");
 }
-var AG_MODEL_LABEL_RE = /^(.*?)\s*[\(\uff08](off|minimal|low|medium|med|high|xhigh|extra(?:\s+high)?|ultra|max|超高|极高|極高|特高|很高|极致|極致|高|中|中等|低|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|关|關|不推理|无|無)(?:\s+thinking|(?:思考|推理|强度|強度))?[\)\uff09]\s*$/i;
-var _AG_BARE_EFF_RE = /^(.*?)\s+(extra\s+high|xhigh|extra|ultra|max|high|medium|med|low|minimal|off|超高思考|极高思考|極高思考|极致思考|極致思考|特高|超高|极高|極高|很高|极致|極致|高思考|高推理|高强度|高強度|高|中等思考|中思考|中等|中推理|中|低思考|低推理|低|极低思考|極低思考|最低思考|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|不推理)(?:\s+thinking)?$/i;
+var AG_MODEL_LABEL_RE = /^(.*?)\s*[\(\uff08]([^()\uff08\uff09]+)[\)\uff09]\s*$/;
+var _AG_BARE_EFF_RE = /^(.*?)\s+((?:extra\s+high|xhigh|extra|ultra|max|high|medium|med|low|minimal|off)(?:\s+thinking)?|(?:超高|极高|極高|极致|極致|特高|很高|中等|高|中|低|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|不推理)(?:思考|推理|强度|強度)?)$/i;
 var _AG_PURE_BRAND_RE = /^(?:(?:google|gemini|v?\d+(?:\.\d+)*)(?:[\s-]+|$))+$/i;
 var _AG_LBL_PFX_RE = /^(?:(?:select\s+model|选择模型|選擇模型)\s*[,，]\s*(?:current|当前|目前)\s*[:：]|(?:select\s+model|current|选择模型|選擇模型|当前|目前)\s*[:：])\s*/i;
 var _AG_LBL_TAIL_RE = /\s*[.。·•]\s*(?:applies\s+to|适用于|適用於).*$/i;
@@ -74,16 +64,17 @@ var CLAUDE_CELL=28/6,CLAUDE_SWEEP_MS=1600;
 function isClaudeModel(name){return typeof name==="string"&&/claude/i.test(name);}
 var _F=Object.freeze,MOTION=_F({maxSpeed:3.2,accel:28,decel:18,snapEps:0.0015,velEps:0.01}),MOTION_REDUCED=_F({maxSpeed:1e6,accel:1e9,decel:1e9,snapEps:1e-4,velEps:1e6}),MOTION_FAST=_F({maxSpeed:18,accel:260,decel:180,snapEps:0.002,velEps:0.04});
 var _REL_PRJ=0.09,_PS_EMA=0.45,_PS_STL=0.05,_PS_TAU=0.035,SETTINGS_KEY="ag.codexEffortSlider.settings.v1",LEGACY_SETTINGS_KEY="dsh.codexEffortSlider.settings.v1",SETTINGS_EVENT="ag:codex-effort-slider:settings",SETTINGS_VERSION=1;
+var _so = (value, label, labelEn, hint, hintEn) => _F({ value, label, labelEn, hint, hintEn });
 var SETTINGS_SCHEMA = _F([
 _F({ key: "motion", label: "动画效果", labelEn: "Animation", defaultValue: "fast", options: _F([
-_F({ value: "fast", label: "快速动画", labelEn: "Fast", hint: "拨过 1/3 即切档 · ~70ms 快速吸附", hintEn: "Snaps after 1/3 travel (~70ms)" }),
-_F({ value: "quick", label: "简洁动画", labelEn: "Instant", hint: "无过渡 · 直接跳档", hintEn: "No transition, immediate jump" }),
-_F({ value: "full", label: "完整动画", labelEn: "Full", hint: "匀变速追赶 + 星尘渐亮", hintEn: "Smooth physics catch-up + starfield" })
+_so("fast", "快速动画", "Fast", "拨过 1/3 即切档 · ~70ms 快速吸附", "Snaps after 1/3 travel (~70ms)"),
+_so("quick", "简洁动画", "Instant", "无过渡 · 直接跳档", "No transition, immediate jump"),
+_so("full", "完整动画", "Full", "匀变速追赶 + 星尘渐亮", "Smooth physics catch-up + starfield")
 ]) }),
 _F({ key: "ticks", label: "已到达档位的刻度点", labelEn: "Reached Tick Marks", defaultValue: "highlight", options: _F([
-_F({ value: "highlight", label: "亮白显示", labelEn: "Bright", hint: "默认 · 已滑过档位高亮", hintEn: "Default: highlight reached ticks" }),
-_F({ value: "dim", label: "与未到达同色", labelEn: "Muted", hint: "所有刻度点保持柔和半透明", hintEn: "Keep all ticks softly muted" }),
-_F({ value: "hidden", label: "隐藏", labelEn: "Hidden", hint: "不显示任何刻度点", hintEn: "Hide all tick marks" })
+_so("highlight", "亮白显示", "Bright", "默认 · 已滑过档位高亮", "Default: highlight reached ticks"),
+_so("dim", "与未到达同色", "Muted", "所有刻度点保持柔和半透明", "Keep all ticks softly muted"),
+_so("hidden", "隐藏", "Hidden", "不显示任何刻度点", "Hide all tick marks")
 ]) })
 ]);
 function schemaDefaults() {
@@ -105,6 +96,9 @@ function _win(w) { return w || (typeof window !== "undefined" ? window : globalR
 function _doc(d) { return d || (typeof document !== "undefined" ? document : null); }
 function _isF(v) { return typeof v === "function"; }
 function _isN(v) { return typeof v === "number"; }
+function _ga(e, k) { return e?.getAttribute ? e.getAttribute(k) : null; }
+function _sa(e, k, v) { if (e?.setAttribute && e.getAttribute(k) !== v) e.setAttribute(k, v); }
+function _ra(e, k) { if (e?.removeAttribute) e.removeAttribute(k); }
 function resolveStorage(win) { try { var w = _win(win); return w && w.localStorage || null; } catch (e) { return null; } }
 var _cfgCache = null, _cfgStorage = null;
 function _invCfg() { _cfgCache = _cfgStorage = null; }
@@ -527,28 +521,18 @@ if (!s) { s = d.createElement("style"); s.id = STYLE_ELEMENT_ID; d.head.appendCh
 if (s.textContent !== SLIDER_CSS) s.textContent = SLIDER_CSS;
 return s;
 }
-var SET_TITLE_I18N={"zh-CN":"推理等级滑条设置","zh-TW":"推理等級滑桿設定",en:"Effort Slider",ja:"推論スライダー設定",ko:"추론 슬라이더 설정",es:"Ajustes de esfuerzo",fr:"Réglages d’effort",de:"Aufwandsregler-Einstellungen",tr:"Çaba kaydırıcısı ayarları",vi:"Cài đặt thanh suy luận","pt-BR":"Configurações de Esforço",ru:"Настройки ползунка усилий"};
-var SET_HEAD_I18N={"zh-CN":"推理等级滑条","zh-TW":"推理等級滑桿",en:"Effort Slider",ja:"推論スライダー",ko:"추론 슬라이더",es:"Nivel de esfuerzo",fr:"Niveau d’effort",de:"Aufwandsregler",tr:"Çaba kaydırıcısı",vi:"Thanh suy luận","pt-BR":"Nível de Esforço",ru:"Ползунок усилий"};
-var FIXED_I18N={"zh-CN":"固定","zh-TW":"固定",en:"Fixed",ja:"固定",ko:"고정",es:"Fijo",fr:"Fixe",de:"Fest",tr:"Sabit",vi:"Cố định","pt-BR":"Fixo",ru:"Фикс."};
+var SET_TITLE_I18N = _mkL12("推理等级滑条设置~推理等級滑桿設定~Effort Slider~推論スライダー設定~추론 슬라이더 설정~Ajustes de esfuerzo~Réglages d’effort~Aufwandsregler-Einstellungen~Çaba kaydırıcısı ayarları~Cài đặt thanh suy luận~Configurações de Esforço~Настройки ползунка усилий");
+var SET_HEAD_I18N = _mkL12("推理等级滑条~推理等級滑桿~Effort Slider~推論スライダー~추론 슬라이더~Nivel de esfuerzo~Niveau d’effort~Aufwandsregler~Çaba kaydırıcısı~Thanh suy luận~Nível de Esforço~Ползунок усилий");
+var FIXED_I18N = _mkL12("固定~固定~Fixed~固定~고정~Fijo~Fixe~Fest~Sabit~Cố định~Fixo~Фикс.");
 var _S_K={motion:{l:"motionLbl",o:{fast:["fastLbl","fastHint"],quick:["quickLbl","quickHint"],full:["fullLbl","fullHint"]}},ticks:{l:"ticksLbl",o:{highlight:["hiLbl","hiHint"],dim:["dimLbl","dimHint"],hidden:["hidLbl","hidHint"]}}};
-function _getSlI18n(w,lk){var m=(w&&w.__agEffortSliderI18n)||(typeof globalThis<"u"&&globalThis.__agEffortSliderI18n);if(!m&&typeof require==="function"){try{m=require("./effort-i18n.js");}catch(e){}}return m&&m.getPack?m.getPack(lk):null;}
+function _getSlI18n(w,lk){var m=w?.__agEffortSliderI18n||globalRoot?.__agEffortSliderI18n;if(!m&&typeof require==="function"){try{m=require("./effort-i18n.js");}catch{}}return m?.getPack?m.getPack(lk):null;}
+var _LANG_RE = [[/^zh-(?:tw|hant|hk|mo)|^(?:tw|hant)$/, "zh-TW"], [/^zh|^yue|cantonese/, "zh-CN"], [/^(?:ja|jp)|^japanese$/, "ja"], [/^(?:ko|kr)|^korean$/, "ko"], [/^es|^spanish$/, "es"], [/^fr|^french$/, "fr"], [/^de|^german$/, "de"], [/^tr|^turkish$|^t[uü]rk[cç]e$/, "tr"], [/^vi|^vietnamese$|^ti[eế]ng vi[eệ]t$/, "vi"], [/^pt|^portugu/, "pt-BR"], [/^ru(?:$|-)|^russian$|^русский$/, "ru"]];
 function _normSliderLang(raw, win) {
 var v = String(raw || "").trim();
-if (!v || v.toLowerCase() === "auto") { var w = _win(win); var navObj = w && "navigator" in w ? w.navigator : (typeof navigator !== "undefined" ? navigator : null); v = String(navObj?.language || "").trim(); }
+if (!v || v.toLowerCase() === "auto") { var w = _win(win), navObj = w && "navigator" in w ? w.navigator : (typeof navigator !== "undefined" ? navigator : null); v = String(navObj?.language || "").trim(); }
 var s = v.toLowerCase().replace(/_/g, "-");
 if (!s || s === "auto") return "en";
-if (s === "yue" || s.startsWith("yue-") || s === "zh-yue" || s.includes("cantonese")) return "zh-CN";
-if (/^zh-(tw|hant|hk|mo)/.test(s) || s === "tw" || s === "hant") return "zh-TW";
-if (/^zh/.test(s)) return "zh-CN";
-if (/^(ja|jp)/.test(s) || s === "japanese") return "ja";
-if (/^(ko|kr)/.test(s) || s === "korean") return "ko";
-if (/^es/.test(s) || s === "spanish") return "es";
-if (/^fr/.test(s) || s === "french") return "fr";
-if (/^de/.test(s) || s === "german") return "de";
-if (/^tr/.test(s) || s === "turkish" || s === "türkçe" || s === "turkce") return "tr";
-if (/^vi/.test(s) || s === "vietnamese" || s === "tiếng việt" || s === "tieng viet") return "vi";
-if (/^pt/.test(s) || s === "portuguese" || s === "português" || s === "portugues") return "pt-BR";
-if (/^ru(?:$|-)/.test(s) || s === "russian" || s === "русский") return "ru";
+for (var p of _LANG_RE) if (p[0].test(s)) return p[1];
 return "en";
 }
 function _isZhLang(lk) { var n = _normSliderLang(lk); return n === "zh-CN" || n === "zh-TW"; }
@@ -996,7 +980,7 @@ if (typeof item?.label === "string" && item.label) return item.label;
 if (typeof seat?.formatEffortLabel === "function") { try { var f = seat.formatEffortLabel(effortKey); if (f) return String(f); } catch {} }
 return resolveEffortLabel(effortKey, doc, win);
 }
-var EFFORT_TITLE_I18N={"zh-CN":"推理等级","zh-TW":"推理等級",en:"Reasoning Effort",ja:"推論レベル",ko:"추론 수준",es:"Nivel de razonamiento",fr:"Niveau de raisonnement",de:"Denkaufwand",tr:"Akıl yürütme çabası",vi:"Mức độ suy luận","pt-BR":"Nível de Raciocínio",ru:"Уровень размышления"};
+var EFFORT_TITLE_I18N = _mkL12("推理等级~推理等級~Reasoning Effort~推論レベル~추론 수준~Nivel de razonamiento~Niveau de raisonnement~Denkaufwand~Akıl yürütme çabası~Mức độ suy luận~Nível de Raciocínio~Уровень размышления");
 function resolveEffortTitle(doc, win) {
 var lang = _normSliderLang(getPrismRootAttr(doc, win, "data-ag-cs-lang"), win);
 try {
@@ -1033,7 +1017,6 @@ if(!container||!doc)return{unmount:()=>{},refresh:()=>{}};
 installStyles(doc);
 function _clrEl(e){if(!e)return;if(e.replaceChildren)e.replaceChildren();else if(e.removeChild){var c;while((c=e.firstChild||(e.children&&e.children[0])))e.removeChild(c);}else if(Array.isArray(e.children))e.children.length=0;}
 _clrEl(container);
-var _sa=(el,k,v)=>{if(el&&_isF(el.setAttribute)&&el.getAttribute(k)!==v)el.setAttribute(k,v);};
 function _ce(tag, cls, part, parent) {
 var el = doc.createElement(tag);
 if (cls) el.className = cls;
@@ -1646,10 +1629,10 @@ _intMutDepth = Math.max(0, _intMutDepth - 1);
 }
 function _hasValidCtx(c) { return Boolean(c && ((c.effortIndex && c.effortIndex.size > 0) || (c.orchPlanners && c.orchPlanners.length > 0))); }
 function _setReady(on) {
-var r = doc && doc.documentElement;
+var r = doc?.documentElement;
 if (!r) return;
-if (on) { if (r.setAttribute && r.getAttribute("data-ces-slider-ready") !== "1") r.setAttribute("data-ces-slider-ready", "1"); }
-else if (r.removeAttribute && (!r.hasAttribute || r.hasAttribute("data-ces-slider-ready"))) r.removeAttribute("data-ces-slider-ready");
+if (on) _sa(r, "data-ces-slider-ready", "1");
+else if (!r.hasAttribute || r.hasAttribute("data-ces-slider-ready")) _ra(r, "data-ces-slider-ready");
 }
 function _orchTxt(e) { return e && (e.getAttribute?.("data-model-label") || (e.childNodes?.length ? Array.from(e.childNodes, (n) => n.textContent || "").join(" ") : e.textContent || "")); }
 function getLiveContext() {
@@ -1661,8 +1644,9 @@ c.orchRowOpt = _parseOrchText(_orchTxt(p?.querySelector?.(_S_MO)), oi);
 }
 return c;
 }
+var _resP = (c, m, p) => resolveModelEffortProfile(c, m, _curEffMap(), p, doc, win);
 function getActiveProfile(ctx) {
-return ctx ? resolveModelEffortProfile(ctx, _actOptOvr || activeBaseOverride || ctx.selectedModel, _curEffMap(), _orchPlanOvr, doc, win) : null;
+return ctx ? _resP(ctx, _actOptOvr || activeBaseOverride || ctx.selectedModel, _orchPlanOvr) : null;
 }
 function _syncAgDom(ctx, activeProfile, propagateOpt) {
 var profile = ctx && (activeProfile || getActiveProfile(ctx));
@@ -1684,7 +1668,6 @@ syncTriggerColor(doc, profile.locked && !lp ? "" : profile.currentLabel, idx, co
 }
 var panel = findAntigravityPanel(doc);
 if (!panel) return;
-var _sa = (e, k, v) => e && e.getAttribute(k) !== v && e.setAttribute(k, v);
 var _s = (st, c) => { var o = c ? "1" : "", w = c ? "600" : ""; if (st.color !== c) st.color = c; if (st.opacity !== o) st.opacity = o; if (st.fontWeight !== w) st.fontWeight = w; };
 var _mkSel = (e, on) => e && (_sa(e, _A_SEL, "" + on), e.classList.toggle("text-foreground", on), e.classList.toggle("text-secondary-foreground", !on));
 var ob = panel.querySelector('[data-testid="orchestrator-effort-bar"]'), ot = !!(profile.isOrchestrator && profile.orchestratorTunable && !profile.locked), ao = !!(profile.isOrchestrator && !ot);
@@ -1700,7 +1683,7 @@ if (oM !== oRow) _sa(oRow, _A_SEL, String(Boolean(profile.isOrchestrator)));
 for (var gSpan of panel.querySelectorAll(_S_EG)) {
 var gMenuItem = gSpan.closest?.('[role="menuitem"]');
 if (gMenuItem) _sa(gMenuItem, _A_EG, "1");
-var base = gSpan.getAttribute("data-model-base") || (gSpan.textContent || "").trim(), rowProf = resolveModelEffortProfile(ctx, base, _curEffMap(), undefined, doc, win);
+var base = gSpan.getAttribute("data-model-base") || (gSpan.textContent || "").trim(), rowProf = _resP(ctx, base);
 if (!rowProf) continue;
 var sel = !profile.isOrchestrator && profile.baseName === base, sib = gSpan.nextElementSibling;
 _mkSel(gMenuItem, sel);
@@ -1736,7 +1719,7 @@ var opP = parseModelLabel(targetOpt.label);
 if (opP) _recEff(_orchEffMap, opP.base, opP.effort);
 _orchPlanOvr = targetOpt; _ovrTrig = curTrig;
 _commitAgOpt(ctx, targetOpt, true, true, curTrig);
-_withMut(() => { var np = resolveModelEffortProfile(ctx, _actOptOvr || ctx.selectedModel, _curEffMap(), targetOpt, doc, win); _syncAgDom(ctx, np); _sySubs(activePanel, ctx, np); notifySeatListeners(); _syP(); });
+_withMut(() => { var np = _resP(ctx, _actOptOvr || ctx.selectedModel, targetOpt); _syncAgDom(ctx, np); _sySubs(activePanel, ctx, np); notifySeatListeners(); _syP(); });
 return;
 }
 var parsed = parseModelLabel(targetOpt.label);
@@ -1745,10 +1728,7 @@ _actOptOvr = targetOpt; _ovrTrig = curTrig;
 _lastHostLbl = (ctx.selectedModel && ctx.selectedModel.label) || "";
 _orchPlanOvr = null;
 _commitAgOpt(ctx, targetOpt, false, true, curTrig);
-_withMut(function () {
-_syncAgDom(ctx, resolveModelEffortProfile(ctx, targetOpt, _curEffMap(), undefined, doc, win), targetOpt);
-_syP();
-});
+_withMut(() => { _syncAgDom(ctx, _resP(ctx, targetOpt), targetOpt); _syP(); });
 },
 subscribe: function (fn) {
 _seatLs.add(fn);
@@ -1824,7 +1804,7 @@ return _okOpt(fb) ? { opt: fb, base: mb, fam: true } : null;
 var _SUB_BOX = '[role="menu"],[role="listbox"],[data-testid="context-menu-submenu-popup"],.agy-overlay,[data-side]';
 var _SUB_IT = '[role^="menuitem"],[role="option"],.agy-overlay-item';
 var _S_ML = '[role="menu"],[role="listbox"]', _S_OV = '.agy-overlay,[data-radix-popper-content-wrapper],[role="presentation"],[data-side]', _OP_R = "orchestrator-picker-row", _OP_E = "orchestrator-picker-effort", _S_OR = '[data-testid="' + _OP_R + '"]', _S_OE = '[data-testid="' + _OP_E + '"]';
-var _L3_RE = /^(?:off|minimal|low|medium|high|xhigh|extra(?:\s+high)?|ultra|max)(?:\s+thinking)?$|^(?:关闭|關閉|关|關|无|無|极低|極低|最低|最小|低|中|中等|高|超高|极高|極高|特高|极致|極致|最高|最大)(?:思考|推理|强度|強度)?$/i;
+var _isL3Lbl = (s) => AG_EFFORT_ORDER.indexOf(_normEffTxt(String(s || "").replace(/[✓✔•·]/g, " ").replace(/\s+/g, " ").trim())) >= 0;
 function _subIts(m) {
 if (!m?.querySelectorAll) return [];
 var raw = m.querySelectorAll(_SUB_IT);
@@ -1854,7 +1834,7 @@ if (mt === _OP_R || m.querySelector?.(_S_OR) || m.getAttribute?.(_A_L2) === "1")
 if (mt === _OP_E || (m.matches && m.matches('[data-testid="orchestrator-picker-effort"]')) || m.querySelector?.(_S_OE)) return true;
 var its = _subIts(m), i;
 if (its.length < 2 || its.length > 8) return false;
-for (i = 0; i < its.length; i += 1) if (!_L3_RE.test(String(its[i].textContent || "").replace(/[✓✔•·]/g, " ").replace(/\s+/g, " ").trim())) return false;
+for (i = 0; i < its.length; i += 1) if (!_isL3Lbl(its[i].textContent)) return false;
 return true;
 }
 function _wrapOv(m, strict) {
@@ -1874,14 +1854,14 @@ var its = _subIts(m), i, h, v, lc, lch, ok;
 for (i = 0; i < its.length; i += 1) {
 h = _mPlan(its[i], c);
 if (!h) continue;
-if (its[i].getAttribute(_A_OR) !== "1") its[i].setAttribute(_A_OR, "1");
+_sa(its[i], _A_OR, "1");
 v = p.isOrchestrator && p.baseName && _slug(p.baseName) === _slug(h.base) ? "true" : "false";
-if (its[i].getAttribute(_A_SEL) !== v) its[i].setAttribute(_A_SEL, v);
+_sa(its[i], _A_SEL, v);
 lc = its[i].lastElementChild;
 if (lc && lc !== its[i].firstElementChild && /^span$/i.test(lc.tagName)) {
 lch = lc.children || [];
 ok = lch.length === 1 && /^svg$/i.test(lch[0].tagName) && !lch[0].classList?.contains("lucide-check");
-ok ? (lc.getAttribute(_A_HI) !== "1" && lc.setAttribute(_A_HI, "1")) : lc.removeAttribute(_A_HI);
+ok ? _sa(lc, _A_HI, "1") : _ra(lc, _A_HI);
 }
 }
 }
@@ -1917,7 +1897,7 @@ ev.preventDefault(); _stp(ev);
 var curTr = _resolveCurTrigger();
 activeBaseOverride = null; _actOptOvr = a.oo; _lastHostLbl = (a.ctx.selectedModel && a.ctx.selectedModel.label) || ""; _orchPlanOvr = a.po; _ovrTrig = curTr;
 _withMut(() => {
-var p = resolveModelEffortProfile(a.ctx, a.oo, _curEffMap(), a.po, doc, win);
+var p = _resP(a.ctx, a.oo, a.po);
 _syncAgDom(a.ctx, p, a.need ? a.oo : null); _sySubDom(m, a.ctx, p); _sySubs(activePanel, a.ctx, p); notifySeatListeners(); _syP();
 });
 }
@@ -1939,18 +1919,18 @@ function _relInert(targetPanel) {
 _MS?.releasePanelInertLock?.(doc, targetPanel, activeShell, activeSection, { attrHp: _A_HP, attrL3: _A_L3, isVis: _isTrigVisible });
 }
 function _syHide(p) {
-var nh = new Set(), dismissMenus = [], ga = (e, k) => e?.getAttribute?.(k), hp = (e) => !!(e && (e === p || e.contains?.(p) || e.querySelector?.(_S_MP))), l2 = (e) => { if (!e) return false; if (ga(e, _A_L2) === "1" || e.querySelector?.("[" + _A_L2 + '="1"],' + _S_OR)) return true; for (var b of _boundSubs) if (b && (b === e || e.contains?.(b))) return true; return false; }, isPr = (e) => e && /^div$/i.test(e.tagName) && ga(e, "role") === "presentation", m, q, oe, c, isO;
+var nh = new Set(), dismissMenus = [], hp = (e) => !!(e && (e === p || e.contains?.(p) || e.querySelector?.(_S_MP))), l2 = (e) => { if (!e) return false; if (_ga(e, _A_L2) === "1" || e.querySelector?.("[" + _A_L2 + '="1"],' + _S_OR)) return true; for (var b of _boundSubs) if (b && (b === e || e.contains?.(b))) return true; return false; }, isPr = (e) => e && /^div$/i.test(e.tagName) && _ga(e, "role") === "presentation", m, q, oe, c, isO;
 if (p) {
-if (activeSection?.hasAttribute?.("data-base-ui-inert")) activeSection.removeAttribute("data-base-ui-inert");
+if (activeSection?.hasAttribute?.("data-base-ui-inert")) _ra(activeSection, "data-base-ui-inert");
 for (oe of doc?.querySelectorAll?.(_S_EOPT + "," + _S_OE + "," + _S_EH) || []) {
-isO = ga(oe, "data-testid") === _OP_E;
-if (isO && !hp(oe) && ga(oe, _A_L2) !== "1") nh.add(oe);
+isO = _ga(oe, "data-testid") === _OP_E;
+if (isO && !hp(oe) && _ga(oe, _A_L2) !== "1") nh.add(oe);
 if ((m = oe.closest?.('[role="menu"]')) && !hp(m) && (!isO || !l2(m))) { nh.add(m); dismissMenus.push(m); if (!isO && isPr(q = m.parentElement) && !hp(q)) nh.add(q); }
 if (isO) for (c = oe.parentElement; c && c !== doc.body; c = c.parentElement) if (isPr(c) && !hp(c) && !l2(c)) nh.add(c);
 }
 }
-for (c of _hiddenEffSubs) if (!c || c.isConnected === false || !nh.has(c)) { try { c?.removeAttribute(_A_HP); } catch {} _hiddenEffSubs.delete(c); }
-for (c of nh) { try { if (ga(c, _A_HP) !== "1") c.setAttribute(_A_HP, "1"); } catch {} _hiddenEffSubs.add(c); }
+for (c of _hiddenEffSubs) if (!c || c.isConnected === false || !nh.has(c)) { try { _ra(c, _A_HP); } catch {} _hiddenEffSubs.delete(c); }
+for (c of nh) { try { _sa(c, _A_HP, "1"); } catch {} _hiddenEffSubs.add(c); }
 if (p && (dismissMenus.length > 0 || _hiddenL3.size > 0)) {
 _relInert(p);
 for (var dm of dismissMenus) { ((targetMenu) => { qM(() => { _MS?.dismissNestedSubmenu?.(win, targetMenu, activePanel, activeShell); if (activePanel === p) _relInert(p); }); })(dm); }
@@ -1980,8 +1960,8 @@ if (inL2) continue;
 var ov3 = _wrapOv(m3);
 if (ov3 && ov3 !== m3 && ov3.querySelector?.(_S_OR)) ov3 = null;
 try {
-if (m3.getAttribute(_A_L3) !== "1") m3.setAttribute(_A_L3, "1");
-if (ov3 && ov3 !== m3 && ov3.getAttribute(_A_L3) !== "1") ov3.setAttribute(_A_L3, "1");
+_sa(m3, _A_L3, "1");
+if (ov3 && ov3 !== m3) _sa(ov3, _A_L3, "1");
 } catch (e) {}
 _hiddenL3.set(m3, ov3);
 }
@@ -2014,7 +1994,7 @@ if (bp && bp.base) base = bp.base;
 if (!base || _isOrch(base)) return null;
 var ctx = getLiveContext();
 if (!_canCm(ctx)) return null;
-var prof = resolveModelEffortProfile(ctx, base, _curEffMap(), undefined, doc, win), opt = prof && !prof.locked && prof.levels && prof.levels.length >= 2 ? prof.modelOption : null;
+var prof = _resP(ctx, base), opt = prof && !prof.locked && prof.levels && prof.levels.length >= 2 ? prof.modelOption : null;
 if (!_okOpt(opt)) return null;
 if (Array.isArray(ctx.modelOptions) && ctx.modelOptions.length && !ctx.modelOptions.some(function (o) { return _okOpt(o) && (o === opt || o.label === opt.label); })) return null;
 var cur = getActiveProfile(ctx);
@@ -2042,7 +2022,7 @@ _actOptOvr = act.targetOption; _ovrTrig = curTr;
 _lastHostLbl = (act.ctx.selectedModel && act.ctx.selectedModel.label) || "";
 _orchPlanOvr = null;
 _withMut(() => {
-var nextProf = resolveModelEffortProfile(act.ctx, act.targetOption, _curEffMap(), undefined, doc, win);
+var nextProf = _resP(act.ctx, act.targetOption);
 _syncAgDom(act.ctx, nextProf, act.targetOption); _sySubs(panel, act.ctx, nextProf); notifySeatListeners(); _syP();
 });
 }
@@ -2227,7 +2207,7 @@ if(pnl&&!pnl.contains(t)){
 var sm=t.closest(_SUB_BOX),sc=sm&&sm!==pnl?(getLiveContext()||_rdAgFiber(sm)):null;
 if(sc&&_hasOrch(sc)){
 var it3=t.closest(_SUB_IT)||t.closest("button,[tabindex]");
-if(it3&&_L3_RE.test(String(it3.textContent||"").replace(/[✓✔•·]/g," ").replace(/\s+/g," ").trim())){lk=null;return;}
+if(it3&&_isL3Lbl(it3.textContent)){lk=null;return;}
 if(it3&&!_isBox(it3)&&!_isDis(t,it3)){var hm=_mPlan(it3,sc);if(hm){if(hm.fam&&hm.base)qO(sc,hm.base);else lk=null;return;}}
 }
 }

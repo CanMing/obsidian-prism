@@ -463,9 +463,10 @@
     const resolveActiveTrigger = () => (openEl && openEl.isConnected !== false ? openEl : findExpandedTrigger());
 
     let hoverSeq = 0;
+    const clearHover = () => { if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; hoverEl = null; } };
     const clearTimers = () => {
       hoverSeq += 1;
-      if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; hoverEl = null; }
+      clearHover();
       if (lateCancelTimer) { clearTimeout(lateCancelTimer); lateCancelTimer = null; }
     };
 
@@ -531,10 +532,17 @@
       }
     };
 
+    const liveTrig = (resetMissing) => {
+      if (isSynthetic) return null;
+      const t = resolveActiveTrigger();
+      if (!t) { if (resetMissing) reset(); return null; }
+      if (t.isConnected === false || panel.isConnected === false) { reset(); return null; }
+      return t;
+    };
+
     function onDocMove(ev) {
-      if (isSynthetic) return;
-      const activeTrig = resolveActiveTrigger();
-      if (!activeTrig || activeTrig.isConnected === false || panel.isConnected === false) return reset();
+      const activeTrig = liveTrig(true);
+      if (!activeTrig) return;
       const pop = findUsagePopup(activeTrig);
       const openNow = isPopupOpen(activeTrig, pop);
       const inGrace = inGraceWindow();
@@ -544,26 +552,21 @@
     }
 
     function onDocDown(ev) {
-      if (isSynthetic) return;
-      const activeTrig = resolveActiveTrigger();
-      if (!activeTrig || activeTrig.isConnected === false || panel.isConnected === false) return reset();
+      const activeTrig = liveTrig(true);
+      if (!activeTrig) return;
       const pop = findUsagePopup(activeTrig);
       const tg = ev?.target;
       if (!tg || (!activeTrig.contains?.(tg) && !pop?.contains?.(tg))) closeUsage(activeTrig, ev, tg, inGraceWindow());
     }
 
     function onDocLeave(ev) {
-      if (isSynthetic) return;
-      const activeTrig = resolveActiveTrigger();
-      if (activeTrig && (activeTrig.isConnected === false || panel.isConnected === false)) return reset();
+      const activeTrig = liveTrig(false);
       const rel = ev?.relatedTarget;
       if (activeTrig && (!rel || rel.tagName === 'IFRAME')) closeUsage(activeTrig, ev, null, inGraceWindow());
     }
 
     function onWinBlur(ev) {
-      if (isSynthetic) return;
-      const activeTrig = resolveActiveTrigger();
-      if (activeTrig && (activeTrig.isConnected === false || panel.isConnected === false)) return reset();
+      const activeTrig = liveTrig(false);
       if (activeTrig) closeUsage(activeTrig, ev, null, inGraceWindow());
     }
 
@@ -588,7 +591,7 @@
     };
 
     const dismissIfOutside = (ev, rel) => {
-      if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; hoverEl = null; }
+      clearHover();
       const activeTrig = resolveActiveTrigger();
       if (activeTrig && !isInsideUsage(ev, activeTrig, findUsagePopup(activeTrig), rel)) {
         closeUsage(activeTrig, ev, rel, inGraceWindow());
@@ -650,7 +653,7 @@
       if (isSynthetic) return;
       const trig = findUsageTrigger(ev.target);
       if (!trig || (ev.relatedTarget && trig.contains?.(ev.relatedTarget))) return;
-      if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; hoverEl = null; return; }
+      if (hoverTimer) { clearHover(); return; }
       const activeTrig = openEl === trig ? trig : resolveActiveTrigger();
       if (activeTrig === trig && !isInsideUsage(ev, trig, findUsagePopup(trig), ev.relatedTarget)) {
         closeUsage(trig, ev, ev.relatedTarget, inGraceWindow());
@@ -677,7 +680,7 @@
     const onPointerDown = (ev) => {
       const trig = findUsageTrigger(ev.target);
       if (trig && !hoverReady) {
-        if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; hoverEl = null; }
+        clearHover();
         if (isUsageKind(trig)) {
           hoverEl = trig;
           emitUsage(trig, ev.clientX, ev.clientY, ev.pointerId || 1, ev.pointerType || 'mouse');
