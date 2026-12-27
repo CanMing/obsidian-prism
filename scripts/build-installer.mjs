@@ -49,7 +49,7 @@ function resolveBuildVersion(overrideVersion = null) {
       }
     } catch {}
   }
-  const parsed = parseSemver(raw || cdp.PLUGIN_VERSION || '1.1.4');
+  const parsed = parseSemver(raw || cdp.PLUGIN_VERSION || '1.1.5');
   if (!parsed) {
     throw new Error(`Invalid package version for PE metadata: "${raw}"`);
   }

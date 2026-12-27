@@ -335,7 +335,7 @@
     };
 
     const cBI = (anc) => {
-      const p = (hasSkin(W) && skW())?.createFallbackDom?.(D, HOST_ATTRS, gStr());
+      const p = (hasSkin(W) ? skW() : null)?.createFallbackDom?.(D, HOST_ATTRS, gStr());
       if (!p?.host || !p.sr || !(p.sr.children || p.sr.childNodes)?.length) return null;
       const { host, sr, fC, wC, xD, sD } = p, it = { ...mkTier(anc, host), ...p, pn: null, hV: !1, hO: null, hC: null, hT: null, nT: !1, cid: null, snap: null, lG: null, rG: 0 };
       const oE = (b) => { (b === fC || b === wC) && untip(it); it.hC = clrT(it.hC); const cd = tCd(it, b); cd && !it.pn && cd.hidden && !off() && (it.hO === null || it.hT !== cd) && ((it.hO = clrT(it.hO)), (it.hT = cd), (it.hO = later(() => { it.hO = it.hT = null; const tc = tCd(it, b); tc && !off() && iC(it.host) && !it.pn && tc.hidden && opC(it, tc, b, !1); }, HOM))); };

@@ -1658,7 +1658,7 @@ if (_hP?.base && _hP.effort && (_hO || (_luEff(ctx.effortIndex, _hP.base)?.size 
 var trig = _resolveCurTrigger(), count = profile.levels.length, idx = profile.currentIndex, isMax = !profile.locked && count > 1 && idx === count - 1 && !isOffLevel(profile.currentLabel);
 if (_MS) { _MS.syncAllVisibleTriggers(doc, trig, ctx, profile, { hasOverride: Boolean(_actOptOvr || activeBaseOverride), propagateOpt, isOffLevel, parseModelLabel, sameEffTxt: _sameEffTxt, setEffTxt: _setEffTxt, syncTriggerColor, mainTrigs: _mainTrigs, isVis: _isTrigVisible, rdFiber: _rdAgFiber, resolveProfile: (c, m, e) => resolveModelEffortProfile(c, m, e, undefined, doc, win), curEffMap: _curEffMap }); }
 else {
-var lp = profile.locked && profile.modelOption && parseModelLabel(profile.modelOption.label), os = trig && !profile.isOrchestrator && trig.querySelector("span.min-w-0"), es = os?.querySelector("span.opacity-70,[data-ces-part='trigger-effort']"), fn = os?.firstChild;
+var lp = profile.locked && profile.modelOption ? parseModelLabel(profile.modelOption.label) : null, os = trig && !profile.isOrchestrator ? trig.querySelector("span.min-w-0") : null, es = os?.querySelector("span.opacity-70,[data-ces-part='trigger-effort']"), fn = os?.firstChild;
 if (os) {
 var eb = !profile.locked ? profile.baseName : (lp ? lp.base : profile.modelOption?.label || profile.baseName || ""), ee = !profile.locked ? " " + profile.currentLabel : (lp ? " " + lp.effortLabel : "");
 if (eb && fn?.nodeType === 3 && fn.nodeValue !== eb) fn.nodeValue = eb;

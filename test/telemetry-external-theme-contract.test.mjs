@@ -333,10 +333,16 @@ test('Contract 5: Home cold-start empty_quota_groups short-backoff self-heals to
     return origClearTimeout(t);
   };
 
+  const waitUntil = async (pred, timeoutMs = 1000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (!pred() && Date.now() < deadline) {
+      await new Promise((r) => origSetTimeout(r, 5));
+    }
+  };
   const ctl = telemetryMod.createTelemetryController({ window: win, document: doc });
   try {
     ctl.sync({ telemetryModule: 'auto' });
-    await new Promise((r) => origSetTimeout(r, 20));
+    await waitUntil(() => callCount >= 1 && scheduled.length >= 1, 1000);
     assert.equal(callCount, 1, 'Home cold-start must fire an initial non-blocking quota fetch');
     assert.deepEqual(scheduled, [1500], 'Empty quota groups on Home must schedule 1.5s short backoff retry');
 
@@ -345,7 +351,7 @@ test('Contract 5: Home cold-start empty_quota_groups short-backoff self-heals to
     pendingTimers.clear();
     assert.equal(typeof retryFn, 'function');
     retryFn();
-    await new Promise((r) => origSetTimeout(r, 20));
+    await waitUntil(() => callCount >= 2 && (ctl.getLatestSnapshot()?.groups?.length || 0) >= 1, 1000);
 
     assert.equal(callCount, 2, 'Retry probe must re-fetch quota bypassing early empty cooldown');
     assert.equal(ctl.getLatestSnapshot()?.groups?.length, 1, 'Latest snapshot must hold recovered Gemini quota group');

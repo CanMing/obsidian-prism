@@ -62,7 +62,7 @@
     const ga = (e, k) => e?.getAttribute?.(k), cl = (s) => s.toLowerCase(), T = (f) => { try { return f(); } catch {} };
     const sn = new Map(), cvM = new Map(), cc = new WeakMap(), pmC = new WeakMap(), obsR = new WeakSet(), sl = new Map(), pmW = new Map(), pool = [];
     const mAt = now();
-    let dead = 0, ep = 0, gOn = 0, blur = 0, busOff = 0, oR = 0, oC = 0, oAdd = 0, oRm = 0, sq = 1e8;
+    let dead = 0, ep = 0, gOn = false, blur = 0, busOff = 0, oR = 0, oC = 0, oAdd = 0, oRm = 0, sq = 1e8;
     let lTs = 0, lInt = -1e9, lRz = -1e9, icPM = 0, lStrAt = -1e9, subStr = 0, tickSeq = 0, actTick = 0, curCb = null, obsCnt = 0;
     let cv = null, ctx = null, aSh = null, cw = 0, cd = 1, sR = 0, pTs = 0, lTy = 0, lBu = 0, lLoad = 0, wc = 0, spTh = '', spM = null, spD = null;
     const dpr = () => mn(2, mx(1, +W.devicePixelRatio || 1));
@@ -149,7 +149,8 @@ const wAdd = (tp, l, op) => {
       return oAdd.call(W, tp, wr, op);
     };
     function wRm(tp, l, op) {
-      const m = tp === 'pointermove' && pmW.get(l), k = m ? ckOf(op) : '', e = m?.get(k);
+      if (tp !== 'pointermove') return oRm.call(W, tp, l, op);
+      const m = pmW.get(l), k = m ? ckOf(op) : '', e = m?.get(k);
       if (!e) return oRm.call(W, tp, l, op);
       dropPM(l, k);
       return oRm.call(W, tp, e.w, op);
@@ -160,9 +161,10 @@ const wAdd = (tp, l, op) => {
       if (fn(df)) { for (const t of ['keydown', 'pointerdown']) df.call(D, t, onPI, cap); df.call(D, 'pointermove', onPM, cap); }
     };
     const guard = (on) => {
-      if (on === gOn) return;
-      gOn = on;
-      if (on) {
+      const next = !!on;
+      if (next === gOn) return;
+      gOn = next;
+      if (next) {
         if (fn(W.addEventListener) && fn(W.removeEventListener)) { oAdd = W.addEventListener; oRm = W.removeEventListener; bindG(oAdd, D.addEventListener); W.addEventListener = wAdd; W.removeEventListener = wRm; }
         if (fn(W.requestAnimationFrame) && fn(W.cancelAnimationFrame)) { oR = W.requestAnimationFrame; oC = W.cancelAnimationFrame; W.requestAnimationFrame = wR; W.cancelAnimationFrame = wC; }
         return;

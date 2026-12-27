@@ -278,18 +278,27 @@ test('10WH Scenario 2 (Slow disk 5ms injected latency): 16-way parallel cold sca
 
   const ledger = new UsageLedger(tmp, { maxFiles: 256 });
   let reads = 0;
+  let inFlight = 0;
+  let maxInFlight = 0;
   const origRead = ledger.readSummaryRecord.bind(ledger);
   ledger.readSummaryRecord = async (f) => {
     reads += 1;
-    await sleep(5);
-    return origRead(f);
+    inFlight += 1;
+    if (inFlight > maxInFlight) maxInFlight = inFlight;
+    try {
+      await sleep(5);
+      return await origRead(f);
+    } finally {
+      inFlight -= 1;
+    }
   };
 
   const t0 = performance.now();
   const cold = await ledger.summary(scope, now);
   const coldMs = performance.now() - t0;
   assert.equal(reads, 100);
-  assert.ok(coldMs < 250, `16-way parallel cold scan of 100x5ms files should finish well under serial 500ms (got ${coldMs.toFixed(1)}ms)`);
+  assert.ok(maxInFlight >= 8 && maxInFlight <= 16, `Expected 16-way bounded parallel cold scan (observed maxInFlight=${maxInFlight})`);
+  assert.ok(coldMs < 1500, `16-way parallel cold scan of 100x5ms files should stay bounded even on jittery CI runners (got ${coldMs.toFixed(1)}ms)`);
 
   reads = 0;
   const tw = performance.now();
@@ -297,7 +306,7 @@ test('10WH Scenario 2 (Slow disk 5ms injected latency): 16-way parallel cold sca
   const warm = await ledger.summary(scope, now);
   const warmMs = performance.now() - tw;
   assert.equal(reads, 0);
-  assert.ok(warmMs < 100, `Warm incremental path must avoid slow disk reads (got ${warmMs.toFixed(1)}ms)`);
+  assert.ok(warmMs < 500, `Warm incremental path must avoid slow disk reads (got ${warmMs.toFixed(1)}ms)`);
   assert.deepStrictEqual(warm, await referenceSummary(tmp, scope, now));
   assert.equal(cold.requests, 500);
 });

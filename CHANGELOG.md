@@ -5,6 +5,68 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [1.1.5] - 2026-12-28
+
+> **Obsidian Prism `v1.1.5` (Stable Hotfix)** resolves the **P0 `Classic`-theme crash & host exit loop (`#569`, `#571`)** where `Ch32 holidaySnow`'s `window.removeEventListener` wrapper threw `TypeError: m?.get is not a function` on non-`pointermove` events, fixes an **identical latent `&&` + optional-method trap** discovered via full-repository audit in `Ch14 effortSlider` (`upstream-client.js`), stabilizes 3 shared-CI timing assertions, switches `release-drafter.yml` to manual dispatch only, and ships every `v1.1.4` feature & performance upgrade intact for seamless 1-click upgrades from `v1.0.9–v1.1.4`.
+>
+> **Obsidian Prism `v1.1.5` 正式热修版**彻底根治 **`Classic` 主题下 `Ch32 holidaySnow` 接管 `window.removeEventListener` 对非 `pointermove` 事件误抛 `TypeError: m?.get is not a function` 导致工作台崩溃与宿主反复退出的 P0 回归（`#569`、`#571`）**，同步通过全仓同源扫雷清除 `Ch14 effortSlider` 中同类 `&&` 接可选方法调用潜伏缺陷，加固 3 条云端共享 Runner 计时抖动断言，将 `release-drafter.yml` 收口为仅手动触发，并完整囊括 `v1.1.4` 全部性能优化与新特性，支持从 **`v1.0.9–v1.1.4`** 一键无损覆盖升级。
+>
+> *3D Periodic Table Console attribution: optional `periodic-keyboard-3d` DLC assets build upon [RMvdesi/prism-periodic-console](https://github.com/RMvdesi/prism-periodic-console) under GPL-3.0.*
+
+### Upgrade & Installation Notes / 升级与安装温馨提示
+
+- **Lossless 1-Click Upgrade from `v1.0.9–v1.1.4`**: Directly install over any prior `v1.0.9–v1.1.4` installation with zero data loss (`config.json`, `custom.css`, `wallpapers/`, `project-partitions.json`, `composer-drafts`, mascot bond/codex progress, DLC packs, `themePrefs`, `effortMemoryMap`, and telemetry ledgers are 100% preserved). Windows `obsidian-prism-watcher.exe` is rebuilt at PE `1.1.5.0` (`asInvoker`).
+  - **从 `v1.0.9–v1.1.4` 一键无损覆盖升级**：直接覆盖安装即可平滑升级，全部配置、样式、壁纸、分区、草稿、桌宠进度、DLC 扩展包、`themePrefs`、`effortMemoryMap` 与遥测账本 100% 无损保留；Windows `obsidian-prism-watcher.exe` 已重编为 PE `1.1.5.0`（`asInvoker`）。
+- **Zero-`.exe` CLI Alternative**: For strict endpoint antivirus environments, deploy directly from source with zero binaries via `npm run install:plugin` (Node.js >= 22 required).
+  - **免 `.exe` CLI 安装方式**：严格杀软环境下可直接跳过 `.exe`，执行 `npm run install:plugin` 纯净源码部署（零二进制、需 Node.js >= 22）。
+
+---
+
+### English Summary
+
+#### P0 Crash & Host-Exit Loop Fix (`#569`, `#571`)
+- **`Ch32 holidaySnow` `window.removeEventListener` Guard Fix (`src/runtime/holiday-snow-enhancer.js`)**:
+  - In `v1.1.4`, compacting `wRm` introduced `const m = tp === 'pointermove' && pmW.get(l), ..., e = m?.get(k)`. For any non-`pointermove` event (`scroll`, `resize`, `keydown`, etc.), `m` evaluated to boolean `false`; because JavaScript optional chaining (`?.`) only short-circuits on `null`/`undefined`, `false?.get(k)` threw `TypeError: m?.get is not a function` during React commit/unmount cleanup, tripping the host error boundary and restart/exit loop under `Classic` theme (`motionLevel !== 'off'`).
+  - Restored strict immediate native forwarding (`if (tp !== 'pointermove') return oRm.call(W, tp, l, op);`) and strict boolean normalization in `guard(on)`, ensuring zero-overhead, zero-throw passthrough for all non-target events.
+  - Added regression coverage in `test/holiday-snow-and-mascot-winter.test.mjs` verifying guarded `addEventListener` / `removeEventListener` across `scroll`, `resize`, `keydown`, `blur`, `focus`, `message`, plain `pointermove`, and snow `pointermove` listeners.
+
+#### Same-Class Full-Repository Audit & CI Hygiene
+- **Same-Class `&&` + Optional-Method Hardening**:
+  - Audited all 534 production JS/CJS/MJS files for the same `cond && expr` → `v?.method()` anti-pattern and fixed the latent bomb in `vendor/effort-slider/upstream-client.js` (`_syncAgDom` fallback path where `trig && !profile.isOrchestrator && trig.querySelector(...)` yielded `false` on Orchestrator triggers before `os?.querySelector(...)`), plus cleaned `vendor/pulse-dashboard/inline-fallback.js` to explicit ternary form.
+  - Added an isolated no-`_MS` Orchestrator fallback regression test in `test/effort-slider-cascading-menu.test.mjs`.
+- **CI & Release Workflow Reliability**:
+  - Stabilized 3 shared-runner timing assertions (`test/perf-10wh-usage-ledger-incremental.test.mjs` deterministic bounded concurrency check, `test/telemetry-external-theme-contract.test.mjs` polling wait, and `test/native-host-i18n-coexist.test.mjs` deterministic `perfNowFn`).
+  - Restricted `.github/workflows/release-drafter.yml` to `workflow_dispatch` only so pushes to `main` never create stray empty draft releases.
+- **Complete `v1.1.4` Baseline Included**:
+  - Carries forward all `v1.1.4` enhancements (19 merged 10WH full-stack performance upgrades, Russian `ru` 12th canonical locale, Windows restricted-job online lock-safe archiving & restore, read-only `Ch26` conv-state bridge, sliding-window quota forecast with `±10%` weekly tolerance, zero-flicker external-theme modals/lightboxes, Swiss v3 Mascot Codex, and 12 community PRs).
+
+---
+
+### 中文更新摘要
+
+#### P0 崩溃与宿主反复退出根治（`#569`、`#571`）
+- **修复 `Ch32 holidaySnow` 拦截 `window.removeEventListener` 误抛 `TypeError`（`src/runtime/holiday-snow-enhancer.js`）**：
+  - `v1.1.4` 压缩改写 `wRm` 时引入了 `const m = tp === 'pointermove' && pmW.get(l), ..., e = m?.get(k)`；当事件类型为非 `pointermove`（如 `scroll`/`resize`/`keydown` 等）时 `m` 求值为布尔值 `false`，而 JavaScript 可选链 `?.` 仅对 `null`/`undefined` 短路，导致 `false?.get(k)` 在 React 卸载清理阶段必抛 `TypeError: m?.get is not a function`，触发 `Classic` 主题（`motionLevel !== 'off'`）下宿主错误边界与反复重启/退出循环。
+  - 现已恢复非 `pointermove` 事件的首行直接原生透传（`if (tp !== 'pointermove') return oRm.call(W, tp, l, op);`）并收紧 `guard(on)` 布尔归一，确保全部非目标事件 100% 零开销、零异常无损透传。
+  - 在 `test/holiday-snow-and-mascot-winter.test.mjs` 补齐挂载 `holiday-snow-overlay` 激活守护后对 `scroll`/`resize`/`keydown`/`blur`/`focus`/`message`/普通与雪景 `pointermove` 增删监听器的全量回归单测。
+
+#### 全仓同源扫雷与 CI 稳定性加固
+- **全仓 534 生产文件同源缺陷一锅端清零**：
+  - 排查全仓同源「`cond && expr` 产布尔 `false` 后接 `v?.method()`」反模式，同步根治 `vendor/effort-slider/upstream-client.js` 中 `_syncAgDom` 降级分支在 `Orchestrator` 模型下 `os === false` 触发 `os?.querySelector(...)` 抛错的潜伏隐患，并将 `vendor/pulse-dashboard/inline-fallback.js` 收敛为显式三元写法；在 `test/effort-slider-cascading-menu.test.mjs` 补齐无 `_MS` 隔离降级回归用例。
+- **CI 共享 Runner 防抖与发版流治理**：
+  - 消除 3 条共享 Runner 计时抖动断言（`perf-10wh-usage-ledger-incremental` 改为真并发度断言、`telemetry-external-theme-contract` 改为确定性轮询等待、`native-host-i18n-coexist` 注入确定性 `perfNowFn`）。
+  - 将 `.github/workflows/release-drafter.yml` 收口为仅保留 `workflow_dispatch` 手动触发，彻底杜绝推送 `main` 时自动生成多余空草稿。
+- **完整囊括 `v1.1.4` 全部演进**：
+  - 完整继承 `v1.1.4` 全部能力（两期 19 项 10WH 全栈性能优化、第 12 官方语种俄语 `ru`、Windows 受限嵌套 Job 免关窗在线锁安全热归档与恢复、只读 `Ch26` 会话状态桥、滑动窗口配额耗尽预测、外置主题灯箱/遮罩零闪烁、Swiss v3 桌宠图鉴与 12 条社区 PR），并彻底消除 `Classic` 崩溃隐患。
+
+---
+
+### Acknowledgements / 社区致谢
+
+- Deepest gratitude to **[@hibikihinata05](https://github.com/hibikihinata05)** (`#569`) for rapid A/B isolation across `v1.1.3`/`v1.1.4` and CDP toggle controls, and to **[@OddlyLabs](https://github.com/OddlyLabs)** (`#571`) for pinpointing the exact `wRm` stack trace, minimal 3-line console repro, and `false?.get(k)` root cause within minutes!
+
+---
+
 ## [1.1.4] - 2026-12-28
 
 > **Obsidian Prism `v1.1.4` (Stable)** delivers **two-wave full-stack performance architecture upgrades** (19 merged optimizations across WAL telemetry, incremental `transcript.jsonl` tail-seeking, unified `__agHostBridge`, Win/macOS installer SSOT codegen, and `Ch32 holidaySnow` extraction reclaiming `13.9 KB` from `Ch1`), **Russian (`ru`) as the 12th first-class locale (`32` registered channels, `100`-key JS/C#/Swift SSOT)**, **windowless online lock-safe conversation archiving & conflict-free restore** for restricted Windows nested jobs (with busy-session bypass and `8.33 GB` live verification), the **read-only `Ch26` `__agPrismConvStateBridge`**, **sliding-window quota depletion forecasts with `±10%` weekly tolerance, high-remaining false-alarm guards, `Ultra` tier & 90-element canary generalization**, **zero-flicker modal/lightbox backdrop harmony under external themes**, **CSS compiler descendant-space preservation**, **Swiss v3 Mascot Codex ([PR #442](https://github.com/RMvdesi/obsidian-prism/pull/442) / `#466`)**, and **12 merged community PRs + 16 resolved community reports**.

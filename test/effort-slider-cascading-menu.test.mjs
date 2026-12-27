@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -691,5 +692,78 @@ test('effort-slider sweeps orphan .ces-ag-section on mount/rescan and preserves 
   assert.equal(afterRescan[0].getAttribute('data-orphan'), null);
 
   ctl.destroy();
+  env.bus.dispose(env.doc, env.win);
+});
+
+test('I#571 same-class regression: upstream-client _syncAgDom fallback without _MS does not throw on Orchestrator trigger', () => {
+  const env = createV238Env();
+  const neonMed = { label: 'Gemini 4 Neon (Medium)', value: 1533, modelId: 'gemini-4-neon-medium' };
+  const neonHigh = { label: 'Gemini 4 Neon (High)', value: 1532, modelId: 'gemini-4-neon-high' };
+  const orchOpt = { label: 'Orchestrator', value: 2001, modelId: 'orchestrator' };
+  const effortIndex = new Map([['gemini-4-neon', new Map([['medium', neonMed], ['high', neonHigh]])]]);
+  const orchestratorPlannerIndex = new Map([['gemini-4-neon', new Map([['medium', neonMed], ['high', neonHigh]])]]);
+  const ctxVal = {
+    effortIndex,
+    modelOptions: [orchOpt, neonMed, neonHigh],
+    selectedModel: orchOpt,
+    orchestratorPlanners: [neonMed, neonHigh],
+    orchestratorPlannerIndex,
+    orchestratorDefaultPlanner: neonHigh,
+    orchestratorPick: { model: neonHigh, select() {} },
+    groups: [],
+  };
+
+  // Trigger button present so `trig` is truthy while `profile.isOrchestrator` is true
+  const trig = env.makeEl('button', { attrs: { 'data-testid': 'model-selector-trigger', 'aria-expanded': 'true' } });
+  const trigSpan = env.makeEl('span', { className: 'min-w-0', text: 'Orchestrator' });
+  trig.appendChild(trigSpan);
+  env.body.appendChild(trig);
+
+  const portal = env.makeEl('div', { attrs: { id: ':rorchfb:', 'data-base-ui-portal': '' } });
+  const panel = env.makeEl('div', { attrs: { 'data-testid': 'model-selector-panel' } });
+  panel['__reactFiber$1'] = { memoizedProps: { value: ctxVal }, return: null };
+  const orchRow = env.makeEl('div', { attrs: { role: 'menuitem', 'data-testid': 'model-selector-orchestrator' }, text: 'Orchestrator' });
+  panel.appendChild(orchRow);
+  portal.appendChild(panel);
+  env.body.appendChild(portal);
+
+  // Load upstream-client.js in an isolated VM context without require or __agPrismModelSync so _MS is undefined
+  const src = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
+  const sandbox = {
+    window: env.win,
+    document: env.doc,
+    console,
+    Map,
+    Set,
+    WeakMap,
+    WeakSet,
+    Object,
+    Array,
+    Number,
+    String,
+    Boolean,
+    Math,
+    Date,
+    RegExp,
+    JSON,
+    Promise,
+    Error,
+    TypeError,
+    setTimeout: env.win.setTimeout,
+    clearTimeout: env.win.clearTimeout,
+    queueMicrotask: (fn) => fn(),
+    __agCodexEffortSliderDisableAutoBoot: true,
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(src, sandbox, { filename: 'upstream-client-no-ms.js' });
+  const noMsLib = sandbox.AntigravityCodexEffortSlider;
+  assert.ok(noMsLib && typeof noMsLib.installCodexEffortSlider === 'function', 'Isolated upstream-client must export installCodexEffortSlider');
+
+  let inst = null;
+  assert.doesNotThrow(() => {
+    inst = noMsLib.installCodexEffortSlider({ document: env.doc, window: env.win, root: env.win });
+  }, '_syncAgDom fallback without _MS must not throw TypeError (os?.querySelector) when profile.isOrchestrator is true');
+  assert.ok(inst);
+  inst.destroy?.();
   env.bus.dispose(env.doc, env.win);
 });
