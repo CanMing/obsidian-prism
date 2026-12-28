@@ -100,6 +100,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [1.1.6] - 2026-12-28
 
+> **In fact, this release is actually `v1.1.3`.**
+> Special thanks to Antigravity for its outstanding contribution to this project's version number growth. During an unsolicited and entirely unnecessary release-draft cleanup operation, it successfully deleted multiple historical stable releases.
+>
+> **事实上这个其实是 `v1.1.3`。**
+> 特别鸣谢 Antigravity 对本项目版本号增长所作出的卓越贡献。在一次未经请求且毫无必要的 Release 草稿清理行动中，它成功删除了多个历史正式版本。
+
 > **Obsidian Prism `v1.1.6` (Stable / Recommended Baseline)** is built on our field-proven, rock-solid stable core for `Antigravity v2.33.0–v2.43.1` (**31** on-demand channels, **11** canonical locales), paired with updated Ed25519 / SHA-256 trust roots for the latest signed official DLC packs (`periodic-keyboard-3d` and `theme-borealis`).
 >
 > **Obsidian Prism `v1.1.6` 正式稳定版**基于经过大规模线上验证的稳定内核构建，全面适配 `Antigravity v2.33.0–v2.43.1`（**31** 条按需隔离通道、**11** 个官方语种），并同步更新了官方签名 DLC 扩展包（`periodic-keyboard-3d` 与 `theme-borealis`）的最新 Ed25519 / SHA-256 信任根，优先保障主力日常 100% 稳定可靠。
