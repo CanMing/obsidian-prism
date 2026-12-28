@@ -27,7 +27,7 @@ var p = _EFF_LBL_I18N[_effLang(d, w)], i = p ? AG_EFFORT_ORDER.indexOf(s) : -1;
 return (i >= 0 && p[i]) || AG_EFFORT_LABELS[s] || String(k || "");
 }
 var AG_MODEL_LABEL_RE = /^(.*?)\s*[\(\uff08]([^()\uff08\uff09]+)[\)\uff09]\s*$/;
-var _AG_BARE_EFF_RE = /^(.*?)\s+((?:extra\s+high|xhigh|extra|ultra|max|high|medium|med|low|minimal|off)(?:\s+thinking)?|(?:超高|极高|極高|极致|極致|特高|很高|中等|高|中|低|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|不推理)(?:思考|推理|强度|強度)?)$/i;
+var _AG_BARE_EFF_RE = /^(.*?)\s+((?:extra\s+high|xhigh|extra|ultra|max|high|medium|med|low|minimal|off)(?:\s+thinking)?|(?:超高|极高|極高|极致|極致|特高|很高|中等|高|中|低|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|不推理|无|無)(?:思考|推理|强度|強度)?)$/i;
 var _AG_PURE_BRAND_RE = /^(?:(?:google|gemini|v?\d+(?:\.\d+)*)(?:[\s-]+|$))+$/i;
 var _AG_LBL_PFX_RE = /^(?:(?:select\s+model|选择模型|選擇模型)\s*[,，]\s*(?:current|当前|目前)\s*[:：]|(?:select\s+model|current|选择模型|選擇模型|当前|目前)\s*[:：])\s*/i;
 var _AG_LBL_TAIL_RE = /\s*[.。·•]\s*(?:applies\s+to|适用于|適用於).*$/i;

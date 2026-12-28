@@ -67,7 +67,7 @@
     return EFF_MAP[s] || EFF_MAP[s.replace(/(.+?)(?:思考|推理|强度|強度)$/, '$1')] || '';
   }
 
-  const BARE_LOC_RE = /^(.*?)\s+((?:extra\s+high|xhigh|extra|ultra|max|high|medium|med|low|minimal|off)(?:\s+thinking)?|(?:超高|极高|極高|极致|極致|特高|很高|中等|高|中|低|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|不推理)(?:思考|推理|强度|強度)?)$/i;
+  const BARE_LOC_RE = /^(.*?)\s+((?:extra\s+high|xhigh|extra|ultra|max|high|medium|med|low|minimal|off)(?:\s+thinking)?|(?:超高|极高|極高|极致|極致|特高|很高|中等|高|中|低|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|不推理|无|無)(?:思考|推理|强度|強度)?)$/i;
   const PURE_BRAND_RE = /^(?:(?:google|gemini|v?\d+(?:\.\d+)*)(?:[\s-]+|$))+$/i;
   function parseLocalizedModelLabel(raw) {
     const s = String(raw || '').trim().replace(/^(?:(?:select\s+model|选择模型|選擇模型)\s*[,，]\s*(?:current|当前|目前)\s*[:：]|(?:select\s+model|current|选择模型|選擇模型|当前|目前)\s*[:：])\s*/i, '').replace(/\s*[.。·•]\s*(?:applies\s+to|适用于|適用於).*$/i, '').trim();
