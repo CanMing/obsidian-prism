@@ -29,6 +29,7 @@
     "test": "node --max-old-space-size=1536 --test --test-concurrency=4 test/*.test.mjs test/gates/*.test.mjs",
     "test:gates": "node scripts/run-tests.mjs --gates",
     "test:fast": "node scripts/run-tests.mjs --fast",
+    "test:coverage": "node scripts/run-tests.mjs --fast --coverage",
     "version:check": "node scripts/bump-version.mjs --check",
     "compat:probe": "node scripts/probe-host-compat.mjs",
     "workbench": "node workbench/server.cjs",

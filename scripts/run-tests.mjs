@@ -66,6 +66,7 @@ export function buildTestPlan(argv = process.argv.slice(2), envOpts = {}) {
   const fastMode = !allMode && args.has('--fast');
   const gatesOnly = !allMode && args.has('--gates');
   const skipGates = !allMode && args.has('--no-gates');
+  const coverageMode = args.has('--coverage');
 
   const gateFiles = skipGates ? [] : collectTests(path.join(ROOT, 'test', 'gates'));
   const rootTestFiles = gatesOnly
@@ -85,15 +86,141 @@ export function buildTestPlan(argv = process.argv.slice(2), envOpts = {}) {
     fastMode,
     gatesOnly,
     skipGates,
+    coverageMode,
     stage1Concurrency: resolveStage1Concurrency(envOpts),
     stage1Files: [...gateFiles, ...stage1Root],
     stage2Files,
   };
 }
 
-function runStage(files, concurrency) {
+function normalizeLcovPath(rawPath, rootDir) {
+  const trimmed = String(rawPath || '').trim();
+  if (!trimmed) return '';
+  const abs = path.isAbsolute(trimmed) ? trimmed : path.resolve(rootDir, trimmed);
+  const rel = path.relative(rootDir, abs).replace(/\\/g, '/');
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return '';
+  if (rel.startsWith('test/') || rel.startsWith('node_modules/')) return '';
+  return rel;
+}
+
+function mergeLcovFiles(inputPaths, outputPath, rootDir = ROOT) {
+  const files = new Map();
+  const ensureRec = (sf) => {
+    let rec = files.get(sf);
+    if (!rec) {
+      rec = { fn: new Map(), fnda: new Map(), da: new Map(), brda: new Map() };
+      files.set(sf, rec);
+    }
+    return rec;
+  };
+
+  for (const inPath of inputPaths) {
+    if (!inPath || !fs.existsSync(inPath)) continue;
+    const text = fs.readFileSync(inPath, 'utf8');
+    let cur = null;
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (line.startsWith('SF:')) {
+        const rel = normalizeLcovPath(line.slice(3), rootDir);
+        cur = rel ? ensureRec(rel) : null;
+      } else if (line === 'end_of_record') {
+        cur = null;
+      } else if (!cur) {
+        continue;
+      } else if (line.startsWith('FN:')) {
+        const rest = line.slice(3);
+        const comma = rest.indexOf(',');
+        if (comma > 0) {
+          const ln = Number(rest.slice(0, comma));
+          const name = rest.slice(comma + 1);
+          if (Number.isFinite(ln) && name && !cur.fn.has(name)) cur.fn.set(name, ln);
+        }
+      } else if (line.startsWith('FNDA:')) {
+        const rest = line.slice(5);
+        const comma = rest.indexOf(',');
+        if (comma > 0) {
+          const hits = Number(rest.slice(0, comma)) || 0;
+          const name = rest.slice(comma + 1);
+          if (name) cur.fnda.set(name, (cur.fnda.get(name) || 0) + hits);
+        }
+      } else if (line.startsWith('DA:')) {
+        const parts = line.slice(3).split(',');
+        const ln = Number(parts[0]);
+        const hits = Number(parts[1]) || 0;
+        if (Number.isFinite(ln)) cur.da.set(ln, (cur.da.get(ln) || 0) + hits);
+      } else if (line.startsWith('BRDA:')) {
+        const parts = line.slice(5).split(',');
+        if (parts.length >= 4) {
+          const key = `${parts[0]},${parts[1]},${parts[2]}`;
+          const prev = cur.brda.get(key);
+          const val = parts[3] === '-' ? null : (Number(parts[3]) || 0);
+          if (val === null) {
+            if (prev === undefined) cur.brda.set(key, null);
+          } else {
+            cur.brda.set(key, (typeof prev === 'number' ? prev : 0) + val);
+          }
+        }
+      }
+    }
+  }
+
+  let totalLF = 0;
+  let totalLH = 0;
+  const outLines = [];
+  for (const sf of [...files.keys()].sort()) {
+    const rec = files.get(sf);
+    outLines.push('TN:');
+    outLines.push(`SF:${sf}`);
+    for (const [name, ln] of [...rec.fn.entries()].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1))) {
+      outLines.push(`FN:${ln},${name}`);
+    }
+    let fnh = 0;
+    for (const [name, hits] of [...rec.fnda.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+      if (hits > 0) fnh += 1;
+      outLines.push(`FNDA:${hits},${name}`);
+    }
+    outLines.push(`FNF:${rec.fn.size}`);
+    outLines.push(`FNH:${fnh}`);
+    let brh = 0;
+    for (const [key, val] of rec.brda.entries()) {
+      if (typeof val === 'number' && val > 0) brh += 1;
+      outLines.push(`BRDA:${key},${val === null ? '-' : val}`);
+    }
+    outLines.push(`BRF:${rec.brda.size}`);
+    outLines.push(`BRH:${brh}`);
+    let lh = 0;
+    for (const [ln, hits] of [...rec.da.entries()].sort((a, b) => a[0] - b[0])) {
+      if (hits > 0) lh += 1;
+      outLines.push(`DA:${ln},${hits}`);
+    }
+    totalLF += rec.da.size;
+    totalLH += lh;
+    outLines.push(`LF:${rec.da.size}`);
+    outLines.push(`LH:${lh}`);
+    outLines.push('end_of_record');
+  }
+
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, `${outLines.join('\n')}${outLines.length ? '\n' : ''}`, 'utf8');
+  return { fileCount: files.size, totalLF, totalLH };
+}
+
+function runStage(files, concurrency, lcovOutPath = '') {
   if (files.length === 0) return 0;
-  const res = spawnSync(process.execPath, ['--max-old-space-size=1536', '--test', `--test-concurrency=${concurrency}`, ...files], {
+  const nodeArgs = ['--max-old-space-size=1536', '--test', `--test-concurrency=${concurrency}`];
+  if (lcovOutPath) {
+    fs.mkdirSync(path.dirname(lcovOutPath), { recursive: true });
+    nodeArgs.push(
+      '--experimental-test-coverage',
+      '--test-reporter=spec',
+      '--test-reporter-destination=stdout',
+      '--test-reporter=lcov',
+      `--test-reporter-destination=${lcovOutPath}`
+    );
+  }
+  nodeArgs.push(...files);
+  const res = spawnSync(process.execPath, nodeArgs, {
     cwd: ROOT,
     stdio: 'inherit',
   });
@@ -112,9 +239,24 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     process.exit(0);
   }
 
-  const s1 = runStage(plan.stage1Files, plan.stage1Concurrency);
+  const covDir = path.join(ROOT, 'coverage');
+  const s1Lcov = plan.coverageMode && plan.stage1Files.length > 0 ? path.join(covDir, 'lcov-stage1.info') : '';
+  const s2Lcov = plan.coverageMode && plan.stage2Files.length > 0 ? path.join(covDir, 'lcov-stage2.info') : '';
+
+  const s1 = runStage(plan.stage1Files, plan.stage1Concurrency, s1Lcov);
   if (s1 !== 0) process.exit(s1);
 
-  const s2 = runStage(plan.stage2Files, 1);
+  const s2 = runStage(plan.stage2Files, 1, s2Lcov);
+  if (plan.coverageMode) {
+    const mergedPath = path.join(covDir, 'lcov.info');
+    const summary = mergeLcovFiles([s1Lcov, s2Lcov].filter(Boolean), mergedPath, ROOT);
+    for (const tmp of [s1Lcov, s2Lcov]) {
+      if (tmp && fs.existsSync(tmp)) {
+        try { fs.unlinkSync(tmp); } catch {}
+      }
+    }
+    const pct = summary.totalLF > 0 ? ((100 * summary.totalLH) / summary.totalLF).toFixed(1) : '0.0';
+    console.log(`[coverage] Wrote coverage/lcov.info (${summary.fileCount} files, ${summary.totalLH}/${summary.totalLF} lines = ${pct}%)`);
+  }
   process.exit(s2);
 }

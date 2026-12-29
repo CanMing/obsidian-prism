@@ -24,6 +24,7 @@ const {
   applyModulePoolReplacements,
 } = require('../compiler/js-string-pool.cjs');
 const { packDeflateBase91Expr } = require('../compiler/pack-deflate-b91.cjs');
+const { packChannelSourceWithB91 } = require('../compiler/channel-b91-pack.cjs');
 const { CHANNEL_MAIN_FRAME_HOST_GUARD } = require('./host-guard.cjs');
 const { tagChannelExpressionHash } = require('./channel-spec.cjs');
 const { buildMascotStageBundleExpression } = require('./builders-prism-dock.cjs');
@@ -482,7 +483,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     ];
     const absPaths = rels.map((rel) => path.join(rootDir, ...rel.split('/')));
     if (absPaths.some((p) => !fs.existsSync(p))) return { sig: '', minRuntime: '', codeHash: '' };
-    const sig = absPaths.map((p) => getFileSig(p)).join('|');
+    const sig = `v2|${absPaths.map((p) => getFileSig(p)).join('|')}`;
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('projectPartitions');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) return curMem;
@@ -494,7 +495,14 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       opts,
       compileFn: () => {
         const rawBody = absPaths.map((p) => fs.readFileSync(p, 'utf8')).join(';\n');
-        const minBody = minifySingleSource(rawBody, { allowMemberProps: true });
+        const baselineBody = minifySingleSource(rawBody, { allowMemberProps: true });
+        const minBody = packChannelSourceWithB91(rawBody, {
+          baseline: baselineBody,
+          allowMemberProps: true,
+          sharedGlobal: true,
+          memLevel: 6,
+          filename: 'project-partitions-bundle.js',
+        });
         const wTpl = `(() => {try{${CHANNEL_MAIN_FRAME_HOST_GUARD}
 const D=document,W=window,T=(f)=>{try{return f();}catch{}},gP=(k)=>W[k]||globalThis[k],P='__agPrismProjectPartitions',PK=P+'Pending';
 const clr=()=>{T(()=>gP(PK)?.());T(()=>gP(P)?.destroy?.());T(()=>D.documentElement?.removeAttribute?.('data-ag-prism-project-partitions'));for(const id of['ag-prism-project-partitions-css','ag-prism-part-hide-css','ag-prism-partitions-dnd-css'])T(()=>D.getElementById?.(id)?.remove?.());T(()=>D.querySelectorAll?.('.ag-pp-drop-line,.ag-pp-drag-ghost,.ag-pp-sec-expall,.ag-pp-sec-addproj')?.forEach?.((n)=>n.remove?.()));for(const k of[P,P+'Factory',P+'Ui',P+'Host',P+'I18n',P+'Icons','__agPrismPartitionsDnd',PK]){T(()=>{delete W[k];});T(()=>{delete globalThis[k];});}};
