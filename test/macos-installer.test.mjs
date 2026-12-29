@@ -1269,6 +1269,12 @@ test('macOS Cold-start event-driven Launch Guard (default-on with opt-out): Laun
   assert.equal(launchGuardSwift.includes('SIGKILL'), false, 'LaunchGuard must never use SIGKILL');
   assert.equal(launchGuardSwift.includes('app.asar'), false, 'LaunchGuard must never touch app.asar');
 
+  assert.match(launchGuardSwift, /guard let started = app\.launchDate/);
+  assert.match(launchGuardSwift, /reserveSilentAttempt\(in: baseDir, at: now\)/);
+  assert.match(cdpSwift, /if abortIfStillAlive && !quitSent \{ return false \}/);
+  assert.match(cdpSwift, /if !aliveFamilyPids\.isEmpty && !abortIfStillAlive/);
+  assert.match(cdpSwift, /if abortIfStillAlive && !isCurrentBareInstance\(host\)/);
+
   // 3) CdpClient.swift fail-closed abortIfStillAlive & native-quit first before AppleScript fallback
   assert.ok(cdpSwift.includes('abortIfStillAlive: Bool = false'), 'relaunchAntigravityWithCdp supports fail-closed abortIfStillAlive for silent relaunch');
   assert.ok(cdpSwift.includes('requestNativeGracefulQuit(pid: host.pid)'), 'relaunchAntigravityWithCdp tries native NSRunningApplication.terminate() first');
@@ -1333,9 +1339,9 @@ test('macOS Watcher process queries route all stdout captures through CdpHelper.
   assert.equal((launchGuardSwift.match(/\bPipe\(\)/g) || []).length, 0, 'LaunchGuard.swift must have 0 raw Pipe() allocations');
   assert.equal((watcherSwift.match(/\bPipe\(\)/g) || []).length, 0, 'Watcher/main.swift must have 0 raw Pipe() allocations');
 
-  // 3) All 8 subprocess output queries route through CdpHelper.readProcessOutput
+  // 3) All 7 subprocess output queries route through CdpHelper.readProcessOutput
   assert.equal((cdpSwift.match(/CdpHelper\.readProcessOutput\(/g) || []).length, 5, 'CdpClient.swift must route all 5 queries through CdpHelper.readProcessOutput');
-  assert.equal((launchGuardSwift.match(/CdpHelper\.readProcessOutput\(/g) || []).length, 2, 'LaunchGuard.swift must route both ps queries through CdpHelper.readProcessOutput');
+  assert.equal((launchGuardSwift.match(/CdpHelper\.readProcessOutput\(/g) || []).length, 1, 'LaunchGuard.swift must route the remaining ps query through CdpHelper.readProcessOutput');
   assert.equal((watcherSwift.match(/CdpHelper\.readProcessOutput\(/g) || []).length, 1, 'Watcher/main.swift must route ps query through CdpHelper.readProcessOutput');
 });
 

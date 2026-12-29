@@ -2991,7 +2991,7 @@ test('revealInFolder retires host revealInFilePicker bomb, distinguishes REMOTE_
   }
 });
 
-test('discoverWorkspaceRoot refreshes workspaceRoot across in-place workspace switches and preserves last known root during transient unmounts', () => {
+test('discoverWorkspaceRoot refreshes workspaceRoot across in-place workspace switches and preserves last known root during transient unmounts', async () => {
   const { window, document } = createFakeDomEnvironment();
   const composerA = document.createElement('div');
   composerA.setAttribute('data-testid', 'agent-input-box');
@@ -3038,6 +3038,13 @@ test('discoverWorkspaceRoot refreshes workspaceRoot across in-place workspace sw
       'C:/Users/alice/.gemini/antigravity/workspace/proj-b',
       'transient composer unmount falls back to last discovered workspaceRoot'
     );
+    const a = 'file:///C:/proj-a', b = 'file:///C:/proj-b';
+    const state = { vcsWorkspaceState: { byWorkspaceUri: { [a]: {}, [b]: {} } }, settingsScreen: { selectedWorkspaceUri: b } };
+    document.body.__reactContainer$roots = { memoizedProps: { store: { dispatch() {}, getState: () => state } } };
+    assert.equal(client.getState().workspaceRoot.replace(/\\/g, '/'), 'C:/proj-b');
+    state.settingsScreen.selectedWorkspaceUri = '';
+    assert.equal(client.getState().workspaceRoot, '');
+    assert.equal(await client.openFile('notes.md'), false);
   } finally {
     client.destroy();
   }

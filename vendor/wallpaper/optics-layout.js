@@ -105,9 +105,6 @@
     const convView = q('[data-testid="conversation-view"]');
     const convScroll = q('[data-testid="autoscroll-viewport"]');
     const convInput = q('[data-testid="agent-input-box"]');
-    const mainBodyEl = q('[data-main-content-body]');
-    const mainScrollEl = mainBodyEl && typeof mainBodyEl.querySelector === 'function' ? mainBodyEl.querySelector('[data-testid="autoscroll-viewport"]') : null;
-    const mainEmbedEl = mainBodyEl && typeof mainBodyEl.querySelector === 'function' ? mainBodyEl.querySelector('iframe,webview') : null;
     const homeMarkerEl = q('.agy-home') || q('[data-ag-cs-home-studio]') || q('[data-testid="home-greeting"]');
     const sidePanelEl = q('[data-side-panel-body]');
     const auxTargetEl = auxSplit.last || sidePanelEl;
@@ -137,8 +134,6 @@
     const convViewRect = convView && !convView.hidden && convView.style?.display !== 'none' ? readRect(convView) : null;
     const convScrollRect = convScroll && !convScroll.hidden && convScroll.style?.display !== 'none' ? readRect(convScroll) : null;
     const convInputRect = convInput && !convInput.hidden && convInput.style?.display !== 'none' ? readRect(convInput) : null;
-    const mainScrollRect = mainScrollEl && !mainScrollEl.hidden && mainScrollEl.style?.display !== 'none' ? readRect(mainScrollEl) : null;
-    const mainEmbedRect = mainEmbedEl && !mainEmbedEl.hidden && mainEmbedEl.style?.display !== 'none' ? readRect(mainEmbedEl) : null;
     const homeMarkerRect = homeMarkerEl && !homeMarkerEl.hidden && homeMarkerEl.style?.display !== 'none' ? readRect(homeMarkerEl) : null;
     const auxTargetRect = readRect(auxTargetEl);
     const sbFirstRect = readRect(sbFirstEl);
@@ -150,6 +145,16 @@
       if (!el || el.hidden || el.style?.display === 'none') return false;
       return !r || (r.width > 40 && r.height > 40);
     };
+
+    const visibleNodes = (parent, selector) => {
+      const nodes = parent?.querySelectorAll?.(selector);
+      const candidates = nodes ? [...nodes] : [parent?.querySelector?.(selector)];
+      return candidates.filter(el => el && !el.hidden && el.style?.display !== 'none' && isVisibleWithRect(el, readRect(el)));
+    };
+    const mainBodyEl = visibleNodes(doc, '[data-main-content-body]')[0];
+    const mainScrolls = visibleNodes(mainBodyEl, '[data-testid="autoscroll-viewport"]');
+    const mainNoBleed = Boolean(mainBodyEl && (!mainScrolls.length ||
+      visibleNodes(mainBodyEl, 'iframe,webview').some(embed => !mainScrolls.some(view => view.contains?.(embed)))));
 
     // Phase 2 (Pure Geometry Computation)
     const pathname = String((win && win.location && win.location.pathname) || '');
@@ -165,13 +170,6 @@
     if (!hasConvView && (isVisibleWithRect(homeMarkerEl, homeMarkerRect) || homeModeAttr)) {
       scene = 'home';
     }
-    const hasMainScroll = isVisibleWithRect(mainScrollEl, mainScrollRect);
-    const hasMainEmbed = Boolean(
-      isVisibleWithRect(mainEmbedEl, mainEmbedRect) &&
-        !(mainScrollEl && hasMainScroll && typeof mainScrollEl.contains === 'function' && mainScrollEl.contains(mainEmbedEl))
-    );
-    const mainNoBleed = Boolean(hasMainEmbed || (mainBodyEl && !hasMainScroll));
-
     const auxRightOpen = Boolean(
       auxTargetRect &&
         auxTargetRect.width > 40 &&

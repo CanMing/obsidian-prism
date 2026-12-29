@@ -514,17 +514,21 @@ test('Stored usage drives grouped favorite, stable stacks, tier focus, Show more
   assert.equal(neon.getAttribute('aria-expanded'), 'true');
   assert.match(neon.textContent, /600 in · 200 out · 54% Cache/);
   assert.match(get('focus-bar').textContent, /800 · 44\.4%/);
+  neon.nextSibling.children[0].click();
+  ctl.renderHomePanel(true);
+  assert.match(get('focus-bar').textContent, /Gemini Neon · High/);
+  const restoredNeon = home.querySelector('.ag-cs-home-model[data-model-id="Gemini Neon"]');
   get('models-wrap').click();
   assert.equal(doc.listenerCount('keydown'), 0);
   get('models-more').click();
-  assert.equal(neon.hidden, true);
+  assert.equal(restoredNeon.hidden, true);
   const hiddenSegment = home.querySelector('.ag-cs-home-chart-seg[data-model-id="Gemini Neon"]');
   hiddenSegment.click();
-  assert.equal(neon.hidden, false);
-  assert.equal(neon.getAttribute('aria-expanded'), 'true');
+  assert.equal(restoredNeon.hidden, false);
+  assert.equal(restoredNeon.getAttribute('aria-expanded'), 'true');
   assert.equal(hiddenSegment.getAttribute('data-ag-ramp'), '1');
   get('focus-reset').click();
-  assert.equal(neon.getAttribute('aria-expanded'), 'false');
+  assert.equal(restoredNeon.getAttribute('aria-expanded'), 'false');
   assert.equal(doc.listenerCount('keydown'), 0);
 });
 

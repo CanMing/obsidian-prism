@@ -57,7 +57,7 @@ export function resolveStage1Concurrency({ platform = process.platform, arch = p
     ? cpus
     : (typeof os.availableParallelism === 'function' ? os.availableParallelism() : 4);
   const cap = platform === 'darwin' && arch === 'x64' ? 2 : 4;
-  return Math.min(cap, Math.max(2, count));
+  return Math.min(cap, Math.max(1, count));
 }
 
 export function buildTestPlan(argv = process.argv.slice(2), envOpts = {}) {
@@ -103,7 +103,7 @@ function normalizeLcovPath(rawPath, rootDir) {
   return rel;
 }
 
-function mergeLcovFiles(inputPaths, outputPath, rootDir = ROOT) {
+export function mergeLcovFiles(inputPaths, outputPath, rootDir = ROOT) {
   const files = new Map();
   const ensureRec = (sf) => {
     let rec = files.get(sf);
@@ -118,10 +118,12 @@ function mergeLcovFiles(inputPaths, outputPath, rootDir = ROOT) {
     if (!inPath || !fs.existsSync(inPath)) continue;
     const text = fs.readFileSync(inPath, 'utf8');
     let cur = null;
+    const definitions = new Map();
     for (const rawLine of text.split(/\r?\n/)) {
       const line = rawLine.trim();
       if (!line) continue;
       if (line.startsWith('SF:')) {
+        definitions.clear();
         const rel = normalizeLcovPath(line.slice(3), rootDir);
         cur = rel ? ensureRec(rel) : null;
       } else if (line === 'end_of_record') {
@@ -134,7 +136,16 @@ function mergeLcovFiles(inputPaths, outputPath, rootDir = ROOT) {
         if (comma > 0) {
           const ln = Number(rest.slice(0, comma));
           const name = rest.slice(comma + 1);
-          if (Number.isFinite(ln) && name && !cur.fn.has(name)) cur.fn.set(name, ln);
+          // Node emits one FNDA per definition in source order, including
+          // repeated names in nested scopes. Keep each occurrence across stages.
+          if (!Number.isSafeInteger(ln) || ln < 1 || !name) continue;
+          if (!definitions.has(name)) definitions.set(name, { keys: [], next: 0, counts: new Map() });
+          const group = definitions.get(name);
+          const ordinal = (group.counts.get(ln) || 0) + 1;
+          group.counts.set(ln, ordinal);
+          const key = JSON.stringify([name, ln, ordinal]);
+          group.keys.push(key);
+          if (!cur.fn.has(key)) cur.fn.set(key, { name, ln, ordinal });
         }
       } else if (line.startsWith('FNDA:')) {
         const rest = line.slice(5);
@@ -142,7 +153,9 @@ function mergeLcovFiles(inputPaths, outputPath, rootDir = ROOT) {
         if (comma > 0) {
           const hits = Number(rest.slice(0, comma)) || 0;
           const name = rest.slice(comma + 1);
-          if (name) cur.fnda.set(name, (cur.fnda.get(name) || 0) + hits);
+          const group = definitions.get(name);
+          const key = group?.keys[group.next++];
+          if (key) cur.fnda.set(key, (cur.fnda.get(key) || 0) + hits);
         }
       } else if (line.startsWith('DA:')) {
         const parts = line.slice(3).split(',');
@@ -172,14 +185,19 @@ function mergeLcovFiles(inputPaths, outputPath, rootDir = ROOT) {
     const rec = files.get(sf);
     outLines.push('TN:');
     outLines.push(`SF:${sf}`);
-    for (const [name, ln] of [...rec.fn.entries()].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1))) {
-      outLines.push(`FN:${ln},${name}`);
-    }
+    const names = new Map();
+    for (const { name } of rec.fn.values()) names.set(name, (names.get(name) || 0) + 1);
+    const functions = [...rec.fn.entries()].sort((a, b) => a[1].ln - b[1].ln || a[1].ordinal - b[1].ordinal);
+    const hitsByName = [];
     let fnh = 0;
-    for (const [name, hits] of [...rec.fnda.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    for (const [key, { name, ln, ordinal }] of functions) {
+      const label = names.get(name) === 1 ? name : name + '@' + ln + '.' + ordinal;
+      outLines.push('FN:' + ln + ',' + label);
+      const hits = rec.fnda.get(key) || 0;
       if (hits > 0) fnh += 1;
-      outLines.push(`FNDA:${hits},${name}`);
+      hitsByName.push('FNDA:' + hits + ',' + label);
     }
+    outLines.push(...hitsByName);
     outLines.push(`FNF:${rec.fn.size}`);
     outLines.push(`FNH:${fnh}`);
     let brh = 0;

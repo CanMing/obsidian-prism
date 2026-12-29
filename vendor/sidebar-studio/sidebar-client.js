@@ -685,7 +685,9 @@
             const pathname = host.router?.state?.location?.pathname || '';
             if (pathname && pathname !== lastNavigatedRoute) {
               lastNavigatedRoute = pathname;
-              if (snapshot.activeMode === 'code' && (pathname === '/' || pathname.startsWith('/c/')) && snapshot.currentView !== pathname) {
+              // currentView can be '/' while a draft is waiting for the next catalog.
+              const recorded = snapshot.modeLastView?.code ?? snapshot.currentView;
+              if (snapshot.activeMode === 'code' && (pathname === '/' || pathname.startsWith('/c/')) && recorded !== pathname) {
                 const cidMatch = pathname.match(/^\/c\/([^/?#]+)/);
                 if (cidMatch) {
                   let cid = '';
@@ -695,7 +697,13 @@
                     void syncCatalogNow();
                   }
                 }
-                void callDaemonRpc('navigate', { mode: 'code', view: pathname, navRev: snapshot.navRev, source: 'host-route' });
+                const syncRoute = () => callDaemonRpc('navigate', { mode: 'code', view: pathname, navRev: snapshot.navRev, source: 'host-route' });
+                void syncRoute().then(async result => {
+                  if (result?.error?.code !== 'STALE_NAVIGATION' || destroyed) return;
+                  if (!result.snapshot) await callDaemonRpc('get-state', {});
+                  if (!destroyed && snapshot?.activeMode === 'code' && host.router?.state?.location?.pathname === pathname &&
+                      (snapshot.modeLastView?.code ?? snapshot.currentView) !== pathname) await syncRoute();
+                }).catch(() => { if (lastNavigatedRoute === pathname) lastNavigatedRoute = ''; });
               }
             }
             renderChatHome();

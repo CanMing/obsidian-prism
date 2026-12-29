@@ -853,6 +853,8 @@ test('Omni path security guards malformed file:// URIs, sensitive-path-rules.jso
     ? `file:///${safeFile.replace(/\\/g, '/')}#L2-L4`
     : `file://${safeFile}#L2-L4`;
   const parsedValid = parseRawPathInput(fileUri);
+  assert.equal(parseRawPathInput(path.join(tmpDir, 'literal%20name.md')).cleanPath, path.join(tmpDir, 'literal%20name.md'));
+  assert.equal(parseRawPathInput(fileUri.replace('notes.md', 'literal%2520name.md')).cleanPath, path.join(tmpDir, 'literal%20name.md'));
   assert.equal(parsedValid.cleanPath, safeFile);
   assert.equal(parsedValid.lineStart, 2);
   assert.equal(parsedValid.lineEnd, 4);
@@ -1021,5 +1023,28 @@ test('Omni path security guards malformed file:// URIs, sensitive-path-rules.jso
     const revSym = await secServer.handleRpcAction('revealInFolder', { path: innerLink });
     assert.equal(revSym.ok, false);
     assert.equal(revSym.code, 'SYMLINK_BLOCKED');
+  }
+});
+
+test('cancelled preview releases the descriptor before asynchronous open/stat handoff', async t => {
+  const { EventEmitter } = await import('node:events');
+  const server = new OmniServer();
+  const realTarget = path.resolve('CHANGELOG.md');
+  const stat = fs.statSync(realTarget);
+  const open = fs.promises.open;
+  let phase, res, handle;
+  t.mock.method(fs.promises, 'open', async (...args) => {
+    handle = await open(...args);
+    const originalStat = handle.stat.bind(handle);
+    const cancel = () => { res.destroyed = true; res.emit('close'); };
+    if (phase === 'open') cancel();
+    else handle.stat = async () => { const result = await originalStat(); cancel(); return result; };
+    return handle;
+  });
+  for (phase of ['open', 'stat']) {
+    const req = Object.assign(new EventEmitter(), { headers: {}, method: 'GET' });
+    res = Object.assign(new EventEmitter(), { writeHead() { assert.fail('already closed'); } });
+    await server._serveFileStream(req, res, realTarget, { resolved: { realTarget, stat } });
+    assert.equal(handle.fd, -1);
   }
 });

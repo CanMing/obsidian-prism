@@ -285,7 +285,7 @@
     let enabled = true;
     let linkTarget = 'builtin';
     let serverMeta = null;
-    let cachedWorkspaceRoot = '';
+    let cachedWorkspaceRoot = '', workspaceRoute = '';
     let mounted = false;
     let destroyed = false;
 
@@ -742,6 +742,8 @@
     }
 
     function discoverWorkspaceRoot() {
+      const route = W?.location?.pathname || '';
+      if (route !== workspaceRoute) { workspaceRoute = route; cachedWorkspaceRoot = ''; }
       if (!D) return cachedWorkspaceRoot;
       let found = '';
       try {
@@ -759,12 +761,12 @@
         }
         if (!found) {
           const st = discoverHostBridge().reduxStore?.getState?.();
-          const firstUri = st?.vcsWorkspaceState?.byWorkspaceUri && Object.keys(st.vcsWorkspaceState.byWorkspaceUri)[0];
-          if (firstUri) found = parseFileUriToPath(firstUri).filePath || '';
-          if (!found) {
-            const selUri = st?.settingsScreen?.selectedWorkspaceUri;
-            if (typeof selUri === 'string' && selUri) found = parseFileUriToPath(selUri).filePath || '';
-          }
+          const roots = Object.keys(st?.vcsWorkspaceState?.byWorkspaceUri || {});
+          const selected = st?.settingsScreen?.selectedWorkspaceUri;
+          const active = typeof selected === 'string' && selected && (!roots.length || roots.includes(selected))
+            ? selected : roots.length === 1 ? roots[0] : '';
+          if (!active && roots.length > 1) return (cachedWorkspaceRoot = '');
+          if (active) found = parseFileUriToPath(active).filePath || '';
         }
       } catch (_) {}
       if (found) cachedWorkspaceRoot = found;
@@ -1058,6 +1060,7 @@
       const isInlineMermaid = opts.kind === 'mermaid' && !finalPath;
       if (finalPath && !isInlineMermaid && !/^[A-Za-z]:[\\/]/.test(finalPath) && !finalPath.startsWith('/')) {
         const wsHint = discoverWorkspaceRoot();
+        if (!wsHint) return false;
         const res = await callOmniRpc('resolvePath', { rawPath: finalPath, workspaceHint: wsHint });
         if (res?.ok && res.absPath) finalPath = res.absPath;
         else if (wsHint) finalPath = normalizeSlashes(wsHint).replace(/\/$/, '') + '/' + finalPath.replace(/^\.\//, '');

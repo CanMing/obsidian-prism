@@ -482,9 +482,9 @@ export function parseRawPathInput(rawInput, workspaceHint = '') {
     if (hasDotDotSegment(raw)) {
       return { cleanPath: '', blockedUnc: false, lineStart, lineEnd, col: null };
     }
-    try {
-      if (/%[0-9A-Fa-f]{2}/.test(raw)) raw = decodeURIComponent(raw);
-    } catch {
+    // Native paths arrive already decoded by the caller. Preserve literal percent
+    // sequences in filenames while still rejecting ambiguous structural escapes.
+    if (/%(?:2f|5c|0[0-9a-f]|1[0-9a-f]|7f)/i.test(raw) || hasDotDotSegment(raw.replace(/%2e/ig, '.'))) {
       return { cleanPath: '', blockedUnc: false, lineStart, lineEnd, col: null };
     }
   }

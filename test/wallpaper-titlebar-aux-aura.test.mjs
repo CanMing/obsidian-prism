@@ -790,6 +790,15 @@ test('10. Issue #578: Wallpaper Clear surface disables -40px bleed via data-ag-w
   ]);
   assert.equal(opticsLayout.measureLayoutMetrics(inlineWidgetConv.doc, { innerWidth: 1440, innerHeight: 900 }).mainNoBleed, false);
 
+  const hidden = Object.assign(mkNode('iframe'), { hidden: true });
+  const outside = mkNode('webview');
+  const viewport = inlineWidgetConv.mainBody.children[0];
+  inlineWidgetConv.mainBody.querySelectorAll = sel => sel === 'iframe,webview'
+    ? [hidden, viewport.children[0], outside] : [viewport];
+  assert.equal(opticsLayout.measureLayoutMetrics(inlineWidgetConv.doc, {}).mainNoBleed, true);
+  outside.hidden = true;
+  assert.equal(opticsLayout.measureLayoutMetrics(inlineWidgetConv.doc, {}).mainNoBleed, false);
+
   // 3) End-to-end wallpaper client syncs data-ag-wp-no-bleed="1" in Dark & Light modes and cleans up cleanly
   const { doc, win } = createSettingsMiniDom();
   const mainBody = doc.createElement('div');

@@ -719,11 +719,15 @@
         reset();
       }
     };
-
     return { onEnter, onOver, onOut, onMove, onLeave, onPointerDown, onKeyDown, syncOpen, reset, destroy: reset };
   }
-
   const orchTintMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+  const originalTint = new WeakMap();
+  const rememberTint = (el) => {
+    if (originalTint.has(el)) return;
+    const { color, opacity, fontWeight } = el.style;
+    originalTint.set(el, { color, opacity, fontWeight, marker: getAttr(el, 'data-ces-part') });
+  };
   const setEffStyle = (el, col) => {
     const st = el?.style;
     if (!st) return;
@@ -741,7 +745,13 @@
   const clearOrchTint = (doc) => {
     dropOrchL1(doc, doc && orchTintMap?.get(doc));
     for (const b of doc?.querySelectorAll?.('[data-ces-part="orch-effort"]') || []) b.remove();
-    for (const sp of doc?.querySelectorAll?.('[data-ces-part="orch-l2-effort"]') || []) { setEffStyle(sp, ''); sp.removeAttribute?.('data-ces-part'); }
+    for (const sp of doc?.querySelectorAll?.('[data-ces-part="orch-l2-effort"]') || []) {
+      const old = originalTint.get(sp);
+      if (!old) continue;
+      for (const key of ['color', 'opacity', 'fontWeight']) if (sp.style[key] === old.applied[key]) sp.style[key] = old[key] || '';
+      if (old.marker == null) sp.removeAttribute?.('data-ces-part'); else sp.setAttribute('data-ces-part', old.marker);
+      originalTint.delete(sp);
+    }
   };
   const tintOrchL1 = (doc, oRow, h) => {
     const om = oRow?.querySelector?.('[data-testid="model-selector-orchestrator-model"]'), t = om?.childNodes?.length === 1 && om.firstChild;
@@ -770,30 +780,20 @@
       if (sp.children?.length || getAttr(sp, 'data-ces-has-icon') === '1' || !ch || Array.prototype.indexOf.call(ch, sp) <= 0) continue;
       const eff = h.norm(sp.textContent);
       if (!eff || h.order.indexOf(eff) < 0) continue;
+      if (!sp.style) continue;
+      rememberTint(sp);
       sp.setAttribute('data-ces-part', 'orch-l2-effort');
       setEffStyle(sp, h.color(base, eff, false));
+      const { color, opacity, fontWeight } = sp.style;
+      originalTint.get(sp).applied = { color, opacity, fontWeight };
       return;
     }
   };
 
   return {
-    isPanelOpenCandidate,
-    findOpenPanel,
-    readScope,
-    areLinkedTriggers,
-    resolveActiveTrigger,
-    syncTriggerBtnVisual,
-    syncAllVisibleTriggers,
-    observeMultiSeats,
-    findPanelShell,
-    syncPanelShell,
-    hasVisibleNestedSubmenu,
-    releasePanelInertLock,
-    closeSubmenuStore,
-    dismissNestedSubmenu,
-    createUsageHoverGuard,
-    clearOrchTint,
-    tintOrchL1,
-    tintOrchL2,
+    isPanelOpenCandidate, findOpenPanel, readScope, areLinkedTriggers, resolveActiveTrigger,
+    syncTriggerBtnVisual, syncAllVisibleTriggers, observeMultiSeats, findPanelShell, syncPanelShell,
+    hasVisibleNestedSubmenu, releasePanelInertLock, closeSubmenuStore, dismissNestedSubmenu,
+    createUsageHoverGuard, clearOrchTint, tintOrchL1, tintOrchL2,
   };
 });

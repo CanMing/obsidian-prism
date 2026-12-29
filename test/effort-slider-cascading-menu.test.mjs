@@ -815,6 +815,8 @@ test('Orchestrator L1 row and L2 submenu tint localized effort labels and restor
   };
   const neon = mkL2('Gemini Neon', '中');
   const claude = mkL2('Claude Opus 5.5', 'High');
+  Object.assign(claude.eff.style, { color: 'navy', opacity: '0.7', fontWeight: '400' });
+  claude.eff.setAttribute('data-ces-part', 'original');
 
   env.body.appendChild(panel);
   env.body.appendChild(l2Menu);
@@ -857,7 +859,10 @@ test('Orchestrator L1 row and L2 submenu tint localized effort labels and restor
     assert.equal(l1Row.querySelectorAll('[data-ces-part="orch-effort"]').length, 0);
     assert.equal(neon.eff.hasAttribute('data-ces-part'), false);
     assert.equal(neon.eff.style.color, '');
-    assert.equal(claude.eff.style.color, '');
+    assert.equal(claude.eff.style.color, 'navy');
+    assert.equal(claude.eff.style.opacity, '0.7');
+    assert.equal(claude.eff.style.fontWeight, '400');
+    assert.equal(claude.eff.getAttribute('data-ces-part'), 'original');
   } finally {
     ctl.destroy();
     env.bus.dispose(env.doc, env.win);

@@ -184,7 +184,7 @@ ru|Фокус|Сбросить вид|Размышление|Макс.|Ульт�
   };
 
   const renderModelsView = ({
-    panel, doc, data, ui, fb, lang, modelsExpanded, focusedModelId, emptyModelsText, mk, sp, dv, bt, ap, mkSv,
+    panel, doc, data, ui, fb, lang, modelsExpanded, focusedModelId, focusedTier, emptyModelsText, mk, sp, dv, bt, ap, mkSv,
     onToggleExpanded, onFocusChange, fmtTok, fmtD, fmt, usageCore, runGuardedMut, isDestroyed,
   }) => {
     const HC = 'ag-cs-home-', chart = HC + 'chart-', model = HC + 'model';
@@ -245,7 +245,7 @@ ru|Фокус|Сбросить вид|Размышление|Макс.|Ульт�
       }
       highlight(group, sub);
       trend?.(item);
-      onFocusChange(id);
+      onFocusChange(id, sub?.tier);
     };
     const bind = (el, owner, part) => {
       el.setAttribute('data-model-id', owner.id);
@@ -398,7 +398,8 @@ ru|Фокус|Сбросить вид|Размышление|Макс.|Ульт�
     }
     wrap.addEventListener('click', () => { if (active) select(); });
     const setFocus = id => select(groups.find(g => g.id === id));
-    setFocus(focusedModelId);
+    const restored = groups.find(g => g.id === focusedModelId);
+    select(restored, restored?.multi ? restored.subs.find(s => s.tier === focusedTier) : undefined);
     ap(panel, ap(wrap, focusBar, list));
     return {
       setFocus,

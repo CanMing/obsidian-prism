@@ -396,8 +396,10 @@ export class OmniServer {
       return;
     }
 
+    const cancelled = () => req.aborted || res.destroyed || res.writableEnded || res.closed;
     let fh = null;
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (cancelled()) return;
       try {
         fh = await fs.promises.open(realTarget, OMNI_OPEN_NOFOLLOW_RDONLY);
         break;
@@ -416,12 +418,15 @@ export class OmniServer {
 
     let handedOff = false;
     try {
+      if (cancelled()) return;
       const fdStat = await fh.stat();
+      if (cancelled()) return;
       if (!fdStat.isFile() || (st.ino && fdStat.ino && (fdStat.ino !== st.ino || fdStat.dev !== st.dev))) {
         return this._sendJson(res, 403, { ok: false, error: 'Target changed during read' });
       }
       if (isSandboxHtmlDoc && !rangeInfo && fdStat.size <= 2 * 1024 * 1024) {
         const rawHtml = await fh.readFile({ encoding: 'utf8' });
+        if (cancelled()) return;
         const bridgeTag = '<script>(function(){if(window.__agPrismSandboxBridge)return;window.__agPrismSandboxBridge=1;var post=function(m){try{window.parent&&window.parent!==window&&window.parent.postMessage(m,"*")}catch(_){}};var origErr=console.error;console.error=function(){try{var msg=Array.prototype.slice.call(arguments).map(function(a){return typeof a==="string"?a:JSON.stringify(a)}).join(" ");post({type:"ag-prism-sandbox-console",level:"error",message:msg.slice(0,500)})}catch(_){}return origErr.apply(console,arguments)};window.addEventListener("error",function(e){post({type:"ag-prism-sandbox-console",level:"error",message:String((e&&e.message)||"Uncaught error").slice(0,500)})});window.addEventListener("unhandledrejection",function(e){var r=e&&e.reason;post({type:"ag-prism-sandbox-console",level:"error",message:String((r&&r.message)||r||"Unhandled rejection").slice(0,500)})});window.addEventListener("pointerdown",function(e){if(e&&e.button!==2)post({type:"ag-prism-sandbox-dismiss"})},true);window.addEventListener("keydown",function(e){if(e&&e.key==="Escape")post({type:"ag-prism-sandbox-dismiss"})},true);window.addEventListener("contextmenu",function(e){if(!e||e.shiftKey)return;e.preventDefault();var sel="";try{sel=String((window.getSelection&&window.getSelection().toString())||"").trim()}catch(_){}var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;var href=a&&a.getAttribute?String(a.getAttribute("href")||a.href||"").trim():"";post({type:"ag-prism-sandbox-contextmenu",clientX:e.clientX,clientY:e.clientY,selectedText:sel,linkHref:href})});})();</script>';
         const injected = /<head[^>]*>/i.test(rawHtml)
           ? rawHtml.replace(/<head[^>]*>/i, (m) => m + bridgeTag)
@@ -463,18 +468,19 @@ export class OmniServer {
         }
         stream = fh.createReadStream({ autoClose: true });
       }
-      handedOff = true;
       const cleanup = () => {
         if (!stream.destroyed) stream.destroy();
       };
-      req.once('close', cleanup);
+      req.once('aborted', cleanup);
       res.once('close', cleanup);
       stream.on('error', () => {
         cleanup();
         if (!res.headersSent) this._sendJson(res, 500, { ok: false, error: 'Stream read error' });
         else res.destroy();
       });
-      stream.pipe(res);
+      handedOff = true;
+      if (cancelled()) return cleanup();
+      try { stream.pipe(res); } catch (error) { cleanup(); throw error; }
     } finally {
       if (!handedOff && fh) {
         await fh.close().catch(() => {});

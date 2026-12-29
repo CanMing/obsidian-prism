@@ -71,7 +71,7 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
     let usagePending = null, usageHasData = false, modelsExpanded = false, wasHero = false, localSaveBlocked = false, isExpanded = false, pendingHeroSync = false, lastBridgeOnline = false;
     let lastUsageFetchAt = 0, lastQuotaFetchAt = 0, lastQuotaFailAt = 0, lastQuotaTabTriggerAt = 0, lastManualRefreshAt = 0, lastQuotaCooldownUntil = 0, lastOfflineWaitAt = 0, quotaEpoch = 0, quotaBindingSeq = 0, usageDataEpoch = 0, deferredUsageTimer = 0, heatTipRaf = 0;
     let liveQuotaSnap = null, quotaPending = null, cachedAggData = null, panelSeat = null, panelEl = null, panelBody = null, heatTipEl = null, shownHeatCell = null, pendingHeatCell = null, pendingHeatGrid = null;
-    let bookPick = 0.07, activeTab = 'overview', activeRange = 'all', activeWorkspace = 'all', includeArchived = true, metricMode = 'all', detectedCurrentWorkspace = '', lastPanelRenderKey = '', cachedAggKey = '', lastReduxSig = '', curScope = 'local', focusedModelId = '', modelsFocusCtl = null, escBound = false;
+    let bookPick = 0.07, activeTab = 'overview', activeRange = 'all', activeWorkspace = 'all', includeArchived = true, metricMode = 'all', detectedCurrentWorkspace = '', lastPanelRenderKey = '', cachedAggKey = '', lastReduxSig = '', curScope = 'local', focusedModelId = '', focusedTier = null, modelsFocusCtl = null, escBound = false;
     const onEscKey = (ev) => {
       if (ev?.key === 'Escape' && focusedModelId) {
         modelsFocusCtl?.escape();
@@ -563,7 +563,7 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
       for (const [id, k, fbT] of [['overview', 'tabOverview', 'Overview'], ['models', 'tabModels', 'Models'], ['quotas', 'tabQuotas', 'Quotas']]) {
         ap(tabs, bt(HC + 'tab', ui[k] || fbT, () => {
           activeTab = id;
-          if (id !== 'models') { focusedModelId = ''; modelsFocusCtl = null; syncEscListener(false); }
+          if (id !== 'models') { focusedModelId = ''; focusedTier = null; modelsFocusCtl = null; syncEscListener(false); }
           if (id === 'quotas') warmQuotaSnap();
           renderHomePanel();
         }, dAct('data-tab', id, activeTab === id)));
@@ -664,10 +664,11 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
         const emptyMsg = ui.noModelUsage || 'No model usage data yet';
         const emptyModelsText = !includeArchived && arch > 0 ? `${emptyMsg} (${scL[3]} ${ar})` : emptyMsg;
         modelsFocusCtl = chartApi?.renderModelsView?.({
-          panel, doc: d, data, ui, fb, lang, modelsExpanded, focusedModelId, emptyModelsText,
+          panel, doc: d, data, ui, fb, lang, modelsExpanded, focusedModelId, focusedTier, emptyModelsText,
           mk, sp, dv, bt, ap, mkSv,
           onToggleExpanded: expanded => { modelsExpanded = expanded; },
-          onFocusChange: (nextId) => {
+          onFocusChange: (nextId, tier) => {
+            focusedTier = tier ?? null;
             focusedModelId = nextId || '';
             syncEscListener(Boolean(focusedModelId));
           },
@@ -684,6 +685,7 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
       syncEscListener(false);
       modelsFocusCtl = null;
       focusedModelId = '';
+      focusedTier = null;
       flushUsageCacheNow();
       disposed = true; unmountPanelSeat(); restoreGreetings(); usageRecords.clear();
       cachedAggData = null; clearQuota();

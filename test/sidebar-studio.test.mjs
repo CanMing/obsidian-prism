@@ -4811,7 +4811,8 @@ test('Issue #585: passive host-route tolerates brand-new draft chats, flushes li
     navRev: curNavRev,
     draftRev: 1,
     activeMode: 'code',
-    currentView: curView,
+    currentView: curView === '/c/draft-pending' ? '/' : curView,
+    modeLastView: { code: curView, chat: '/' },
     catalogHealth: 'ready',
     capabilities: { projectPermissions: false, perCascadeIsolation: false },
     assignments: {},
@@ -4867,6 +4868,17 @@ test('Issue #585: passive host-route tolerates brand-new draft chats, flushes li
     assert.equal(rpcCalls[1]?.action, 'navigate');
     assert.equal(rpcCalls[1]?.payload?.source, 'host-route');
     assert.equal(toastNodes.length, 0);
+
+    // Return home before the host indexes a draft. The pending view must be cleared.
+    rpcCalls.length = 0;
+    routerPathname = '/c/draft-pending';
+    onResolvedCb();
+    for (let i = 0; i < 40 && curView !== routerPathname; i++) await new Promise(r => setTimeout(r, 10));
+    assert.equal(curView, routerPathname);
+    routerPathname = '/';
+    onResolvedCb();
+    for (let i = 0; i < 40 && curView !== '/'; i++) await new Promise(r => setTimeout(r, 10));
+    assert.equal(curView, '/');
 
     // Case B: empty draft route not yet in live store AND daemon returns NOT_FOUND / STALE_NAVIGATION -> 0 white toast
     rpcCalls.length = 0;

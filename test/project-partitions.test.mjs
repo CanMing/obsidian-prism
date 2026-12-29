@@ -2602,3 +2602,25 @@ test('measurePartitionMarginOffset clamps virtual-after-projects scrollMargin to
   boxH = 500;
   assert.equal(partitionsHost.measurePartitionMarginOffset(listEl, rootEl), 0);
 });
+
+test('Ch17 enforces the actual expression budget including 500 user mappings', () => {
+  const { createAddonChannelBuilders } = require('../src/channels/builders-addons.cjs');
+  let state = { version: 1, partitions: [{ id: 'p1', name: 'LocalMarker', collapsed: false }], projectToPartition: {}, expandedProjects: {} };
+  let compiled;
+  const api = createAddonChannelBuilders({
+    rootDir: ROOT, readConfig: () => ({}), readProjectPartitionsData: () => ({ exists: true, data: state }),
+    bundleCache: { getChannelMemCache: () => compiled, resolveChannelAssetsWithDiskCache(d) { return compiled = { ...d.compileFn(), sig: d.sig }; } },
+  });
+  const build = () => api.buildProjectPartitionsExpression({ projectPartitions: 'on' }, { noDiskCache: true });
+  assert.match(build(), /LocalMarker/);
+  for (let i = 0; i < 500; i++) {
+    const id = '10000000-0000-4000-8000-' + String(i).padStart(12, '0');
+    state.projectToPartition[id] = 'p1';
+    state.expandedProjects[id] = true;
+  }
+  const large = build();
+  assert.doesNotMatch(large, /LocalMarker/);
+  assert.ok(Buffer.byteLength(large) <= cdp.CHANNEL_REGISTRY.find(c => c.id === 'projectPartitions').budgetBytes);
+  assert.match(large, /use strict/);
+  new vm.Script(large);
+});
