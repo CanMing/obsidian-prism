@@ -740,6 +740,18 @@ test('inline-diff-rpc 7: agent rule/skill docs in .gemini/.codex/.claude are all
     '/Users/alice/.codex./skills/demo/SKILL.md',
     '/Users/alice/.codex/skills./demo/SKILL.md',
     '/Users/alice/.codex/skills/demo./SKILL.md',
+    // Pure-dot segments (...) & intermediate trailing-dot dirs under agent doc / workspace subpaths
+    '/Users/alice/.gemini/antigravity/scratch/.../secret.txt',
+    '/Users/alice/.gemini/antigravity/scratch/sub/...',
+    '/Users/alice/.gemini/antigravity/scratch/..../secret.txt',
+    '/Users/alice/.gemini/plans/.../secret.md',
+    '/Users/alice/.codex/skills/.../secret.txt',
+    '/Users/alice/.claude/skills/.../secret.txt',
+    '/Users/alice/.gemini/.../antigravity/workspace/p/a.png',
+    '/Users/alice/.gemini/antigravity/.../workspace/p/a.png',
+    '/Users/alice/.gemini/./antigravity/workspace/p/a.png',
+    '/Users/alice/.gemini/antigravity/workspace/proj/sub./a.png',
+    '/Users/alice/.gemini/antigravity/workspace/proj/a.png.',
   ]) {
     assert.equal(isSensitiveInlineDiffPath(blocked), true, `Expected sensitive/hidden path blocked: ${blocked}`);
   }
@@ -774,6 +786,21 @@ test('inline-diff-rpc 7: agent rule/skill docs in .gemini/.codex/.claude are all
     assert.equal(chkNoteEsc.allowed, false, 'junction/symlink resolving into .codex/notes.md must be blocked');
     const readNoteEsc = await readSafeInlineDiff(escapeNoteViaDir);
     assert.equal(readNoteEsc.ok, false, 'readSafeInlineDiff must reject symlink resolving into .codex/notes.md');
+
+    // Non-existent (ENOENT) pending file under symlinked/junctioned parent dir must still be caught by checkInlineDiffPath
+    const pendingInSecretDir = path.join(escapeDirLink, 'future-uncreated-file.md');
+    const chkPendingSecret = checkInlineDiffPath({ uri: pendingInSecretDir, workspaceRoot: scratchDemo });
+    assert.equal(chkPendingSecret.allowed, false, 'pending ENOENT file under junction to .codex must be blocked');
+    assert.equal(chkPendingSecret.code, 'blocked_sensitive');
+
+    const outsideBenign = path.join(tmpRoot, 'outside-benign');
+    fs.mkdirSync(outsideBenign, { recursive: true });
+    const benignDirLink = path.join(scratchDemo, 'benign-link');
+    fs.symlinkSync(outsideBenign, benignDirLink, process.platform === 'win32' ? 'junction' : 'dir');
+    const pendingInBenignLink = path.join(benignDirLink, 'brand-new-file.ts');
+    const chkPendingBenign = checkInlineDiffPath({ uri: pendingInBenignLink, workspaceRoot: scratchDemo });
+    assert.equal(chkPendingBenign.allowed, false, 'pending ENOENT file under junctioned parent dir must fail closed');
+    assert.equal(chkPendingBenign.code, 'symlink_blocked');
 
     // File symlink escape when platform allows file symlinks
     try {

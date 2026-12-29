@@ -119,10 +119,18 @@ function isAllowedGeminiSubpath(segs, geminiIdx) {
 
 const AGENT_SKILL_DENIED_BASENAMES = new Set(['settings.json', 'settings.local.json', 'config.toml']);
 
+function hasCleanTailSegments(segs, segPairs, startIdx) {
+  if (startIdx >= segs.length) return false;
+  for (let k = startIdx; k < segs.length; k += 1) {
+    if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean) return false;
+  }
+  return true;
+}
+
 function hasCleanNonHiddenTail(segs, segPairs, startIdx) {
   if (startIdx >= segs.length) return false;
   for (let k = startIdx; k < segs.length; k += 1) {
-    if (segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.')) return false;
+    if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.')) return false;
   }
   return true;
 }
@@ -130,7 +138,7 @@ function hasCleanNonHiddenTail(segs, segPairs, startIdx) {
 function isAllowedAgentDocSubpath(segs, segPairs, idx, seg) {
   if (
     segPairs[idx].raw !== seg ||
-    (segPairs[idx + 1] && segPairs[idx + 1].raw !== segPairs[idx + 1].clean)
+    !hasCleanTailSegments(segs, segPairs, idx + 1)
   ) {
     return false;
   }
@@ -141,7 +149,6 @@ function isAllowedAgentDocSubpath(segs, segPairs, idx, seg) {
     if (s1 === 'plans') {
       return hasCleanNonHiddenTail(segs, segPairs, idx + 2) && !AGENT_SKILL_DENIED_BASENAMES.has(segs[segs.length - 1]);
     }
-    if (segPairs[idx + 2] && segPairs[idx + 2].raw !== segPairs[idx + 2].clean) return false;
     if (s1 === 'antigravity' && segs[idx + 2] === 'scratch') {
       return hasCleanNonHiddenTail(segs, segPairs, idx + 3) && !AGENT_SKILL_DENIED_BASENAMES.has(segs[segs.length - 1]);
     }
@@ -189,10 +196,10 @@ export function isSensitiveInlineDiffPath(filePath) {
     return true;
   }
   const rawSegs = lower.split('/').filter(Boolean);
-  const segPairs = rawSegs
-    .map((raw) => ({ raw, clean: raw.replace(/[. ]+$/, '') }))
-    .filter((p) => p.clean);
-  const segs = segPairs.map((p) => p.clean);
+  const segPairs = rawSegs.map((raw) => ({ raw, clean: raw.replace(/[. ]+$/, '') }));
+  // 严禁静默丢弃纯点/纯空格段（如 ... / .... / .. ），防止拼合绕过白名单与隐藏文件拦截
+  if (segPairs.some((p) => !p.clean && p.raw !== '.')) return true;
+  const segs = segPairs.map((p) => p.clean || p.raw);
   const cleanRelPath = (lower.startsWith('/') ? '/' : '') + segs.join('/');
   if (
     cleanRelPath !== lower &&

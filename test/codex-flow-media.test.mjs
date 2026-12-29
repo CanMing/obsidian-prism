@@ -1073,6 +1073,25 @@ test('CodexMediaService permits images inside .gemini/antigravity/workspace/<pro
     '/home/alice/.gemini/antigravity/workspace/demo-proj/state.db.',
     '/home/alice/.gemini/antigravity/workspace/demo-proj/.env.png',
     '/home/alice/.gemini/antigravity/workspace',
+    // P0 #1: .codex/.claude skills & media-security BLOCKED_DIR_SEGMENTS must NEVER be allowed by codex-media
+    '/home/alice/.codex/skills/demo/shot.png',
+    '/home/alice/.claude/skills/demo/shot.svg',
+    '/home/alice/.docker/shot.png',
+    '/home/alice/.cursor/shot.png',
+    '/home/alice/.antigravity/shot.png',
+    '/home/alice/.gpg/shot.png',
+    '/home/alice/1password/shot.png',
+    '/home/alice/bitwarden/shot.png',
+    '/home/alice/keychains/shot.png',
+    '/home/alice/workspace/proj/.git/shot.png',
+    // P0 #2: pure-dot segments & intermediate trailing-dot dirs
+    '/home/alice/.gemini/.../antigravity/workspace/demo-proj/shot.png',
+    '/home/alice/.gemini/antigravity/.../workspace/demo-proj/shot.png',
+    '/home/alice/.gemini/antigravity/workspace/demo-proj/.../shot.png',
+    '/home/alice/.gemini/antigravity/workspace/demo-proj/..../shot.png',
+    '/home/alice/.gemini/./antigravity/workspace/demo-proj/shot.png',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\workspace\\demo-proj\\sub.\\shot.png',
+    '/home/alice/.gemini/antigravity/workspace/demo-proj/sub./shot.png',
   ]) {
     assert.equal(
       isAuthorizedGeminiPathAllowed(spoofed, { kind: 'workspace' }),
@@ -1134,4 +1153,44 @@ test('CodexMediaService permits images inside .gemini/antigravity/workspace/<pro
   assert.equal(res.items[2].ok, false, '.gemini/config image must remain blocked');
   assert.equal(res.items[3].ok, false, '.env* file inside workspace must remain blocked');
   assert.equal(res.items[4].ok, false, 'junction/symlink escape from workspace to .gemini/config must be blocked');
+
+  // 3) Live registerPaths proof: .codex/skills, .claude/skills, .docker, .cursor & bare workspace container stay 100% blocked
+  const codexSkillDir = path.join(homeDir, '.codex', 'skills', 'demo');
+  const claudeSkillDir = path.join(homeDir, '.claude', 'skills', 'demo');
+  const dockerDir = path.join(homeDir, '.docker');
+  const cursorDir = path.join(homeDir, '.cursor');
+  for (const d of [codexSkillDir, claudeSkillDir, dockerDir, cursorDir]) fs.mkdirSync(d, { recursive: true });
+  const codexPng = path.join(codexSkillDir, 'a.png');
+  const claudePng = path.join(claudeSkillDir, 'a.png');
+  const dockerPng = path.join(dockerDir, 'a.png');
+  const cursorPng = path.join(cursorDir, 'a.png');
+  for (const f of [codexPng, claudePng, dockerPng, cursorPng]) fs.writeFileSync(f, VALID_PNG);
+
+  const resBlockedRoots = await svc.registerPaths({
+    workspaceRoots: [codexSkillDir, claudeSkillDir, dockerDir, cursorDir, path.join(homeDir, '.gemini', 'antigravity', 'workspace')],
+    paths: [codexPng, claudePng, dockerPng, cursorPng, okPng],
+  });
+  assert.equal(resBlockedRoots.ok, true);
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal(resBlockedRoots.items[i].ok, false, `Blocked sensitive/bare root item[${i}] must NEVER be registered`);
+  }
+
+  // Also test sensitive subdir nested INSIDE a normal authorized workspace root (cannot bypass via L303 override!)
+  const normalWs = path.join(root, 'normal-proj');
+  const nestedDocker = path.join(normalWs, '.docker');
+  const nestedCursor = path.join(normalWs, '.cursor');
+  const nestedGit = path.join(normalWs, '.git');
+  for (const d of [nestedDocker, nestedCursor, nestedGit]) fs.mkdirSync(d, { recursive: true });
+  const nDockerPng = path.join(nestedDocker, 'a.png');
+  const nCursorPng = path.join(nestedCursor, 'a.png');
+  const nGitPng = path.join(nestedGit, 'a.png');
+  for (const f of [nDockerPng, nCursorPng, nGitPng]) fs.writeFileSync(f, VALID_PNG);
+  const resNested = await svc.registerPaths({
+    workspaceRoot: normalWs,
+    paths: [nDockerPng, nCursorPng, nGitPng],
+  });
+  assert.equal(resNested.ok, true);
+  for (let i = 0; i < 3; i += 1) {
+    assert.equal(resNested.items[i].ok, false, `Nested sensitive subdir item[${i}] inside normal workspace must be blocked`);
+  }
 });

@@ -14,9 +14,11 @@ import {
   validateWallpaperMediaPath,
   ALLOWED_IMAGE_EXTENSIONS,
   ALLOWED_MEDIA_EXTENSIONS,
+  BLOCKED_DIR_SEGMENTS,
   MAX_IMAGE_FILE_BYTES,
   CONTROL_CHAR_RE,
   URL_SCHEME_RE,
+  OPEN_NOFOLLOW_RDONLY,
   isUncOrDevicePath,
   hasWindowsShortNameSegment,
   hasSymlinkInChain,
@@ -65,14 +67,34 @@ function redactUserHome(text, homeDir) {
 function splitCleanPathSegments(p) {
   const norm = String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
   const rawSegs = norm.split('/').filter(Boolean);
-  const segPairs = rawSegs
-    .map((raw) => ({ raw, clean: raw.replace(/[. ]+$/, '') }))
-    .filter((pair) => pair.clean);
-  const segs = segPairs.map((pair) => pair.clean);
+  const segPairs = rawSegs.map((raw) => ({ raw, clean: raw.replace(/[. ]+$/, '') }));
+  const hasEmptyCleanSeg = segPairs.some((pair) => !pair.clean);
+  const segs = segPairs.map((pair) => pair.clean || pair.raw);
   const cleanNorm = (norm.startsWith('/') ? '/' : '') + segs.join('/');
   const rawBase = rawSegs.length ? rawSegs[rawSegs.length - 1] : '';
-  const cleanBase = segs.length ? segs[segs.length - 1] : '';
-  return { norm, cleanNorm, rawBase, cleanBase, segPairs, segs };
+  const cleanBase = segPairs.length ? segPairs[segPairs.length - 1].clean : '';
+  return { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, segPairs, segs };
+}
+
+function hasAuthorizedGeminiAntigravityRoot(realPath, matchedRoot) {
+  if (!matchedRoot || typeof matchedRoot !== 'object') return false;
+  const { hasEmptyCleanSeg, segPairs, segs } = splitCleanPathSegments(realPath);
+  if (hasEmptyCleanSeg) return false;
+  let foundGemini = false;
+  for (let i = 0; i < segs.length; i += 1) {
+    if (segs[i] !== '.gemini') continue;
+    foundGemini = true;
+    if (segPairs[i].raw !== '.gemini' || i + 3 >= segs.length) return false;
+    for (let k = i + 1; k < segs.length; k += 1) {
+      if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean) return false;
+    }
+    const s1 = segs[i + 1];
+    const s2 = segs[i + 2];
+    const okBrain = matchedRoot.kind === 'brain' && s1 === 'antigravity' && s2 === 'brain';
+    const okWorkspace = matchedRoot.kind === 'workspace' && s1 === 'antigravity' && (s2 === 'worktrees' || s2 === 'workspace');
+    if (!okBrain && !okWorkspace) return false;
+  }
+  return foundGemini;
 }
 
 export function isHardBlockedRawPath(rawPath) {
@@ -81,8 +103,8 @@ export function isHardBlockedRawPath(rawPath) {
   if (!trimmed || trimmed.length > 4096) return true;
   if (CONTROL_CHAR_RE.test(trimmed) || URL_SCHEME_RE.test(trimmed)) return true;
   if (hasBlockedInlineDiffUnc(trimmed) || isUncOrDevicePath(trimmed) || hasDotDotPathSegment(trimmed)) return true;
-  const { norm, cleanNorm, rawBase, cleanBase } = splitCleanPathSegments(trimmed);
-  if (!rawBase || rawBase !== cleanBase) return true;
+  const { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, segs } = splitCleanPathSegments(trimmed);
+  if (hasEmptyCleanSeg || !rawBase || rawBase !== cleanBase) return true;
   if (/(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(norm) || /(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(cleanNorm)) return true;
   if (
     /(?:^|\/)conversations\/[^/]+$/i.test(norm) ||
@@ -92,13 +114,17 @@ export function isHardBlockedRawPath(rawPath) {
   ) {
     return true;
   }
+  for (let i = 0; i < segs.length; i += 1) {
+    const seg = segs[i];
+    if (seg !== '.gemini' && (BLOCKED_DIR_SEGMENTS.has(seg) || seg === '.git')) return true;
+  }
   return isSensitiveInlineDiffPath(trimmed);
 }
 
 export function isAuthorizedGeminiPathAllowed(realPath, matchedRoot) {
   if (!matchedRoot || typeof matchedRoot !== 'object') return false;
-  const { norm, cleanNorm, rawBase, cleanBase, segPairs, segs } = splitCleanPathSegments(realPath);
-  if (!rawBase || rawBase !== cleanBase) return false;
+  const { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, segPairs, segs } = splitCleanPathSegments(realPath);
+  if (hasEmptyCleanSeg || !rawBase || rawBase !== cleanBase) return false;
   if (/(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(norm) || /(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(cleanNorm)) return false;
   if (
     /(?:^|\/)conversations\/[^/]+$/i.test(norm) ||
@@ -110,21 +136,20 @@ export function isAuthorizedGeminiPathAllowed(realPath, matchedRoot) {
   }
   if (isSensitiveInlineDiffPath(realPath) || isSystemOrBlockedSubpath(realPath) || hasRedlineSegment(realPath)) return false;
   for (let i = 0; i < segs.length; i += 1) {
-    if (segs[i] === '.gemini') {
-      if (
-        segPairs[i].raw !== '.gemini' ||
-        (segPairs[i + 1] && segPairs[i + 1].raw !== segPairs[i + 1].clean) ||
-        (segPairs[i + 2] && segPairs[i + 2].raw !== segPairs[i + 2].clean) ||
-        i + 3 >= segs.length
-      ) {
-        return false;
+    const seg = segs[i];
+    if (seg === '.gemini') {
+      if (segPairs[i].raw !== '.gemini' || i + 3 >= segs.length) return false;
+      for (let k = i + 1; k < segs.length; k += 1) {
+        if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean) return false;
       }
       const s1 = segs[i + 1];
       const s2 = segs[i + 2];
       const okBrain = matchedRoot.kind === 'brain' && s1 === 'antigravity' && s2 === 'brain';
       const okWorkspace = matchedRoot.kind === 'workspace' && s1 === 'antigravity' && (s2 === 'worktrees' || s2 === 'workspace');
       if (!okBrain && !okWorkspace) return false;
+      continue;
     }
+    if (BLOCKED_DIR_SEGMENTS.has(seg) || seg === '.git') return false;
   }
   return true;
 }
@@ -149,7 +174,7 @@ function readSingleFdWithInodeCheck(realPath, maxBytes, onBytes) {
   }
   let fd = null;
   try {
-    fd = fs.openSync(realPath, 'r');
+    fd = fs.openSync(realPath, OPEN_NOFOLLOW_RDONLY);
     const stat = fs.fstatSync(fd);
     if (!stat.isFile()) return { ok: false, code: 'not-a-regular-file' };
     if (lstat.ino && stat.ino && (lstat.ino !== stat.ino || lstat.dev !== stat.dev)) return { ok: false, code: 'file-unreadable' };
@@ -235,7 +260,7 @@ export class CodexMediaService {
           if (seen.has(realRoot)) return;
           const candidateMeta = { kind: 'workspace', realRoot, rawRoot: cand };
           if (!isUncOrDevicePath(realRoot) && !hasWindowsShortNameSegment(realRoot) &&
-            isAuthorizedGeminiPathAllowed(path.join(realRoot, 'probe.png'), candidateMeta)) {
+            isAuthorizedGeminiPathAllowed(realRoot, candidateMeta)) {
             seen.add(realRoot);
             roots.push(candidateMeta);
           }
@@ -300,7 +325,11 @@ export class CodexMediaService {
 
     const wpRes = validateWallpaperMediaPath(resolved, { expectedRootDir: matchedRoot.realRoot, maxImageBytes: MAX_IMAGE_FILE_BYTES });
     if (wpRes.ok) return validateRasterSingleFd(wpRes.realPath, wpRes.ext, { mimeType: wpRes.mimeType });
-    if (wpRes.code === 'blocked-sensitive-path' && (matchedRoot.kind === 'brain' || matchedRoot.kind === 'workspace')) {
+    if (
+      wpRes.code === 'blocked-sensitive-path' &&
+      hasAuthorizedGeminiAntigravityRoot(realPath, matchedRoot) &&
+      isAuthorizedGeminiPathAllowed(realPath, matchedRoot)
+    ) {
       return validateRasterSingleFd(realPath, ext, rasterSpec);
     }
     return { ok: false, code: wpRes.code || 'invalid-media' };
@@ -417,7 +446,7 @@ export class CodexMediaService {
     try {
       const lstat = fs.lstatSync(entry.realPath);
       if (lstat.isSymbolicLink() || !lstat.isFile()) { this._entries.delete(mediaId); return this._sendJson(res, 403, { ok: false, error: 'symlink_not_allowed' }, echoOrigin, headOnly); }
-      fd = fs.openSync(entry.realPath, 'r');
+      fd = fs.openSync(entry.realPath, OPEN_NOFOLLOW_RDONLY);
       const stat = fs.fstatSync(fd);
       if (!stat.isFile() || (entry.ino && stat.ino && (entry.ino !== stat.ino || entry.dev !== stat.dev))) {
         this._entries.delete(mediaId); try { fs.closeSync(fd); } catch {}

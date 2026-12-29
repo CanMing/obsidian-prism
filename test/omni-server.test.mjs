@@ -857,10 +857,28 @@ test('Omni path security guards malformed file:// URIs, sensitive-path-rules.jso
   assert.equal(parsedValid.lineStart, 2);
   assert.equal(parsedValid.lineEnd, 4);
 
-  for (const badUri of ['file:///C:/broken/%E0%A4%A', 'file:///tmp/%ZZbad#L3']) {
+  for (const badUri of [
+    'file:///C:/broken/%E0%A4%A',
+    'file:///tmp/%ZZbad#L3',
+    '/tmp/a%00.txt',
+    'file:///tmp/a%00.txt',
+    'C:\\Users\\alice\\workspace\\%2e%2e\\%2e%2e\\secret.txt',
+    'file:///C:/Users/alice/workspace/%2e%2e/secret.txt',
+    '/tmp/workspace/../secret.txt',
+  ]) {
     const parsedBad = parseRawPathInput(badUri);
-    assert.equal(parsedBad.cleanPath, '');
+    assert.equal(parsedBad.cleanPath, '', `Expected bad URI/path to be rejected: ${badUri}`);
     assert.equal(parsedBad.blockedUnc, false);
+  }
+
+  for (const badUnc of [
+    '/GLOBALROOT/Device/Mup/evil/share/a.txt',
+    '/GLOBAL/UNC/evil/share/a.txt',
+    '/?/UNC/evil/share/a.txt',
+  ]) {
+    const parsedUnc = parseRawPathInput(badUnc);
+    assert.equal(parsedUnc.cleanPath, '', `Expected NT device/object path to be rejected: ${badUnc}`);
+    assert.equal(parsedUnc.blockedUnc, true);
   }
 
   // 2) sensitive-path-rules.json alignment & .gemini strict subpath allowlist
@@ -898,6 +916,13 @@ test('Omni path security guards malformed file:// URIs, sensitive-path-rules.jso
     path.join(home, '.gemini.', 'antigravity', 'workspace', 'demo-proj', 'render.png'),
     path.join(home, '.gemini', 'antigravity.', 'workspace', 'demo-proj', 'render.png'),
     path.join(home, '.gemini', 'antigravity', 'workspace.', 'demo-proj', 'render.png'),
+    path.join(home, '.gemini', '...', 'antigravity', 'workspace', 'demo-proj', 'render.png'),
+    path.join(home, '.gemini', 'antigravity', '...', 'workspace', 'demo-proj', 'render.png'),
+    path.join(home, '.gemini', 'antigravity', 'workspace', 'demo-proj', 'sub.', 'render.png'),
+    path.join(home, '.gemini', 'antigravity', 'workspace', 'demo-proj', 'render.png.'),
+    path.join(tmpDir, '...', 'notes.md'),
+    path.join(tmpDir, '....', 'notes.md'),
+    path.join(tmpDir, 'proj', '.git', 'config'),
   ];
   for (const p of blockedPaths) {
     assert.equal(isSensitiveFilePath(p), true, `Expected sensitive path to be blocked: ${p}`);
