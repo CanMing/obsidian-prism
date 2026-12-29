@@ -193,6 +193,7 @@ const cdpExports = {
   detectRunningAntigravityHost: hostRelaunch.detectRunningAntigravityHost,
   getRelaunchPromptStatePaths: hostRelaunch.getRelaunchPromptStatePaths,
   hasRelaunchBeenPromptedForHost: hostRelaunch.hasRelaunchBeenPromptedForHost,
+  evaluateAutoRelaunchCircuitBreaker: hostRelaunch.evaluateAutoRelaunchCircuitBreaker,
   recordRelaunchPromptState: hostRelaunch.recordRelaunchPromptState,
   promptUserForHostRelaunch: localeDialog.promptUserForHostRelaunch,
   executeHostRelaunchSequence: localeDialog.executeHostRelaunchSequence,
