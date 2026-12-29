@@ -7,9 +7,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [1.1.7-beta.3] - 2026-12-29
 
-> **Pre-release Beta Train**: **Obsidian Prism `v1.1.7-beta.3`** builds on `v1.1.7-beta.2` with **9 merged community Pull Requests (`#580`, `#573`, `#572`, `#583`, `#574`, `#581`, `#576`, `#584`, `#493`)**, **a 3-layer fix eliminating the 5-minute cold-start weekly quota blackout**, **wallpaper `Clear` surface & `sidebar-studio` draft-toast fixes (`#578`, `#585`)**, **repo-wide `#563`/`#564` same-source parity**, **6 defense-in-depth local path, symlink & single-FD `O_NOFOLLOW` security hardenings**, and **Stage 0 B91 channel compression headroom & native LCOV test-coverage infrastructure**. For zero-risk daily production use, stay on **Stable `v1.1.6` (`Latest`)**; switch to **Beta** in **Prism Dock → System → About & Updates** to help soak-test this train ahead of the upcoming Stable release.
+> **Pre-release Beta Train**: **Obsidian Prism `v1.1.7-beta.3`** builds on `v1.1.7-beta.2` with **9 merged community Pull Requests (`#580`, `#573`, `#572`, `#583`, `#574`, `#581`, `#576`, `#584`, `#493`)**, **a 3-layer fix eliminating the 5-minute cold-start weekly quota blackout**, **wallpaper `Clear` surface & `sidebar-studio` draft-toast fixes (`#578`, `#585`)**, **repo-wide `#563`/`#564` same-source parity**, **6 defense-in-depth local path, symlink & single-FD `O_NOFOLLOW` security hardenings**, and **B91 channel compression headroom & native LCOV test-coverage infrastructure**. For zero-risk daily production use, stay on **Stable `v1.1.6` (`Latest`)**; switch to **Beta** in **Prism Dock → System → About & Updates** to help soak-test this train ahead of the upcoming Stable release.
 >
-> **预发布 Beta 班车**：**Obsidian Prism `v1.1.7-beta.3`** 在 `v1.1.7-beta.2` 基础上集中合入 **9 条社区 Pull Requests（`#580`、`#573`、`#572`、`#583`、`#574`、`#581`、`#576`、`#584`、`#493`）**、**根治冷启动/切页「5 分钟周额度黑窗」三连环问题**、修复 **壁纸 `Clear` 表面裁切全局插件页（`#578`）与 `sidebar-studio` 新建草稿误弹白 Toast（`#585`）**、补齐 **`#563`/`#564` 全仓同源扫雷**、落地 **6 处本地路径/软链/单 FD `O_NOFOLLOW` 纵深安全加固**，以及 **Stage 0 通道 B91 压缩扩容与原生 LCOV 覆盖率基建**。日常追求绝对稳定请继续使用 **正式版 `v1.1.6`（`Latest`）**；欢迎在 **Prism Dock → 系统 → 通用与关于** 切换 Beta 通道提前验测。
+> **预发布 Beta 班车**：**Obsidian Prism `v1.1.7-beta.3`** 在 `v1.1.7-beta.2` 基础上集中合入 **9 条社区 Pull Requests（`#580`、`#573`、`#572`、`#583`、`#574`、`#581`、`#576`、`#584`、`#493`）**、**根治冷启动/切页「5 分钟周额度黑窗」三连环问题**、修复 **壁纸 `Clear` 表面裁切全局插件页（`#578`）与 `sidebar-studio` 新建草稿误弹白 Toast（`#585`）**、补齐 **`#563`/`#564` 全仓同源扫雷**、落地 **6 处本地路径/软链/单 FD `O_NOFOLLOW` 纵深安全加固**，以及 **通道 B91 压缩扩容与原生 LCOV 覆盖率基建**。日常追求绝对稳定请继续使用 **正式版 `v1.1.6`（`Latest`）**；欢迎在 **Prism Dock → 系统 → 通用与关于** 切换 Beta 通道提前验测。
 >
 > *3D Periodic Table Console attribution: optional `periodic-keyboard-3d` DLC assets build upon [RMvdesi/prism-periodic-console](https://github.com/RMvdesi/prism-periodic-console) under GPL-3.0.*
 
@@ -49,7 +49,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 #### Inline Diff, Codex Flow, macOS Relaunch & 6 Defense-in-Depth Security Hardenings (`#576`, `#584`, `#493`)
 - **Inline Diff Agent Docs ([PR #576](https://github.com/RMvdesi/obsidian-prism/pull/576) / `#575`), Codex Flow Workspace & Omni Root Sync ([PR #584](https://github.com/RMvdesi/obsidian-prism/pull/584)), and macOS Cold Relaunch ([PR #493](https://github.com/RMvdesi/obsidian-prism/pull/493))**:
   - Deepened `readStepMeta` traversal to 20 levels, allowed safe agent rule/skill docs with dotfile guards, and surfaced actionable error fallbacks (`PR #576`).
-  - Hid blank `240px` `.ag-cf-inline-grid` shells when `> 4` inline images fail, allowed `.gemini/antigravity/workspace/<project>` media previews with trailing-dot hardening, and refreshed `omni-client` `workspaceRoot` on workspace switches (`PR #584`).
+  - Hid blank `240px` `.ag-cf-inline-grid` shells when `> 4` inline images fail, allowed `.gemini/antigravity/workspace/*` media previews with trailing-dot hardening, and refreshed `omni-client` `workspaceRoot` on workspace switches (`PR #584`).
   - Recovered macOS cold bare launches across login/ShipIt update races with a persistent cross-restart circuit breaker (`PR #493`).
 - **6 Defense-in-Depth Local Path, Symlink & Single-FD `O_NOFOLLOW` Hardenings**:
   - Removed silent pure-dot segment dropping across `inline-diff-filter.mjs`, `omni-path-security.mjs`, and `codex-media-service.mjs`, failing closed on `...`/`....`/whitespace segments and enforcing strict `raw === clean` across `.gemini`/`.codex`/`.claude` subtrees.
@@ -58,8 +58,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   - Migrated `omni-server.mjs` `_serveFileStream` to single-FD `OMNI_OPEN_NOFOLLOW_RDONLY` + `ino/dev` verification (eliminating path-string TOCTOU reads), added `%2f`/control-char/leaf-`lstat` guards on `/sandbox/`, masked existence/size for sensitive files in `resolvePath`, and added sensitive + leaf-`lstat` guards to `revealInFolder`.
   - Added leaf `lstat` symlink rejection in `inline-diff-service.mjs` (`readSafeInlineDiff`) after sensitive target classification, and added `ENOENT` nearest-ancestor `lstat` + `projectedReal` validation in `inline-diff-rpc.mjs` (`checkInlineDiffPath`) without false-positiving pre-created files under `.gemini/plans`/`workspace`/`scratch`.
 
-#### Stage 0 Compiler Headroom & Engineering Infrastructure
-- Expanded B91 compression headroom across `Ch14 effortSlider` (`-20.2 KB`), `Ch17 projectPartitions` (`-2.4 KB`), and `Ch13 telemetry`, removed 29 verified dead exports across 18 files, adopted readability-first Law 2 line/anti-blob caps (`<= 800` lines / `128 KiB`), added `.editorconfig` / `jsconfig.json`, and shipped zero-dependency native LCOV `npm run test:coverage` (`2,719/2,719 PASS`, `85.2%` line coverage).
+#### Compiler Headroom & Engineering Infrastructure
+- Expanded B91 compression headroom across `Ch14 effortSlider` (`-20.2 KB`), `Ch17 projectPartitions` (`-2.4 KB`), and `Ch13 telemetry`, removed 29 verified dead exports across 18 files, adopted readability-first source line/anti-blob caps (`<= 800` lines / `128 KiB`), added `.editorconfig` / `jsconfig.json`, and shipped zero-dependency native LCOV `npm run test:coverage` (`2,719/2,719 PASS`, `85.2%` line coverage).
 
 ---
 
@@ -87,7 +87,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 #### 行内 Diff、媒体预览、macOS 冷启自愈与 6 处纵深安全加固（`#576`、`#584`、`#493`）
 - **行内 Diff 安全代理文档（[PR #576](https://github.com/RMvdesi/obsidian-prism/pull/576) / `#575`）、Codex Flow 工作区与切仓刷新（[PR #584](https://github.com/RMvdesi/obsidian-prism/pull/584)）、macOS 竞态自愈（[PR #493](https://github.com/RMvdesi/obsidian-prism/pull/493)）**：
-  - 加深 `readStepMeta` 查找至 20 层，在点文件守卫下放行安全代理规则/技能文档并补齐可读错误回退（`PR #576`）；隐藏 `> 4` 张失效内联图遗留的 `240px` 空壳网格、在严格末尾点校验下放行 `.gemini/antigravity/workspace/<project>` 图片预览并切仓实时刷新 `omni-client` 工作区根路径（`PR #584`）；修复 macOS 登录项/`ShipIt` 更新竞态下的无端口冷启自愈与跨重启熔断器（`PR #493`）。
+  - 加深 `readStepMeta` 查找至 20 层，在点文件守卫下放行安全代理规则/技能文档并补齐可读错误回退（`PR #576`）；隐藏 `> 4` 张失效内联图遗留的 `240px` 空壳网格、在严格末尾点校验下放行 `.gemini/antigravity/workspace/*` 图片预览并切仓实时刷新 `omni-client` 工作区根路径（`PR #584`）；修复 macOS 登录项/`ShipIt` 更新竞态下的无端口冷启自愈与跨重启熔断器（`PR #493`）。
 - **6 处本地路径/软链/单 FD `O_NOFOLLOW` 纵深安全加固**：
   - `inline-diff-filter.mjs`、`omni-path-security.mjs`、`codex-media-service.mjs` 三端移除纯点段静默丢弃，全面拦截 `...`/`....`/纯空格段，并在 `.gemini`/`.codex`/`.claude` 子树强制全尾部段 `raw === clean`。
   - `CodexMediaService` 显式封禁 `.codex`/`.claude`/`.git`/`BLOCKED_DIR_SEGMENTS`、裸 `.gemini/antigravity/workspace` 根与普通目录末尾点段，将 `blocked-sensitive-path` 豁免严格收窄至受权 `.gemini/antigravity/{brain,worktrees,workspace}` 根，并全切 `OPEN_NOFOLLOW_RDONLY` 单 FD 读盘。
@@ -95,8 +95,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   - `omni-server.mjs` `_serveFileStream` 全面改用单一 FD `OMNI_OPEN_NOFOLLOW_RDONLY` + `ino/dev` 校验（消灭路径字符串 TOCTOU 读盘），`/sandbox/` 显式拦截 `%2f`/控制符/叶软链，`resolvePath` 对敏感路径零探测遮蔽存在性与体积，`revealInFolder` 补齐敏感路径与叶 `lstat` 守卫。
   - `inline-diff-service.mjs`（`readSafeInlineDiff`）在敏感目标分类后新增叶 `lstat` 拒收指向外部非敏感文件的软链逃逸；`inline-diff-rpc.mjs`（`checkInlineDiffPath`）对尚未落盘的 `ENOENT` 路径回溯最近存在祖先做 `lstat` + `projectedReal` 校验，且不误杀 `.gemini/plans`/`workspace`/`scratch` 下新建文件。
 
-#### Stage 0 通道扩容与工程地基
-- 释放 `Ch14 effortSlider`（`-20.2 KB`）、`Ch17 projectPartitions`（`-2.4 KB`）与 `Ch13 telemetry` B91 压缩余量，清理 18 个文件共 29 处死导出，落地可读性优先的 Law 2 行数/反大块红线，补齐 `.editorconfig` / `jsconfig.json` 与零依赖原生 LCOV `npm run test:coverage`（`2,719/2,719` 全绿，行覆盖率 `85.2%`）。
+#### 通道压缩扩容与工程基建
+- 释放 `Ch14 effortSlider`（`-20.2 KB`）、`Ch17 projectPartitions`（`-2.4 KB`）与 `Ch13 telemetry` B91 压缩余量，清理 18 个文件共 29 处死导出，落地可读性优先的源码行数/反大块红线，补齐 `.editorconfig` / `jsconfig.json` 与零依赖原生 LCOV `npm run test:coverage`（`2,719/2,719` 全绿，行覆盖率 `85.2%`）。
 
 ---
 
