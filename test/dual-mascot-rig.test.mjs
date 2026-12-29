@@ -2739,15 +2739,15 @@ test('Octopath WebGL2 HD-2D engine: 4-FBO MRT pipeline, GL_NEAREST pixel filteri
   assert.equal(inst.pickSlot(0.0, -0.1), 2, '3D projected picking near center must hit slot 2 (GPT Dragon)');
   assert.equal(inst.pickSlot(0.99, 0.99), -1, 'Upper-right corner sky must return -1');
 
-  // Hot-swap external tavern-atlas-data.js if present (seamless Image decode -> gl.NEAREST upgrade)
+  // Hot-swap external tavern-atlas-data.json if present (seamless Image decode -> gl.NEAREST upgrade)
   const fs = require('node:fs');
   const path = require('node:path');
-  const atlasFile = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'vendor', 'clawd-mascot', 'tavern-atlas-data.js');
+  const atlasFile = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'vendor', 'clawd-mascot', 'tavern-atlas-data.json');
   if (fs.existsSync(atlasFile)) {
     const prevAtlas = globalThis.__agStarTavernAtlas;
     const prevImg = globalThis.Image;
     try {
-      const atlas = require(atlasFile);
+      const atlas = JSON.parse(fs.readFileSync(atlasFile, 'utf8'));
       globalThis.__agStarTavernAtlas = atlas;
       globalThis.Image = class MockImage {
         set src(val) {
@@ -2759,7 +2759,7 @@ test('Octopath WebGL2 HD-2D engine: 4-FBO MRT pipeline, GL_NEAREST pixel filteri
       };
       const okAtlas = inst.render(1050, { dt: 33, light: false, reducedMotion: false, art: rig.mascotArt, tickIdx: 7, slotInfos });
       assert.equal(okAtlas, true);
-      assert.deepEqual(inst.getStats().atlasLoaded, { wall: true, floor: true, props: true }, 'External tavern-atlas-data.js must hot-swap all 3 textures');
+      assert.deepEqual(inst.getStats().atlasLoaded, { wall: true, floor: true, props: true }, 'External tavern-atlas-data.json must hot-swap all 3 textures');
     } finally {
       if (prevAtlas === undefined) delete globalThis.__agStarTavernAtlas;
       else globalThis.__agStarTavernAtlas = prevAtlas;
@@ -2781,6 +2781,7 @@ test('Octopath WebGL2 HD-2D engine: 4-FBO MRT pipeline, GL_NEAREST pixel filteri
   const stageBundleExpr = cdp.buildMascotStageBundleExpression(cdp.DEFAULT_CONFIG);
   const ch9Expr = cdp.buildSettingsChannelExpression();
   assert.ok(stageBundleExpr.includes('__agStarTavernStageWebGL'), 'MascotStage bundle must embed stage WebGL module');
+  assert.ok(stageBundleExpr.includes('__agStarTavernAtlas') && stageBundleExpr.includes('wallDataUrl'), 'MascotStage bundle must inline tavern-atlas-data.json into __agStarTavernAtlas');
   assert.ok(!stageBundleExpr.includes('__agOctopathStageWebGL'), 'MascotStage bundle must not emit legacy symbol');
   assert.equal(ch9Expr.includes('__agStarTavernStageWebGL'), false, 'Channel 9 Dock bridge must not bundle heavy WebGL stage');
   assert.ok(cdp.PRISM_DOCK_REMOVE_EXPRESSION.includes('__agStarTavernStage'), 'PRISM_DOCK_REMOVE_EXPRESSION must clean WebGL stage globals');

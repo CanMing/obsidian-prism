@@ -97,7 +97,15 @@ function buildAuxDockBundle(spec, opts = null) {
   for (const f of files) {
     if (f.optional && !fs.existsSync(f.fullPath)) continue;
     const raw = fs.readFileSync(f.fullPath, 'utf8');
-    if (f.raw) parts.push(raw.trim());
+    if (f.jsonGlobal) {
+      // Keep base64 `/` unescaped to avoid ~20KB \u002f bloat while neutralizing `<` and JS line separators
+      const json = JSON.stringify(JSON.parse(raw))
+        .replace(/</g, '\\u003c')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+      const g = f.jsonGlobal;
+      parts.push(`(function(r){var A=Object.freeze(${json});if(typeof globalThis!=='undefined')globalThis.${g}=A;if(typeof window!=='undefined')window.${g}=A;if(r&&typeof r==='object')r.${g}=A;})(typeof globalThis!=='undefined'?globalThis:(typeof window!=='undefined'?window:this))`);
+    } else if (f.raw) parts.push(raw.trim());
     else parts.push(minifySingleSource(f.glsl ? minifyEmbeddedGlslTemplates(raw) : raw, { allowMemberProps: false }));
   }
   const payload = parts.filter(Boolean).join(';\n');
@@ -139,7 +147,7 @@ function buildMascotStageBundleExpression(opts = null) {
     readyProp: 'hasStageEngine',
     errReason: 'stage_bundle_error',
     files: [
-      { rel: 'vendor/clawd-mascot/tavern-atlas-data.js', optional: true, raw: true },
+      { rel: 'vendor/clawd-mascot/tavern-atlas-data.json', optional: true, jsonGlobal: '__agStarTavernAtlas' },
       { rel: 'vendor/clawd-mascot/octopath-stage-webgl.js', glsl: true },
       { rel: 'vendor/prism-dock/dock-mascot-stage.js', optional: true },
     ],
