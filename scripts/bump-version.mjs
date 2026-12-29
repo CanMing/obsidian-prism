@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runCodegen } from './codegen-installer-ssot.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -194,44 +195,30 @@ function buildAnchorSpecs(parsed) {
       replace: (_, pre, _cur, post) => `${pre}${windows4}${post}`,
     },
     {
-      rel: 'installer/common/CdpClient.cs',
-      label: 'CdpClient.cs PluginManifest fallback version',
-      pattern: /(m\.Version\s*=\s*GetString\(raw,\s*"version",\s*")([^"]+)("\);)/,
+      rel: 'installer/common/GeneratedSsot.g.cs',
+      label: 'GeneratedSsot.g.cs PluginVersion constant',
+      pattern: /(public const string PluginVersion = ")([^"]+)(";)/,
       expected: version,
       replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
     },
     {
-      rel: 'installer/setup/Program.cs',
-      label: 'Program.cs DisplayVersion fallback',
-      pattern: /(key\.SetValue\("DisplayVersion",\s*version\s*\?\?\s*")([^"]+)(")/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'installer/macos/Common/CdpClient.swift',
-      label: 'CdpClient.swift PluginManifest fallback version',
-      pattern: /(let version = raw\["version"\]\?\.stringValue \?\? ")([^"]+)(")/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'installer/macos/Setup/main.swift',
-      label: 'main.swift launcher CFBundleShortVersionString fallback',
-      pattern: /(let safeShort = xmlEscape\(version\.isEmpty \? ")([^"]+)(" : version\))/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'installer/macos/Setup/main.swift',
-      label: 'main.swift launcher numericParts fallback',
-      pattern: /(let numericParts = version\.split\(separator: "-"\)\.first\.map\(String\.init\) \?\? ")([^"]+)(")/,
+      rel: 'installer/common/GeneratedSsot.g.cs',
+      label: 'GeneratedSsot.g.cs PluginNumericVersion constant',
+      pattern: /(public const string PluginNumericVersion = ")([^"]+)(";)/,
       expected: numeric3,
       replace: (_, pre, _cur, post) => `${pre}${numeric3}${post}`,
     },
     {
-      rel: 'installer/macos/Setup/main.swift',
-      label: 'main.swift launcher CFBundleVersion fallback',
-      pattern: /(let safeBundleVer = xmlEscape\(numericParts\.isEmpty \? ")([^"]+)(" : numericParts\))/,
+      rel: 'installer/macos/Common/GeneratedSsot.g.swift',
+      label: 'GeneratedSsot.g.swift pluginVersion constant',
+      pattern: /(static let pluginVersion: String = ")([^"]+)(")/,
+      expected: version,
+      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
+    },
+    {
+      rel: 'installer/macos/Common/GeneratedSsot.g.swift',
+      label: 'GeneratedSsot.g.swift pluginNumericVersion constant',
+      pattern: /(static let pluginNumericVersion: String = ")([^"]+)(")/,
       expected: numeric3,
       replace: (_, pre, _cur, post) => `${pre}${numeric3}${post}`,
     },
@@ -527,6 +514,13 @@ export function bumpVersion(newVersionRaw, { rootDir = DEFAULT_ROOT, dryRun = fa
 
   if (errors.length > 0) {
     throw new Error(`Version bump aborted with errors:\n- ${errors.join('\n- ')}`);
+  }
+
+  if (!dryRun) {
+    const cg = runCodegen({ rootDir, outDir: rootDir, check: false });
+    for (const rel of cg.written) {
+      if (!updated.includes(rel)) updated.push(rel);
+    }
   }
 
   return { version: parsed.version, windows4: parsed.windows4, numeric3: parsed.numeric3, updated, dryRun };

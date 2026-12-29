@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { listCommonCsFiles, listSetupCsFiles } from './helpers/read-cs-sources.mjs';
 
 import {
   PrismDaemon,
@@ -649,9 +650,7 @@ test(
           '/r:System.dll',
           '/r:System.Core.dll',
           '/r:System.Net.Http.dll',
-          path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'WindowsShortcut.cs'),
+          ...listCommonCsFiles({ root: ROOT_DIR }),
           probeCs,
         ],
         { stdio: 'pipe' }
@@ -774,12 +773,8 @@ test(
           '/r:System.IO.Compression.FileSystem.dll',
           '/r:System.Net.Http.dll',
           '/r:System.Windows.Forms.dll',
-          path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'WindowsShortcut.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'GeneratedSsot.g.cs'),
-          path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'),
+          ...listCommonCsFiles({ root: ROOT_DIR, includeInstallManifest: true }),
+          ...listSetupCsFiles({ root: ROOT_DIR }),
           probeCs,
         ],
         { stdio: 'pipe' }

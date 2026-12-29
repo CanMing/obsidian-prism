@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { listCommonCsFiles, listSetupCsFiles, listWatcherCsFiles, readCommonCs, readSetupCs, readWatcherCs } from './helpers/read-cs-sources.mjs';
 import { buildInstaller } from '../scripts/build-installer.mjs';
 
 const require = createRequire(import.meta.url);
@@ -46,10 +47,9 @@ function runExeAllowFail(exePath, args, timeoutMs = 25000, customEnv = null) {
 
 test('all hardened installer source files use pure LF and UTF-8 without BOM', () => {
   const files = [
-    path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'),
-    path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
-    path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'),
-    path.join(ROOT_DIR, 'installer', 'watcher', 'OneShotRelaunch.cs'),
+    ...listSetupCsFiles({ root: ROOT_DIR }),
+    ...listCommonCsFiles({ root: ROOT_DIR, includeInstallManifest: true }),
+    ...listWatcherCsFiles({ root: ROOT_DIR }),
     path.join(ROOT_DIR, 'installer', 'macos', 'Setup', 'main.swift'),
     path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'CdpClient.swift'),
     path.join(ROOT_DIR, 'tools', 'install-plugin.cjs'),
@@ -127,9 +127,7 @@ test(
           '/r:System.dll',
           '/r:System.Core.dll',
           '/r:System.Net.Http.dll',
-          path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'WindowsShortcut.cs'),
+          ...listCommonCsFiles({ root: ROOT_DIR }),
           probeCs,
         ],
         { stdio: 'pipe' }
@@ -468,7 +466,7 @@ test('tools/install-plugin.cjs overwrites read-only files cleanly, preserves sym
 });
 
 test('Windows CdpClient and macOS Setup main.swift contain v1.0.7-beta.3 installer hardening contracts', () => {
-  const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+  const cdpCs = readCommonCs();
   assert.ok(cdpCs.includes('IsSafeNonRedirectReparseTag'), 'CdpClient.cs must distinguish safe WOF/Cloud reparse tags');
   assert.ok(cdpCs.includes('IsUnsafeReparsePoint'), 'CdpClient.cs must expose IsUnsafeReparsePoint');
   assert.ok(cdpCs.includes('ClearReadOnlyAndHiddenAttributes'), 'CdpClient.cs must clear ReadOnly/Hidden before overwrite');
@@ -476,7 +474,7 @@ test('Windows CdpClient and macOS Setup main.swift contain v1.0.7-beta.3 install
   assert.ok(cdpCs.includes('"--import="'), 'CdpClient.cs FindBareAntigravityMainProcess must exclude --import= sidecars');
   assert.ok(cdpCs.includes('out int skippedCount'), 'CdpClient.cs EnsureAntigravityShortcutsOptIn must report skipped shortcuts');
 
-  const setupCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'), 'utf8');
+  const setupCs = readSetupCs();
   assert.ok(setupCs.includes('class InstallerStepException'), 'Program.cs must carry structured step/path diagnostics');
   assert.ok(setupCs.includes('WriteZipEntryWithRetry'), 'Program.cs must retry locked/readonly ZIP writes');
   assert.ok(setupCs.includes('TryCleanupLegacySiblingPluginDir'), 'Program.cs must clean legacy antigravity-prism sibling');
@@ -563,9 +561,7 @@ test(
           '/r:System.dll',
           '/r:System.Core.dll',
           '/r:System.Net.Http.dll',
-          path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'WindowsShortcut.cs'),
+          ...listCommonCsFiles({ root: ROOT_DIR }),
           probeCs,
         ],
         { stdio: 'pipe' }
@@ -706,17 +702,17 @@ test('macOS CdpClient.swift, macOS Setup main.swift, and Windows watcher/setup c
     'main.swift copyItemSafelyWithRetry must copy to unique tmp path first and roll back on replacement failure'
   );
 
-  const watcherCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'), 'utf8');
+  const watcherCs = readWatcherCs();
   assert.ok(watcherCs.includes('IsUnsafeReparsePoint(_pidFile)'), 'watcher Program.cs must guard _pidFile against unsafe reparse points');
   assert.ok(watcherCs.includes('IsUnsafeReparsePoint(_logFile)'), 'watcher Program.cs must guard _logFile against unsafe reparse points');
 
-  const setupCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'), 'utf8');
+  const setupCs = readSetupCs();
   assert.ok(setupCs.includes('bool movedToOld = false;'), 'setup Program.cs must track movedToOld for PE rollback');
   assert.ok(setupCs.includes('File.Move(staleOld, destPath)'), 'setup Program.cs must roll back staleOld when stage-2 PE replacement fails');
   assert.ok(setupCs.includes('QuotePathArgumentStrict'), 'setup Program.cs must validate and quote custom path arguments');
   assert.ok(setupCs.includes('depth > 8'), 'setup Program.cs CleanupStaleOldFiles must recurse safely with max depth 8');
 
-  const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+  const cdpCs = readCommonCs();
   assert.ok(cdpCs.includes('ERROR_FILE_NOT_FOUND'), 'CdpClient.cs IsUnsafeReparsePoint must check Win32 ERROR_FILE_NOT_FOUND');
   assert.ok(cdpCs.includes('ERROR_PATH_NOT_FOUND'), 'CdpClient.cs IsUnsafeReparsePoint must check Win32 ERROR_PATH_NOT_FOUND');
   assert.ok(cdpCs.includes('HasUnsafeReparsePointInChain'), 'CdpClient.cs must verify ~/.gemini -> cfgDir ancestor chain');
@@ -893,12 +889,8 @@ test(
           '/r:System.IO.Compression.FileSystem.dll',
           '/r:System.Net.Http.dll',
           '/r:System.Windows.Forms.dll',
-          path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'WindowsShortcut.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'GeneratedSsot.g.cs'),
-          path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'),
+          ...listCommonCsFiles({ root: ROOT_DIR, includeInstallManifest: true }),
+          ...listSetupCsFiles({ root: ROOT_DIR }),
           probeCs,
         ],
         { stdio: 'pipe' }
@@ -954,7 +946,7 @@ test(
 );
 
 test('PID reuse & ancestor-chain hardening contracts across Windows C# and macOS Swift installers', () => {
-  const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+  const cdpCs = readCommonCs();
   assert.ok(
     cdpCs.includes('QueryWindowsProcessCommandLine(proc.Id, false, out accessDenied)'),
     'CdpClient.cs IsExpectedPrismDaemonProcess must inspect PEB command line for node/watcher processes'
@@ -964,7 +956,7 @@ test('PID reuse & ancestor-chain hardening contracts across Windows C# and macOS
     'CdpClient.cs must require exact obsidian-prism-watcher name before bypassing PEB command line check'
   );
 
-  const setupCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'), 'utf8');
+  const setupCs = readSetupCs();
   assert.ok(
     setupCs.includes('AssertNoReparsePointChain(installDir, ResolveInstallChainStopRoot(installDir))'),
     'setup Program.cs must validate installDir ancestor chain up to ResolveInstallChainStopRoot'
@@ -1092,9 +1084,7 @@ test(
           '/r:System.dll',
           '/r:System.Core.dll',
           '/r:System.Net.Http.dll',
-          path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
-          path.join(ROOT_DIR, 'installer', 'common', 'WindowsShortcut.cs'),
+          ...listCommonCsFiles({ root: ROOT_DIR }),
           probeCs,
         ],
         { stdio: 'pipe' }

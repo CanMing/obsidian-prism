@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { PURGE_DATA_FILES as MANIFEST_PURGE_DATA_FILES } from '../src/platform/install-manifest.cjs';
 import { collectNativePluginEntries, createInstallManifestPayload } from '../scripts/build-common.mjs';
+import { readCommonCs } from './helpers/read-cs-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -734,8 +735,8 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
     assert.deepEqual(boolToOnOff, expectedBoolToOnOff, `${label} coerceBoolToOnOff keys must match schema.cjs 100%`);
   };
 
-  const cdpCs = fs.readFileSync(path.join(ROOT, 'installer', 'common', 'CdpClient.cs'), 'utf8');
-  verifyNativeSchema('CdpClient.cs', cdpCs, {
+  const cdpCs = readCommonCs();
+  verifyNativeSchema('installer/common/*.cs', cdpCs, {
     enumBlock: /EnumSchemaSpecs\s*=\s*new\s+string\[,\]\s*\{([\s\S]*?)\n\s*\};/,
     enumRow: /\{\s*"([^"]+)",\s*"([^"]*)",\s*"([^"]+)"\s*\}/g,
     boolTrue: /BoolSchemaDefaultTrueKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,

@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { ChannelOrchestrator } from '../src/daemon/channel-orchestrator.mjs';
+import { readCommonCs } from './helpers/read-cs-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1068,7 +1069,7 @@ test('Audit A1-A5 & B1-B3: teardown bridge preservation, executionContextCreated
     try { delete require.cache[require.resolve(isoCdpPath)]; } catch {}
     fs.rmSync(injectTmp, { recursive: true, force: true });
   }
-  const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+  const cdpCs = readCommonCs();
   assert.ok(cdpCs.includes('"compatSeeded"') && cdpCs.includes('compatSeeded') && cdpCs.includes('return true;'));
   const cdpSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
   assert.ok(cdpSwift.includes('reconciledPatch["compatSeeded"]?.boolValue == true && next["compatSeeded"]?.boolValue != false { return true }'));

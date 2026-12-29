@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { readCommonCs } from './helpers/read-cs-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -589,7 +590,7 @@ test('Bug 2: hot-switching performanceMode immediately syncs ripple/aura/rim/opt
   sb.__agPrism.destroy();
 
   // CdpClient.cs BuildConfigRefreshExpression 包含缺失 domBus 时的 data-ag-cs-perf-mode 兜底
-  const cdpCs = fs.readFileSync(path.join(ROOT, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+  const cdpCs = readCommonCs();
   const refIdx = cdpCs.indexOf('public static string BuildConfigRefreshExpression(');
   const endIdx = cdpCs.indexOf('public static string BuildOmniClientExpression(', refIdx);
   assert.ok(refIdx > 0 && endIdx > refIdx);

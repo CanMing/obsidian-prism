@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { UpdateService } from '../sidecars/daemon/update-service.mjs';
+import { readCommonCs, readSetupCs } from './helpers/read-cs-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -338,8 +339,8 @@ test('v1.1.3 #531 UpdateService captures quick non-zero exit, delayed non-zero e
 });
 
 test('v1.1.3 #531 installer C# strictly allows only trusted Gemini NTFS Junctions', () => {
-  const cdpCs = fs.readFileSync(path.join(ROOT, 'installer', 'common', 'CdpClient.cs'), 'utf8');
-  const progCs = fs.readFileSync(path.join(ROOT, 'installer', 'setup', 'Program.cs'), 'utf8');
+  const cdpCs = readCommonCs();
+  const progCs = readSetupCs();
   assert.match(cdpCs, /TryResolveTrustedGeminiJunctionTarget/);
   assert.match(cdpCs, /tag != IO_REPARSE_TAG_MOUNT_POINT/);
   assert.match(cdpCs, /GetFinalPathNameByHandleW/);

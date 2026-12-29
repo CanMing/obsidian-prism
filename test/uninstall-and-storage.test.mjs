@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { PrismDaemon } from '../sidecars/daemon/main.mjs';
 import { SessionHistory } from '../vendor/pulse-dashboard/sidecars/panel/history.mjs';
+import { readSetupCs } from './helpers/read-cs-sources.mjs';
 import { UsageLedger } from '../vendor/pulse-dashboard/sidecars/panel/usage.mjs';
 
 const require = createRequire(import.meta.url);
@@ -719,7 +720,7 @@ test('SessionHistory and UsageLedger enforce LRU file cap on disk without deleti
 });
 
 test('Windows Program.cs and macOS main.swift source contracts support --purge-data, config backup/restore, and redline protection', () => {
-  const cs = fs.readFileSync(path.join(ROOT, 'installer', 'setup', 'Program.cs'), 'utf8');
+  const cs = readSetupCs();
   assert.equal(cs.includes('\r\n'), false, 'Program.cs must use pure LF line endings');
   assert.ok(cs.includes('PurgeData'));
   assert.ok(cs.includes('--purge-data'));

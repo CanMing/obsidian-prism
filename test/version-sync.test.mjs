@@ -66,10 +66,20 @@ test('checkChangelogHygiene enforces English-before-Chinese bilingual summaries 
 test('repo CHANGELOG.md and version SSOT pass checkVersionSync and run-tests.mjs recognizes --all', () => {
   const res = checkVersionSync(ROOT);
   assert.equal(res.ok, true, `checkVersionSync failed: ${res.errors.join('; ')}`);
-  assert.equal(res.checked.length, 40);
+  assert.equal(res.checked.length, 38);
 
   const runnerSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'run-tests.mjs'), 'utf8');
   assert.ok(runnerSrc.includes("'--all'"), 'scripts/run-tests.mjs must explicitly recognize --all');
+});
+
+test('bumpVersion routes installer version anchors through GeneratedSsot (zero churn on CdpClient.cs / setup Program.cs / Swift sources)', () => {
+  const dry = bumpVersion('1.1.8-beta.1', { rootDir: ROOT, dryRun: true });
+  assert.equal(dry.updated.includes('installer/common/GeneratedSsot.g.cs'), true);
+  assert.equal(dry.updated.includes('installer/macos/Common/GeneratedSsot.g.swift'), true);
+  assert.equal(dry.updated.includes('installer/common/CdpClient.cs'), false);
+  assert.equal(dry.updated.includes('installer/setup/Program.cs'), false);
+  assert.equal(dry.updated.includes('installer/macos/Common/CdpClient.swift'), false);
+  assert.equal(dry.updated.includes('installer/macos/Setup/main.swift'), false);
 });
 
 test('bumpVersion decouples tools/wgc-scene-bridge/* frozen 1.1.0 engine version from plugin version bumps', () => {

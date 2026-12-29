@@ -7,6 +7,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { CS_OUT_REL, SWIFT_OUT_REL, generateArtifacts, runCodegen } from '../scripts/codegen-installer-ssot.mjs';
+import { collectCsSources } from '../scripts/build-installer.mjs';
+import { readCommonCs, readSetupCs } from './helpers/read-cs-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -152,10 +154,10 @@ test('PURGE_DATA_FILES (17/17), PROTECTED_USER_PATHS (15/15), and USER_OWNED_ASS
     }
   }
 
-  // Windows Program.cs and macOS Setup/main.swift must consume GeneratedSsot with zero-downgrade symlink guards
-  const programCs = readUtf8('installer/setup/Program.cs');
-  assert.ok(programCs.includes('foreach (string f in GeneratedSsot.PurgeDataFiles) SafeDeleteFileNoReparsePoint('), 'Program.cs must purge via GeneratedSsot.PurgeDataFiles + SafeDeleteFileNoReparsePoint');
-  assert.equal(programCs.includes('string[] exactFiles ='), false, 'Program.cs must not keep legacy hardcoded purge array');
+  // Windows setup/*.cs and macOS Setup/main.swift must consume GeneratedSsot with zero-downgrade symlink guards
+  const programCs = readSetupCs();
+  assert.ok(programCs.includes('foreach (string f in GeneratedSsot.PurgeDataFiles) SafeDeleteFileNoReparsePoint('), 'setup/*.cs must purge via GeneratedSsot.PurgeDataFiles + SafeDeleteFileNoReparsePoint');
+  assert.equal(programCs.includes('string[] exactFiles ='), false, 'setup/*.cs must not keep legacy hardcoded purge array');
 
   const mainSwift = readUtf8('installer/macos/Setup/main.swift');
   assert.ok(mainSwift.includes('for name in GeneratedSsot.purgeDataFiles {'), 'main.swift must purge via GeneratedSsot.purgeDataFiles');
@@ -182,10 +184,10 @@ test('PURGE_DATA_FILES (17/17), PROTECTED_USER_PATHS (15/15), and USER_OWNED_ASS
   }
 });
 
-test('GeneratedSsot CONFIG_SCHEMA tables stay 100% aligned with schema.cjs, CdpClient.cs, and CdpClient.swift', () => {
+test('GeneratedSsot CONFIG_SCHEMA tables stay 100% aligned with schema.cjs, installer/common/*.cs, and CdpClient.swift', () => {
   const genCs = readUtf8(CS_OUT_REL);
   const genSwift = readUtf8(SWIFT_OUT_REL);
-  const cdpCs = readUtf8('installer/common/CdpClient.cs');
+  const cdpCs = readCommonCs();
   const cdpSwift = readUtf8('installer/macos/Common/CdpClient.swift');
 
   const expectedEnums = Object.entries(schema.CONFIG_SCHEMA)
@@ -226,7 +228,11 @@ test('Build scripts, macOS inline swiftc tests, and Setup/main.swift monolith re
   const buildMac = readUtf8('scripts/build-macos.mjs');
   const macTest = readUtf8('test/macos-installer.test.mjs');
 
-  assert.equal((buildWin.match(/commonGeneratedSsot/g) || []).length >= 4, true, 'build-installer.mjs must compile GeneratedSsot.g.cs in both watcher and setup');
+  const watcherCommonFiles = collectCsSources('installer/common', { exclude: ['InstallManifest.cs'] }).map((p) => path.basename(p));
+  const setupCommonFiles = collectCsSources('installer/common').map((p) => path.basename(p));
+  assert.ok(watcherCommonFiles.includes('GeneratedSsot.g.cs'), 'build-installer.mjs watcher common sources must include GeneratedSsot.g.cs');
+  assert.ok(setupCommonFiles.includes('GeneratedSsot.g.cs'), 'build-installer.mjs setup common sources must include GeneratedSsot.g.cs');
+  assert.equal((buildWin.match(/collectCsSources\(/g) || []).length >= 5, true, 'build-installer.mjs must collect C# sources deterministically by directory');
   assert.equal((buildMac.match(/commonGeneratedSsot/g) || []).length >= 3, true, 'build-macos.mjs must compile GeneratedSsot.g.swift in both watcher and setup');
   assert.ok(buildMac.includes("LosslessLauncher.swift"), 'build-macos.mjs must compile LosslessLauncher.swift in setup');
   assert.equal((macTest.match(/'GeneratedSsot\.g'/g) || []).length, 2, 'test/macos-installer.test.mjs must include GeneratedSsot.g in both inline xcrun swiftc source arrays');

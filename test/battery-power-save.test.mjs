@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { readCommonCs, readCsEntries } from './helpers/read-cs-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -158,11 +159,14 @@ test('Issue #315 batterySaver: static redlines, 4-platform schema sync, and Dock
   const exampleCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8'));
   assert.equal(exampleCfg.batterySaver, 'off');
 
-  const csBuf = fs.readFileSync(path.join(ROOT, 'installer', 'common', 'CdpClient.cs'));
+  const csText = readCommonCs();
+  const csEntries = readCsEntries('common');
   const swiftBuf = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Common', 'CdpClient.swift'));
-  assert.ok(csBuf.toString('utf8').includes('"batterySaver"'));
+  assert.ok(csText.includes('"batterySaver"'));
   assert.ok(swiftBuf.toString('utf8').includes('"batterySaver"'));
-  assert.ok(csBuf.length <= 230283, `CdpClient.cs ${csBuf.length} B exceeds ratchet`);
+  for (const e of csEntries) {
+    assert.ok(e.buf.length <= 230283, `${e.rel} ${e.buf.length} B exceeds ratchet`);
+  }
   assert.ok(swiftBuf.length <= 121111, `CdpClient.swift ${swiftBuf.length} B exceeds ratchet`);
 
   // Dock 9-locale i18n parity & 0 Hanzi in non-CJK

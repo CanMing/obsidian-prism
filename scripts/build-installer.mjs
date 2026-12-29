@@ -81,6 +81,21 @@ function generateAssemblyInfoCs({ title, description, version, windows4 }) {
   ].join('\n');
 }
 
+function collectCsSources(dirRel, { exclude = [] } = {}) {
+  const absDir = path.join(ROOT_DIR, dirRel);
+  const excluded = new Set(exclude.map((name) => name.toLowerCase()));
+  const files = fs
+    .readdirSync(absDir, { withFileTypes: true })
+    .filter((ent) => ent.isFile() && ent.name.endsWith('.cs') && !excluded.has(ent.name.toLowerCase()))
+    .map((ent) => ent.name)
+    .sort((a, b) => (a < b ? -1 : (a > b ? 1 : 0)))
+    .map((name) => path.join(absDir, name));
+  if (files.length === 0) {
+    throw new Error(`No C# source files found in ${dirRel}`);
+  }
+  return files;
+}
+
 function compileWatcherBinary({ csc, icoPath, stageDir, watcherOut, verInfo }) {
   const watcherAsmInfoPath = path.join(stageDir, 'WatcherAssemblyInfo.cs');
   fs.writeFileSync(
@@ -98,14 +113,8 @@ function compileWatcherBinary({ csc, icoPath, stageDir, watcherOut, verInfo }) {
   if (!fs.existsSync(watcherManifest)) {
     throw new Error(`Missing watcher application manifest: ${watcherManifest}`);
   }
-  const commonGeneratedSsot = path.join(ROOT_DIR, 'installer', 'common', 'GeneratedSsot.g.cs');
-  const commonMiniJson = path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs');
-  const commonCdpClient = path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs');
-  const commonWindowsShortcut = path.join(ROOT_DIR, 'installer', 'common', 'WindowsShortcut.cs');
-  const commonRuntimeChannels = path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs');
-  const watcherMain = path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs');
-  const watcherOneShot = path.join(ROOT_DIR, 'installer', 'watcher', 'OneShotRelaunch.cs');
-  const watcherPicker = path.join(ROOT_DIR, 'installer', 'watcher', 'FilePicker.cs');
+  const commonCsFiles = collectCsSources('installer/common', { exclude: ['InstallManifest.cs'] });
+  const watcherCsFiles = collectCsSources('installer/watcher');
 
   execFileSync(csc, [
     '/nologo',
@@ -123,14 +132,8 @@ function compileWatcherBinary({ csc, icoPath, stageDir, watcherOut, verInfo }) {
     '/r:System.Net.Http.dll',
     '/r:System.Windows.Forms.dll',
     watcherAsmInfoPath,
-    commonGeneratedSsot,
-    commonMiniJson,
-    commonCdpClient,
-    commonWindowsShortcut,
-    commonRuntimeChannels,
-    watcherMain,
-    watcherOneShot,
-    watcherPicker,
+    ...commonCsFiles,
+    ...watcherCsFiles,
   ], { stdio: 'inherit' });
 }
 
@@ -240,13 +243,8 @@ function buildInstaller({
     );
 
     const setupManifest = path.join(ROOT_DIR, 'installer', 'setup', 'app.manifest');
-    const commonGeneratedSsot = path.join(ROOT_DIR, 'installer', 'common', 'GeneratedSsot.g.cs');
-    const commonMiniJson = path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs');
-    const commonCdpClient = path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs');
-    const commonWindowsShortcut = path.join(ROOT_DIR, 'installer', 'common', 'WindowsShortcut.cs');
-    const commonRuntimeChannels = path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs');
-    const commonInstallManifest = path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs');
-    const setupMain = path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs');
+    const commonCsFiles = collectCsSources('installer/common');
+    const setupCsFiles = collectCsSources('installer/setup');
     const tempOut = path.join(stageDir, 'installer.exe');
 
     execFileSync(csc, [
@@ -268,13 +266,8 @@ function buildInstaller({
       '/r:System.Net.Http.dll',
       '/r:System.Windows.Forms.dll',
       installerAsmInfoPath,
-      commonGeneratedSsot,
-      commonMiniJson,
-      commonCdpClient,
-      commonWindowsShortcut,
-      commonRuntimeChannels,
-      commonInstallManifest,
-      setupMain,
+      ...commonCsFiles,
+      ...setupCsFiles,
     ], { stdio: 'inherit' });
 
     fs.mkdirSync(path.dirname(outputPath), { recursive: true });
@@ -337,6 +330,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
 
 export {
   VALIDATORS,
+  collectCsSources,
   generateAssemblyInfoCs,
   buildWatcher,
   buildInstaller,
