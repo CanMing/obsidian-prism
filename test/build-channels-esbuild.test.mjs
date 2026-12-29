@@ -7,12 +7,32 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
-import { buildAllChannels, detectForbiddenEvalConstructs } from '../scripts/build-channels.mjs';
+import {
+  buildAllChannels,
+  detectForbiddenEvalConstructs,
+  isEsbuildAvailable,
+  minifyCssWithEsbuildSync,
+  minifyJsWithEsbuildSync,
+  upgradeChannelPayloadSync,
+} from '../scripts/build-channels.mjs';
+import {
+  assembleInstallerPayload,
+  cdp,
+  collectNativePluginEntries,
+  collectOptionalOmniTopEntries,
+  collectStaticRuntimeChannelEntries,
+  readCompiledCssForInstaller,
+} from '../scripts/build-common.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
 const { extractTaggedChannelHash } = require(path.join(ROOT, 'src', 'channels', 'channel-spec.cjs'));
 const { PACK_DEFLATE_B91_DEC } = require(path.join(ROOT, 'src', 'compiler', 'pack-deflate-b91.cjs'));
+const {
+  loadVerifiedPrecompiledChannel,
+  readPrecompiledManifest,
+  verifyPrecompiledChannelSet,
+} = require(path.join(ROOT, 'src', 'compiler', 'precompiled-channels.cjs'));
 
 function createGuardSandbox({ subframe = false, href = 'https://example.com/', isAntigravityHost = false } = {}) {
   const attrs = new Map();
@@ -353,7 +373,113 @@ test('build-channels.mjs preserves Law 1 zero-dependency native fallback (--no-e
       run1.totals.precompiledBytes,
       'Precompiled output must be 100% deterministic'
     );
+
+    // 3) Zero-dep read-only consumption bridge (src/compiler/precompiled-channels.cjs)
+    const manifestOnDisk = readPrecompiledManifest(tmpDir);
+    assert.ok(manifestOnDisk && manifestOnDisk.channelCount === 33);
+    const verifiedSet = verifyPrecompiledChannelSet({
+      precompiledDir: tmpDir,
+      expectedPluginVersion: cdp.PLUGIN_VERSION,
+    });
+    assert.equal(verifiedSet.ok, true, `Expected full set verification ok, got ${JSON.stringify(verifiedSet.failed)}`);
+    assert.equal(verifiedSet.verifiedCount, 33);
+
+    const ch13Entry = manifestOnDisk.channels.find((c) => c.id === 'telemetry');
+    const hit = loadVerifiedPrecompiledChannel('telemetry', {
+      precompiledDir: tmpDir,
+      expectedCodeHash: ch13Entry.codeHash,
+      expectedPluginVersion: cdp.PLUGIN_VERSION,
+    });
+    assert.equal(hit.hit, true);
+    assert.equal(hit.sha256, ch13Entry.sha256);
+    assert.equal(hit.codeHash, ch13Entry.codeHash);
+
+    // Fail-closed guards: mismatched hash, mismatched pluginVersion, missing dir, tampered payload
+    assert.equal(
+      loadVerifiedPrecompiledChannel('telemetry', { precompiledDir: tmpDir, expectedCodeHash: 'deadbeef' }).reason,
+      'expected_codehash_mismatch'
+    );
+    assert.equal(
+      loadVerifiedPrecompiledChannel('telemetry', { precompiledDir: tmpDir, expectedPluginVersion: '0.0.0-wrong' }).reason,
+      'plugin_version_mismatch'
+    );
+    assert.equal(
+      loadVerifiedPrecompiledChannel('telemetry', { precompiledDir: path.join(tmpDir, 'nonexistent') }).reason,
+      'manifest_missing_or_invalid'
+    );
+    fs.appendFileSync(path.join(tmpDir, 'telemetry.js'), '\n/* tampered */', 'utf8');
+    assert.equal(
+      loadVerifiedPrecompiledChannel('telemetry', { precompiledDir: tmpDir }).reason,
+      'sha256_mismatch'
+    );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('build-common installer wiring uses optional esbuild+deflateB91 with seamless native fallback and 0 node_modules in shipped payload', () => {
+  const hasEsbuild = isEsbuildAvailable();
+
+  // 1) Static Ch13-Ch16 runtime-channels/*.js dual-track comparison
+  const nativeStatic = collectStaticRuntimeChannelEntries({ useEsbuild: false });
+  const esbuildStatic = collectStaticRuntimeChannelEntries({ useEsbuild: true });
+  assert.deepEqual(
+    esbuildStatic.map((e) => e.name),
+    nativeStatic.map((e) => e.name)
+  );
+  let totalStaticSaved = 0;
+  for (let i = 0; i < nativeStatic.length; i += 1) {
+    const natCode = nativeStatic[i].data.toString('utf8');
+    const esCode = esbuildStatic[i].data.toString('utf8');
+    assert.ok(esCode.length <= natCode.length, `${esbuildStatic[i].name} must never regress in size`);
+    assert.equal(extractTaggedChannelHash(esCode), extractTaggedChannelHash(natCode));
+    assert.equal(detectForbiddenEvalConstructs(esCode).clean, true);
+    assert.doesNotThrow(() => new vm.Script(esCode, { filename: esbuildStatic[i].name }));
+    totalStaticSaved += nativeStatic[i].data.length - esbuildStatic[i].data.length;
+  }
+  const effortEntry = esbuildStatic.find((e) => e.name === 'runtime-channels/effortSlider.js');
+  assert.ok(effortEntry?.data.toString('utf8').includes('__agCrystalPrismCore'));
+
+  // 2) Top-level installer style.css dual-track comparison
+  const nativeCss = readCompiledCssForInstaller({ useEsbuild: false });
+  const esbuildCss = readCompiledCssForInstaller({ useEsbuild: true });
+  assert.equal(nativeCss.usedEsbuild, false);
+  assert.equal(nativeCss.css, cdp.readCss());
+  assert.ok(esbuildCss.data.length <= nativeCss.data.length);
+  assert.ok(esbuildCss.css.includes('html[data-ag-cs-style]'));
+
+  if (hasEsbuild) {
+    assert.ok(totalStaticSaved > 3000, `Expected >3 KiB saved across static runtime-channels, got ${totalStaticSaved} B`);
+    assert.equal(esbuildCss.usedEsbuild, true);
+    assert.ok(esbuildCss.savedBytes > 1000, `Expected >1 KiB saved on installer style.css, got ${esbuildCss.savedBytes} B`);
+
+    // PRISM_NO_ESBUILD=1 forces pure-Node zero-dep fallback even when esbuild is installed
+    const prevEnv = process.env.PRISM_NO_ESBUILD;
+    process.env.PRISM_NO_ESBUILD = '1';
+    try {
+      assert.equal(isEsbuildAvailable(true), false);
+      const envFallbackCss = minifyCssWithEsbuildSync('body { color: #ffffff; }', { useEsbuild: true });
+      assert.equal(envFallbackCss.usedEsbuild, false);
+      const envFallbackJs = minifyJsWithEsbuildSync('(() => { const longName = 1; return longName; })()', {
+        useEsbuild: true,
+      });
+      assert.equal(envFallbackJs.usedEsbuild, false);
+      const envFallbackCh = upgradeChannelPayloadSync('sample', '/*#h:abc*/(()=>{return 1})()', { useEsbuild: true });
+      assert.equal(envFallbackCh.usedEsbuild, false);
+    } finally {
+      if (prevEnv === undefined) delete process.env.PRISM_NO_ESBUILD;
+      else process.env.PRISM_NO_ESBUILD = prevEnv;
+    }
+  }
+
+  // 3) Law 1 shipped payload purity: 0 node_modules, 0 esbuild, 0 biome.json, 0 package-lock.json
+  const topEntries = collectOptionalOmniTopEntries({ useEsbuild: true });
+  const nativeEntries = collectNativePluginEntries();
+  const assembled = assembleInstallerPayload(cdp.PLUGIN_VERSION, topEntries, nativeEntries);
+  const forbiddenPatterns = [/(?:^|\/)node_modules(?:\/|$)/i, /(?:^|\/)biome\.json$/i, /(?:^|\/)package-lock\.json$/i];
+  for (const entry of assembled) {
+    for (const re of forbiddenPatterns) {
+      assert.equal(re.test(entry.name), false, `Forbidden dev artifact leaked into installer payload: ${entry.name}`);
+    }
   }
 });

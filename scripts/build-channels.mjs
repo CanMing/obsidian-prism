@@ -20,6 +20,8 @@ const DEFAULT_ROOT_DIR = path.resolve(__dirname, '..');
 const CH1_HARD_LIMIT = 450000;
 const DEFAULT_OUT_REL = 'dist/precompiled-channels';
 const SAMPLE_EXT_THEME_CSS = ':root{--ag-sample-theme:1;}';
+const ESBUILD_CSS_OPTS = { loader: 'css', minify: true, target: 'chrome120', legalComments: 'none', charset: 'utf8' };
+const ESBUILD_JS_OPTS = { loader: 'js', minify: true, target: 'chrome120', legalComments: 'none', charset: 'utf8' };
 
 function buildAllEnabledConfig(cdp) {
   return {
@@ -114,14 +116,74 @@ if (!isMainThread && workerData && workerData.__prismBuildChannelsWorker === tru
   parentPort.postMessage(out);
 }
 
+function resolveAllowEsbuild(allowEsbuild = true) {
+  if (!allowEsbuild) return false;
+  if (process.env.PRISM_NO_ESBUILD === '1' || process.env.PRISM_NO_ESBUILD === 'true') return false;
+  return true;
+}
+
+let _cachedEsbuildSync;
+
+export function loadOptionalEsbuildSync(allowEsbuild = true) {
+  if (!resolveAllowEsbuild(allowEsbuild)) return null;
+  if (_cachedEsbuildSync !== undefined) return _cachedEsbuildSync;
+  try {
+    const mod = require('esbuild');
+    _cachedEsbuildSync = mod?.default || mod || null;
+  } catch {
+    _cachedEsbuildSync = null;
+  }
+  return _cachedEsbuildSync;
+}
+
+export function isEsbuildAvailable(allowEsbuild = true) {
+  return loadOptionalEsbuildSync(allowEsbuild) !== null;
+}
+
 async function loadOptionalEsbuild(allowEsbuild = true) {
-  if (!allowEsbuild) return null;
+  if (!resolveAllowEsbuild(allowEsbuild)) return null;
+  const syncMod = loadOptionalEsbuildSync(true);
+  if (syncMod) return syncMod;
   try {
     const mod = await import('esbuild');
     return mod?.default || mod || null;
   } catch {
     return null;
   }
+}
+
+export function minifyCssWithEsbuildSync(cssText, { useEsbuild = true } = {}) {
+  const raw = String(cssText || '');
+  const esbuild = loadOptionalEsbuildSync(useEsbuild);
+  if (!esbuild || !raw) return { css: raw, usedEsbuild: false, savedBytes: 0 };
+  try {
+    const out = esbuild.transformSync(raw, ESBUILD_CSS_OPTS).code.trim();
+    const rawBytes = Buffer.byteLength(raw, 'utf8');
+    const outBytes = Buffer.byteLength(out, 'utf8');
+    if (out && outBytes <= rawBytes) return { css: out, usedEsbuild: true, savedBytes: rawBytes - outBytes };
+  } catch {
+    // Fall back transparently to the original CSS on any transform failure.
+  }
+  return { css: raw, usedEsbuild: false, savedBytes: 0 };
+}
+
+export function minifyJsWithEsbuildSync(jsCode, { useEsbuild = true, fallback = null } = {}) {
+  const raw = String(jsCode || '');
+  const base = fallback != null ? String(fallback) : raw;
+  const esbuild = loadOptionalEsbuildSync(useEsbuild);
+  if (!esbuild || !raw) return { code: base, usedEsbuild: false, savedBytes: 0 };
+  try {
+    const out = esbuild.transformSync(raw, ESBUILD_JS_OPTS).code.trim();
+    const baseBytes = Buffer.byteLength(base, 'utf8');
+    const outBytes = Buffer.byteLength(out, 'utf8');
+    if (out && outBytes <= baseBytes && detectForbiddenEvalConstructs(out).clean) {
+      new vm.Script(out, { filename: 'esbuild-minify-js-check.js' });
+      return { code: out, usedEsbuild: true, savedBytes: baseBytes - outBytes };
+    }
+  } catch {
+    // Fall back transparently to native zero-dep output on any transform failure.
+  }
+  return { code: base, usedEsbuild: false, savedBytes: 0 };
 }
 
 // Strip JS string/regex/template literals before scanning for forbidden `eval(` / `new Function(` calls.
@@ -273,71 +335,153 @@ function upgradeLegacyDataPoolsToB91(code, packDeflateBase91Expr) {
   return { code, b91Upgraded: 0 };
 }
 
-// Re-minify Ch1's embedded flat stylesheet via esbuild CSS AST minifier inside G.__agB91(...).
-async function upgradeCh1EmbeddedCss(code, esbuild, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC) {
+function decodeCh1EmbeddedCss(code, PACK_DEFLATE_B91_DEC) {
   const m = /G\.__agB91\("([^"]+)",(\d+)\)/.exec(code);
-  if (!m) return { code, cssSavedRawBytes: 0, b91Upgraded: 0 };
-  try {
-    const decFn = vm.runInNewContext(`(${PACK_DEFLATE_B91_DEC})`, { TextDecoder }, { timeout: 2000 });
-    const rawCombined = decFn(m[1], Number(m[2]));
-    const bar = rawCombined.indexOf('|');
-    if (bar <= 0) return { code, cssSavedRawBytes: 0, b91Upgraded: 0 };
-    const cssLen = Number(rawCombined.slice(0, bar));
-    const origCss = rawCombined.slice(bar + 1, bar + 1 + cssLen);
-    const poolTail = rawCombined.slice(bar + 1 + cssLen);
-    const cssRes = await esbuild.transform(origCss, {
-      loader: 'css',
-      minify: true,
-      target: 'chrome120',
-      legalComments: 'none',
-      charset: 'utf8',
-    });
-    const esCss = cssRes.code.trim();
-    const nextCombined = `${esCss.length}|${esCss}${poolTail}`;
-    const nextCall = packDeflateBase91Expr(nextCombined, {
-      forceB91: true,
-      callee: 'G.__agB91',
-      memLevel: 6,
-      verify: false,
-    });
-    if (Buffer.byteLength(nextCall, 'utf8') < Buffer.byteLength(m[0], 'utf8')) {
-      return {
-        code: code.slice(0, m.index) + nextCall + code.slice(m.index + m[0].length),
-        cssSavedRawBytes: Buffer.byteLength(origCss, 'utf8') - Buffer.byteLength(esCss, 'utf8'),
-        b91Upgraded: 1,
-      };
-    }
-  } catch {
-    // Keep original Ch1 CSS payload on any transform error.
+  if (!m) return null;
+  const decFn = vm.runInNewContext(`(${PACK_DEFLATE_B91_DEC})`, { TextDecoder }, { timeout: 2000 });
+  const rawCombined = decFn(m[1], Number(m[2]));
+  const bar = rawCombined.indexOf('|');
+  if (bar <= 0) return null;
+  const cssLen = Number(rawCombined.slice(0, bar));
+  return {
+    match: m,
+    origCss: rawCombined.slice(bar + 1, bar + 1 + cssLen),
+    poolTail: rawCombined.slice(bar + 1 + cssLen),
+  };
+}
+
+function applyRebuiltCh1Css(code, decoded, esCss, packDeflateBase91Expr) {
+  const nextCombined = `${esCss.length}|${esCss}${decoded.poolTail}`;
+  const nextCall = packDeflateBase91Expr(nextCombined, {
+    forceB91: true,
+    callee: 'G.__agB91',
+    memLevel: 6,
+    verify: false,
+  });
+  if (Buffer.byteLength(nextCall, 'utf8') < Buffer.byteLength(decoded.match[0], 'utf8')) {
+    return {
+      code: code.slice(0, decoded.match.index) + nextCall + code.slice(decoded.match.index + decoded.match[0].length),
+      cssSavedRawBytes: Buffer.byteLength(decoded.origCss, 'utf8') - Buffer.byteLength(esCss, 'utf8'),
+      b91Upgraded: 1,
+    };
   }
   return { code, cssSavedRawBytes: 0, b91Upgraded: 0 };
 }
 
-export async function upgradeChannelPayloadWithEsbuild(id, legacyExpr, { esbuild, rootDir = DEFAULT_ROOT_DIR } = {}) {
+// Re-minify Ch1's embedded flat stylesheet via esbuild CSS AST minifier inside G.__agB91(...).
+async function upgradeCh1EmbeddedCss(code, esbuild, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC) {
+  try {
+    const decoded = decodeCh1EmbeddedCss(code, PACK_DEFLATE_B91_DEC);
+    if (!decoded) return { code, cssSavedRawBytes: 0, b91Upgraded: 0 };
+    const cssRes = await esbuild.transform(decoded.origCss, ESBUILD_CSS_OPTS);
+    return applyRebuiltCh1Css(code, decoded, cssRes.code.trim(), packDeflateBase91Expr);
+  } catch {
+    return { code, cssSavedRawBytes: 0, b91Upgraded: 0 };
+  }
+}
+
+function upgradeCh1EmbeddedCssSync(code, esbuild, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC) {
+  try {
+    const decoded = decodeCh1EmbeddedCss(code, PACK_DEFLATE_B91_DEC);
+    if (!decoded) return { code, cssSavedRawBytes: 0, b91Upgraded: 0 };
+    const cssRes = esbuild.transformSync(decoded.origCss, ESBUILD_CSS_OPTS);
+    return applyRebuiltCh1Css(code, decoded, cssRes.code.trim(), packDeflateBase91Expr);
+  } catch {
+    return { code, cssSavedRawBytes: 0, b91Upgraded: 0 };
+  }
+}
+
+function loadUpgradeDeps(rootDir) {
   const { extractTaggedChannelHash, tagChannelExpressionHash } = require(
     path.join(rootDir, 'src', 'channels', 'channel-spec.cjs')
   );
   const { packDeflateBase91Expr, PACK_DEFLATE_B91_DEC } = require(
     path.join(rootDir, 'src', 'compiler', 'pack-deflate-b91.cjs')
   );
+  return { extractTaggedChannelHash, tagChannelExpressionHash, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC };
+}
 
-  const hash = extractTaggedChannelHash(legacyExpr);
-  if (!esbuild) {
-    new vm.Script(legacyExpr, { filename: `${id}-native.js` });
+function finalizeChannelUpgrade(id, legacyExpr, hash, minBody, b91Upgraded, cssSavedRawBytes, tagChannelExpressionHash) {
+  const candidate = hash ? tagChannelExpressionHash(minBody, hash) : minBody;
+  const legacyBytes = Buffer.byteLength(legacyExpr, 'utf8');
+  const candidateBytes = Buffer.byteLength(candidate, 'utf8');
+
+  // Strict non-regression guarantee: only adopt precompiled payload if valid, eval-free, and <= legacy size.
+  if (candidateBytes <= legacyBytes && detectForbiddenEvalConstructs(candidate).clean) {
+    new vm.Script(candidate, { filename: `${id}-esbuild.js` });
     return {
-      expr: legacyExpr,
+      expr: candidate,
       codeHash: hash,
-      b91Upgraded: 0,
-      cssSavedRawBytes: 0,
-      usedEsbuild: false,
+      b91Upgraded,
+      cssSavedRawBytes,
+      usedEsbuild: true,
+      savedBytes: legacyBytes - candidateBytes,
     };
+  }
+
+  new vm.Script(legacyExpr, { filename: `${id}-fallback.js` });
+  return { expr: legacyExpr, codeHash: hash, b91Upgraded: 0, cssSavedRawBytes: 0, usedEsbuild: false, savedBytes: 0 };
+}
+
+export function upgradeChannelPayloadSync(
+  id,
+  legacyExpr,
+  { esbuild = undefined, useEsbuild = true, rootDir = DEFAULT_ROOT_DIR } = {}
+) {
+  const { extractTaggedChannelHash, tagChannelExpressionHash, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC } =
+    loadUpgradeDeps(rootDir);
+  const activeEsbuild = esbuild !== undefined ? esbuild : loadOptionalEsbuildSync(useEsbuild);
+  const hash = extractTaggedChannelHash(legacyExpr);
+  if (!activeEsbuild) {
+    new vm.Script(legacyExpr, { filename: `${id}-native.js` });
+    return { expr: legacyExpr, codeHash: hash, b91Upgraded: 0, cssSavedRawBytes: 0, usedEsbuild: false, savedBytes: 0 };
   }
 
   let body = hash ? legacyExpr.replace(/^\/\*#h:[A-Za-z0-9._-]+\*\//, '') : legacyExpr;
   const origBody = body;
   let b91Upgraded = 0;
   let cssSavedRawBytes = 0;
+  if (id === 'ch1') {
+    const ch1Up = upgradeCh1EmbeddedCssSync(body, activeEsbuild, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC);
+    body = ch1Up.code;
+    b91Upgraded = ch1Up.b91Upgraded;
+    cssSavedRawBytes = ch1Up.cssSavedRawBytes;
+  } else {
+    const dataUp = upgradeLegacyDataPoolsToB91(body, packDeflateBase91Expr);
+    body = dataUp.code;
+    b91Upgraded = dataUp.b91Upgraded;
+  }
 
+  const transformBodySync = (src) => {
+    const out = activeEsbuild.transformSync(src, ESBUILD_JS_OPTS).code.trim();
+    return out.endsWith(';') ? out.slice(0, -1) : out;
+  };
+
+  let minBody = transformBodySync(body);
+  if (b91Upgraded > 0 && id !== 'ch1') {
+    const plainEsBody = transformBodySync(origBody);
+    if (Buffer.byteLength(plainEsBody, 'utf8') <= Buffer.byteLength(minBody, 'utf8')) {
+      minBody = plainEsBody;
+      b91Upgraded = 0;
+    }
+  }
+
+  return finalizeChannelUpgrade(id, legacyExpr, hash, minBody, b91Upgraded, cssSavedRawBytes, tagChannelExpressionHash);
+}
+
+export async function upgradeChannelPayloadWithEsbuild(id, legacyExpr, { esbuild, rootDir = DEFAULT_ROOT_DIR } = {}) {
+  const { extractTaggedChannelHash, tagChannelExpressionHash, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC } =
+    loadUpgradeDeps(rootDir);
+  const hash = extractTaggedChannelHash(legacyExpr);
+  if (!esbuild) {
+    new vm.Script(legacyExpr, { filename: `${id}-native.js` });
+    return { expr: legacyExpr, codeHash: hash, b91Upgraded: 0, cssSavedRawBytes: 0, usedEsbuild: false, savedBytes: 0 };
+  }
+
+  let body = hash ? legacyExpr.replace(/^\/\*#h:[A-Za-z0-9._-]+\*\//, '') : legacyExpr;
+  const origBody = body;
+  let b91Upgraded = 0;
+  let cssSavedRawBytes = 0;
   if (id === 'ch1') {
     const ch1Up = await upgradeCh1EmbeddedCss(body, esbuild, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC);
     body = ch1Up.code;
@@ -350,20 +494,12 @@ export async function upgradeChannelPayloadWithEsbuild(id, legacyExpr, { esbuild
   }
 
   const transformBody = async (src) => {
-    const tr = await esbuild.transform(src, {
-      loader: 'js',
-      minify: true,
-      target: 'chrome120',
-      legalComments: 'none',
-      charset: 'utf8',
-    });
-    const out = tr.code.trim();
+    const out = (await esbuild.transform(src, ESBUILD_JS_OPTS)).code.trim();
     return out.endsWith(';') ? out.slice(0, -1) : out;
   };
 
   let minBody = await transformBody(body);
   if (b91Upgraded > 0 && id !== 'ch1') {
-    // Compare post-esbuild sizes so B91 upgrade is only kept when strictly smaller after AST minification.
     const plainEsBody = await transformBody(origBody);
     if (Buffer.byteLength(plainEsBody, 'utf8') <= Buffer.byteLength(minBody, 'utf8')) {
       minBody = plainEsBody;
@@ -371,30 +507,7 @@ export async function upgradeChannelPayloadWithEsbuild(id, legacyExpr, { esbuild
     }
   }
 
-  const candidate = hash ? tagChannelExpressionHash(minBody, hash) : minBody;
-  const legacyBytes = Buffer.byteLength(legacyExpr, 'utf8');
-  const candidateBytes = Buffer.byteLength(candidate, 'utf8');
-
-  // Strict non-regression guarantee: only adopt precompiled payload if valid and <= legacy size.
-  if (candidateBytes <= legacyBytes) {
-    new vm.Script(candidate, { filename: `${id}-esbuild.js` });
-    return {
-      expr: candidate,
-      codeHash: hash,
-      b91Upgraded,
-      cssSavedRawBytes,
-      usedEsbuild: true,
-    };
-  }
-
-  new vm.Script(legacyExpr, { filename: `${id}-fallback.js` });
-  return {
-    expr: legacyExpr,
-    codeHash: hash,
-    b91Upgraded: 0,
-    cssSavedRawBytes: 0,
-    usedEsbuild: false,
-  };
+  return finalizeChannelUpgrade(id, legacyExpr, hash, minBody, b91Upgraded, cssSavedRawBytes, tagChannelExpressionHash);
 }
 
 async function collectRawChannels(rootDir, cdp, { cold = false, cachePath = null, parallelWorkers = 0 } = {}) {

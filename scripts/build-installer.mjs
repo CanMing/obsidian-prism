@@ -18,6 +18,7 @@ import {
   VALIDATORS,
   createManifest,
   resolveActiveConfigPayload,
+  readCompiledCssForInstaller,
   collectOptionalOmniTopEntries,
   collectNativePluginEntries,
   assembleInstallerPayload,
@@ -183,6 +184,7 @@ function buildInstaller({
   watcherOnly = false,
   prebuiltWatcherPath = null,
   version = null,
+  useEsbuild = true,
 } = {}) {
   if (watcherOnly) {
     return buildWatcher({ outputPath, version });
@@ -209,13 +211,19 @@ function buildInstaller({
     }
 
     const activeConfigPayload = resolveActiveConfigPayload(configPath);
-    const optionalOmniTopEntries = collectOptionalOmniTopEntries();
+    const compiledCss = readCompiledCssForInstaller({ useEsbuild });
+    const optionalOmniTopEntries = collectOptionalOmniTopEntries({ useEsbuild });
+    const esbuildSavedBytes =
+      compiledCss.savedBytes +
+      optionalOmniTopEntries.reduce((acc, item) => acc + (Number(item.savedBytes) || 0), 0);
+    const usedEsbuild =
+      compiledCss.usedEsbuild || optionalOmniTopEntries.some((item) => Boolean(item.usedEsbuild));
     const watcherBytes = fs.readFileSync(watcherPath);
 
     const topEntries = [
       { name: 'obsidian-prism-watcher.exe', data: watcherBytes },
       { name: 'manifest.json', data: Buffer.from(manifestJson, 'utf8') },
-      { name: 'style.css', data: Buffer.from(cdp.readCss(), 'utf8') },
+      { name: 'style.css', data: compiledCss.data },
       { name: 'config.json', data: activeConfigPayload },
       { name: 'config.example.json', data: fs.readFileSync(path.join(ROOT_DIR, 'config.example.json')) },
       ...manifest.parts.map((part) => ({
@@ -283,6 +291,8 @@ function buildInstaller({
       version: verInfo.version,
       windows4: verInfo.windows4,
       usedPrebuiltWatcher: Boolean(prebuiltWatcherPath),
+      usedEsbuild,
+      esbuildSavedBytes,
     };
   } finally {
     fs.rmSync(stageDir, { recursive: true, force: true });
@@ -295,6 +305,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   let watcherOnly = false;
   let prebuiltWatcherPath = null;
   let version = null;
+  let useEsbuild = true;
   for (let i = 0; i < args.length; i++) {
     if ((args[i] === '--out' || args[i] === '-o') && i + 1 < args.length) {
       outputPath = path.resolve(args[++i]);
@@ -304,6 +315,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
       prebuiltWatcherPath = path.resolve(args[++i]);
     } else if (args[i] === '--version' && i + 1 < args.length) {
       version = args[++i];
+    } else if (args[i] === '--no-esbuild') {
+      useEsbuild = false;
     }
   }
   if (watcherOnly && prebuiltWatcherPath) {
@@ -314,16 +327,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
       ? path.join(ROOT_DIR, 'dist', 'obsidian-prism-watcher.exe')
       : path.join(ROOT_DIR, 'installer.exe')
   );
-  const res = buildInstaller({ outputPath: finalOut, watcherOnly, prebuiltWatcherPath, version });
+  const res = buildInstaller({ outputPath: finalOut, watcherOnly, prebuiltWatcherPath, version, useEsbuild });
   if (watcherOnly) {
     console.log(
       `[✓] Built watcher ${res.outputPath} (${(res.sizeBytes / 1024).toFixed(1)} KB; v${res.version} / PE ${res.windows4})`
     );
   } else {
+    const esbuildMsg = res.usedEsbuild ? `, esbuild+B91 -${res.esbuildSavedBytes} B` : ', native zero-dep';
     console.log(
       `[✓] Built ${res.outputPath} (${(res.sizeBytes / 1024).toFixed(1)} KB; ` +
       `payload ${(res.payloadZipBytes / 1024).toFixed(1)} KB, ${res.fileCount} files; ` +
-      `v${res.version} / PE ${res.windows4}${res.usedPrebuiltWatcher ? ', prebuilt watcher' : ''})`
+      `v${res.version} / PE ${res.windows4}${res.usedPrebuiltWatcher ? ', prebuilt watcher' : ''}${esbuildMsg})`
     );
   }
 }
