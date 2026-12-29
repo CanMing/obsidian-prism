@@ -25,9 +25,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### English Summary
 
 #### Quota Reliability & Instant Redux Sync (`PR #580` / `#579`)
-- **Eliminated 5-Minute Cold-Start Weekly Quota Blackout**:
-  - Added full `rendererFiberRoot()` BFS fallback to `findCloudCodeService()` in `vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs` and decoupled `null`/missing-weekly retries from the 5-minute (`300,000 ms`) cloud-throttle lock.
-  - Preserved non-expired same-account `weekly` windows via `mergeQuotaPair` when `vendor/pulse-dashboard/sidecars/panel/store.mjs` falls back to `5h`-only configs, and preserved non-expired `weekly` windows per `quotaContext` in `vendor/pulse-dashboard/telemetry-speed-card.js` (`syncQG`) — healing the telemetry popup, Home Studio cards, and external theme quota snapshots simultaneously.
+- **Eliminated 5-Minute Cold-Start Weekly Quota Blackout & Isolated Cross-Account Sync**:
+  - Added full `rendererFiberRoot()` BFS fallback to `findCloudCodeService()` in `vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs`, decoupled `null`/missing-weekly retries from the 5-minute (`300,000 ms`) cloud-throttle lock with a persistent cross-switch attempt budget, and bound trajectory quota piggybacks to explicit `epoch` + `accountHash` so cached trajectories never replay stale quotas across accounts.
+  - Preserved non-expired future-dated same-account `weekly` windows via `mergeQuotaPair` when `vendor/pulse-dashboard/sidecars/panel/store.mjs` falls back to `5h`-only configs (while respecting explicit server `disabled`/`expired` states), and preserved non-expired `weekly` windows per `quotaContext` in `vendor/pulse-dashboard/telemetry-speed-card.js` (`syncQG`) — healing the telemetry popup, Home Studio cards, and external theme quota snapshots simultaneously.
 - **Zero-Overhead Trajectory Quota Piggyback ([PR #580](https://github.com/RMvdesi/obsidian-prism/pull/580) / `#579`)**:
   - Piggybacked fresh Redux `modelQuotaApi` snapshots onto `GetCascadeTrajectory` calls so quota updates reflect immediately after opening the native Usage popup instead of lagging up to 60 seconds.
 
@@ -50,25 +50,25 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Inline Diff Agent Docs ([PR #576](https://github.com/RMvdesi/obsidian-prism/pull/576) / `#575`), Codex Flow Workspace & Omni Root Sync ([PR #584](https://github.com/RMvdesi/obsidian-prism/pull/584)), and macOS Cold Relaunch ([PR #493](https://github.com/RMvdesi/obsidian-prism/pull/493))**:
   - Deepened `readStepMeta` traversal to 20 levels, allowed safe agent rule/skill docs with dotfile guards, and surfaced actionable error fallbacks (`PR #576`).
   - Hid blank `240px` `.ag-cf-inline-grid` shells when `> 4` inline images fail, allowed `.gemini/antigravity/workspace/*` media previews with trailing-dot hardening, and refreshed `omni-client` `workspaceRoot` on workspace switches (`PR #584`).
-  - Recovered macOS cold bare launches across login/ShipIt update races with a persistent cross-restart circuit breaker (`PR #493`).
+  - Consolidated macOS cold bare-launch recovery across login/ShipIt update races into the native Swift WatcherApp `LaunchGuard` with active-window safety guards, a persistent cross-restart circuit breaker, and non-destructive abort (`PR #493`; standalone Node CLI daemon keeps user-confirmed relaunch only).
 - **6 Defense-in-Depth Local Path, Symlink & Single-FD `O_NOFOLLOW` Hardenings**:
   - Removed silent pure-dot segment dropping across `inline-diff-filter.mjs`, `omni-path-security.mjs`, and `codex-media-service.mjs`, failing closed on `...`/`....`/whitespace segments and enforcing strict `raw === clean` across `.gemini`/`.codex`/`.claude` subtrees.
   - Hardened `CodexMediaService` to block `.codex`, `.claude`, `.git`, `BLOCKED_DIR_SEGMENTS`, bare `.gemini/antigravity/workspace` roots, and trailing-dot intermediate directories, restricted the `blocked-sensitive-path` fallback strictly to authorized `.gemini/antigravity/{brain,worktrees,workspace}` roots, and switched file opens to `OPEN_NOFOLLOW_RDONLY`.
   - Hardened `omni-path-security.mjs` to reject control chars (`%00`), `..`/`%2e%2e` before and after URI decoding, single-slash NT device/object prefixes (`/GLOBALROOT/Device/...`, `/?/`), and `.git` segments, plus leaf `lstat` + `OMNI_OPEN_NOFOLLOW_RDONLY` + `fh.stat()` `ino/dev` checks.
-  - Migrated `omni-server.mjs` `_serveFileStream` to single-FD `OMNI_OPEN_NOFOLLOW_RDONLY` + `ino/dev` verification (eliminating path-string TOCTOU reads), added `%2f`/control-char/leaf-`lstat` guards on `/sandbox/`, masked existence/size for sensitive files in `resolvePath`, and added sensitive + leaf-`lstat` guards to `revealInFolder`.
-  - Added leaf `lstat` symlink rejection in `inline-diff-service.mjs` (`readSafeInlineDiff`) after sensitive target classification, and added `ENOENT` nearest-ancestor `lstat` + `projectedReal` validation in `inline-diff-rpc.mjs` (`checkInlineDiffPath`) without false-positiving pre-created files under `.gemini/plans`/`workspace`/`scratch`.
+  - Migrated `omni-server.mjs` `_serveFileStream` to single-FD `OMNI_OPEN_NOFOLLOW_RDONLY` + `ino/dev` verification with abort-safe stream teardown (eliminating path-string TOCTOU reads and premature stream aborts), preserved literal `%` characters in native local paths while still blocking encoded traversal/control sequences, added `%2f`/control-char/leaf-`lstat` guards on `/sandbox/`, masked existence/size for sensitive files in `resolvePath`, and added sensitive + leaf-`lstat` guards to `revealInFolder`.
+  - Added leaf `lstat` symlink rejection and cross-platform `ino/dev` checks in `inline-diff-service.mjs` (`readSafeInlineDiff`) after sensitive target classification, and added `ENOENT` nearest-ancestor `lstat` + `projectedReal` validation in `inline-diff-rpc.mjs` (`checkInlineDiffPath`) without false-positiving pre-created files under `.gemini/plans`/`workspace`/`scratch`.
 
 #### Compiler Headroom & Engineering Infrastructure
-- Expanded B91 compression headroom across `Ch14 effortSlider` (`-20.2 KB`), `Ch17 projectPartitions` (`-2.4 KB`), and `Ch13 telemetry`, removed 29 verified dead exports across 18 files, adopted readability-first source line/anti-blob caps (`<= 800` lines / `128 KiB`), added `.editorconfig` / `jsconfig.json`, and shipped zero-dependency native LCOV `npm run test:coverage` (`2,719/2,719 PASS`, `85.2%` line coverage).
+- Expanded B91 compression headroom across `Ch14 effortSlider` (`-17.8 KB`), `Ch17 projectPartitions` (`-2.3 KB`), and `Ch13 telemetry`, guarded B91 `dotProp` pooling so WebGL2 frame-loop calls stay untouched, hardened bundle-cache fingerprints (`ctimeMs`/`ino`/host-bridge signature), removed 29 verified dead exports across 18 files, adopted readability-first source line/anti-blob caps (`<= 800` lines / `128 KiB`), added `.editorconfig` / `jsconfig.json`, and shipped zero-dependency native LCOV `npm run test:coverage`.
 
 ---
 
 ### 中文更新摘要
 
 #### 配额可靠性与 Redux 实时同步（[PR #580](https://github.com/RMvdesi/obsidian-prism/pull/580) / `#579`）
-- **彻底根治冷启动/切页「5 分钟周额度黑窗」三连环问题**：
-  - 在 `vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs` 为 `findCloudCodeService()` 补齐 `rendererFiberRoot()` 全树 BFS 兜底，并将冷启空指针/缺 `weekly` 短重试与常规 `300,000 ms`（5 分钟）云端冷却锁彻底解耦。
-  - 在 `store.mjs` 降级仅含 `5h` 快照时改用 `mergeQuotaPair` 保留同账号未过期 `weekly` 窗口，同时在 `telemetry-speed-card.js`（`syncQG`）按 `quotaContext` 分窗保鲜，一次性治愈遥测浮窗、Home Studio 详卡与外置主题共享配额快照。
+- **彻底根治冷启动/切页「5 分钟周额度黑窗」并加固跨账号配额隔离**：
+  - 在 `vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs` 为 `findCloudCodeService()` 补齐 `rendererFiberRoot()` 全树 BFS 兜底，将冷启空指针/缺 `weekly` 短重试与常规 `300,000 ms`（5 分钟）云端冷却锁解耦并增加跨切号持久重试预算，同时为轨迹顺带配额绑定 `epoch` + `accountHash` 严防跨账号旧快照回灌。
+  - 在 `store.mjs` 降级仅含 `5h` 快照时改用 `mergeQuotaPair` 保留同账号未过期且具未来重置时间的 `weekly` 窗口（同时尊重服务端显式 `disabled`/`expired` 状态），并在 `telemetry-speed-card.js`（`syncQG`）按 `quotaContext` 分窗保鲜，一次性治愈遥测浮窗、Home Studio 详卡与外置主题共享配额快照。
 - **轨迹请求零开销顺带刷新配额（[PR #580](https://github.com/RMvdesi/obsidian-prism/pull/580) / `#579`）**：
   - 在 `GetCascadeTrajectory` 零额外网络开销顺带回传最新 Redux `modelQuotaApi` 快照，消除打开原生 Usage 弹窗后长达 60 秒的刷新滞后。
 
@@ -87,16 +87,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 #### 行内 Diff、媒体预览、macOS 冷启自愈与 6 处纵深安全加固（`#576`、`#584`、`#493`）
 - **行内 Diff 安全代理文档（[PR #576](https://github.com/RMvdesi/obsidian-prism/pull/576) / `#575`）、Codex Flow 工作区与切仓刷新（[PR #584](https://github.com/RMvdesi/obsidian-prism/pull/584)）、macOS 竞态自愈（[PR #493](https://github.com/RMvdesi/obsidian-prism/pull/493)）**：
-  - 加深 `readStepMeta` 查找至 20 层，在点文件守卫下放行安全代理规则/技能文档并补齐可读错误回退（`PR #576`）；隐藏 `> 4` 张失效内联图遗留的 `240px` 空壳网格、在严格末尾点校验下放行 `.gemini/antigravity/workspace/*` 图片预览并切仓实时刷新 `omni-client` 工作区根路径（`PR #584`）；修复 macOS 登录项/`ShipIt` 更新竞态下的无端口冷启自愈与跨重启熔断器（`PR #493`）。
+  - 加深 `readStepMeta` 查找至 20 层，在点文件守卫下放行安全代理规则/技能文档并补齐可读错误回退（`PR #576`）；隐藏 `> 4` 张失效内联图遗留的 `240px` 空壳网格、在严格末尾点校验下放行 `.gemini/antigravity/workspace/*` 图片预览并切仓实时刷新 `omni-client` 工作区根路径（`PR #584`）；将 macOS 登录项/`ShipIt` 更新竞态下的无端口冷启自愈统一收口至原生 Swift WatcherApp `LaunchGuard`，附带活跃窗口保护、持久跨重启熔断与非破坏性中止（`PR #493`，独立 Node CLI 守护进程保持用户确认后重开）。
 - **6 处本地路径/软链/单 FD `O_NOFOLLOW` 纵深安全加固**：
   - `inline-diff-filter.mjs`、`omni-path-security.mjs`、`codex-media-service.mjs` 三端移除纯点段静默丢弃，全面拦截 `...`/`....`/纯空格段，并在 `.gemini`/`.codex`/`.claude` 子树强制全尾部段 `raw === clean`。
   - `CodexMediaService` 显式封禁 `.codex`/`.claude`/`.git`/`BLOCKED_DIR_SEGMENTS`、裸 `.gemini/antigravity/workspace` 根与普通目录末尾点段，将 `blocked-sensitive-path` 豁免严格收窄至受权 `.gemini/antigravity/{brain,worktrees,workspace}` 根，并全切 `OPEN_NOFOLLOW_RDONLY` 单 FD 读盘。
   - `omni-path-security.mjs` 在 URI 解码前后双重拦截控制符（`%00`）、`..`/`%2e%2e`、单斜杠 NT 设备/对象前缀（`/GLOBALROOT/Device/...`、`/?/`）与 `.git`，并补齐叶 `lstat`、`OMNI_OPEN_NOFOLLOW_RDONLY` 与 `fh.stat()` `ino/dev` 校验。
-  - `omni-server.mjs` `_serveFileStream` 全面改用单一 FD `OMNI_OPEN_NOFOLLOW_RDONLY` + `ino/dev` 校验（消灭路径字符串 TOCTOU 读盘），`/sandbox/` 显式拦截 `%2f`/控制符/叶软链，`resolvePath` 对敏感路径零探测遮蔽存在性与体积，`revealInFolder` 补齐敏感路径与叶 `lstat` 守卫。
-  - `inline-diff-service.mjs`（`readSafeInlineDiff`）在敏感目标分类后新增叶 `lstat` 拒收指向外部非敏感文件的软链逃逸；`inline-diff-rpc.mjs`（`checkInlineDiffPath`）对尚未落盘的 `ENOENT` 路径回溯最近存在祖先做 `lstat` + `projectedReal` 校验，且不误杀 `.gemini/plans`/`workspace`/`scratch` 下新建文件。
+  - `omni-server.mjs` `_serveFileStream` 全面改用单一 FD `OMNI_OPEN_NOFOLLOW_RDONLY` + `ino/dev` 校验与 `req.aborted` 防误断流处理（消灭路径字符串 TOCTOU 读盘与提前断流），原生本地路径保留合法字面量 `%` 字符同时继续拦截编码穿越/控制序列，`/sandbox/` 显式拦截 `%2f`/控制符/叶软链，`resolvePath` 对敏感路径零探测遮蔽存在性与体积，`revealInFolder` 补齐敏感路径与叶 `lstat` 守卫。
+  - `inline-diff-service.mjs`（`readSafeInlineDiff`）在敏感目标分类后新增叶 `lstat` 与全平台 `ino/dev` 校验拒收外部非敏感软链逃逸；`inline-diff-rpc.mjs`（`checkInlineDiffPath`）对尚未落盘的 `ENOENT` 路径回溯最近存在祖先做 `lstat` + `projectedReal` 校验，且不误杀 `.gemini/plans`/`workspace`/`scratch` 下新建文件。
 
 #### 通道压缩扩容与工程基建
-- 释放 `Ch14 effortSlider`（`-20.2 KB`）、`Ch17 projectPartitions`（`-2.4 KB`）与 `Ch13 telemetry` B91 压缩余量，清理 18 个文件共 29 处死导出，落地可读性优先的源码行数/反大块红线，补齐 `.editorconfig` / `jsconfig.json` 与零依赖原生 LCOV `npm run test:coverage`（`2,719/2,719` 全绿，行覆盖率 `85.2%`）。
+- 释放 `Ch14 effortSlider`（`-17.8 KB`）、`Ch17 projectPartitions`（`-2.3 KB`）与 `Ch13 telemetry` B91 压缩余量，修复 B91 `dotProp` 池化保护使 WebGL2 帧循环不被改写，加固编译缓存指纹（`ctimeMs`/`ino`/宿主桥签名），清理 18 个文件共 29 处死导出，落地可读性优先的源码行数/反大块红线，补齐 `.editorconfig` / `jsconfig.json` 与零依赖原生 LCOV `npm run test:coverage`。
 
 ---
 
