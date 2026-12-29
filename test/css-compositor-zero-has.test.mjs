@@ -4,17 +4,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { readSidebarClientSource } from './helpers/read-bundle-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
 const STYLE_PATH = path.join(ROOT, 'style.css');
 const UPSTREAM_PATH = path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js');
-const SIDEBAR_PATH = path.join(ROOT, 'vendor', 'sidebar-studio', 'sidebar-client.js');
 
 const styleBuf = fs.readFileSync(STYLE_PATH);
 const styleCss = styleBuf.toString('utf8');
 const upstreamSrc = fs.readFileSync(UPSTREAM_PATH, 'utf8');
-const sidebarSrc = fs.readFileSync(SIDEBAR_PATH, 'utf8');
+const sidebarSrc = readSidebarClientSource(ROOT);
 const upstreamMod = require(UPSTREAM_PATH);
 const cdp = require(path.join(ROOT, 'cdp.js'));
 const { minifyCss, flattenNestedCss } = require(path.join(ROOT, 'src', 'compiler', 'css-pack.cjs'));

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readSidebarClientSource } from './helpers/read-bundle-sources.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -899,7 +900,7 @@ test('Borealis compatibility guards in main-tree Omni, mascot, sidebar, and visu
   const vaCtl = vaMod.mountVisualAccents({ doc, root: win, config: { userBubbleStyle: 'prism', permissionIconTone: 'duotone' } });
   assert.equal(vaCtl.getStatus().status, 'destroyed');
   assert.equal(doc.documentElement.getAttribute('data-ag-prism-bubble-style'), null);
-  const sbSrc = fs.readFileSync(path.join(ROOT, 'vendor/sidebar-studio/sidebar-client.js'), 'utf8');
+  const sbSrc = readSidebarClientSource(ROOT);
   assert.ok(sbSrc.includes("yX=Boolean(tid&&tid!=='classic')&&cpExt(p.shadowRoot)") && sbSrc.includes('yX?CHAT_PULSE_MINIMAL_SHADOW_CSS.replace('));
 });
 

@@ -1,5 +1,6 @@
 // R2 CSS 极致瘦身、分片按需 adoptedStyleSheets、Issue #107 修复、@property 零级联与零回流回归测试
 import test from 'node:test';
+import { readSidebarClientSource } from './helpers/read-bundle-sources.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -502,7 +503,7 @@ test('5. Chrome 152 native CSS Anchor Positioning (0 Forced Reflow), scroll-driv
   }
 
   // 5b) sidebar-client: Anchor Positioning 0-reflow path + GPU blur & static will-change purge
-  const sbSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'sidebar-studio', 'sidebar-client.js'), 'utf8');
+  const sbSrc = readSidebarClientSource(ROOT);
   assert.ok(sbSrc.includes('@supports (anchor-name:--a){.ag-prism-sidebar-popover[data-ag-anchor="1"]'), 'sidebar-client must declare CSS Anchor Positioning rule');
   assert.ok(sbSrc.includes("anchorEl.style.setProperty('anchor-name', '--ag-sb-pop-anchor')") && sbSrc.includes("pop.setAttribute('popover', 'manual')"));
   assert.equal(sbSrc.includes('filter:blur(24px)'), false, '.ag-prism-aura-orb must remove GPU filter:blur(24px)');

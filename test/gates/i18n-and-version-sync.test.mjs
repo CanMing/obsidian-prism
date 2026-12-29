@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readSidebarClientSource } from '../helpers/read-bundle-sources.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -110,7 +111,7 @@ test('Law 9a: Full 12-locale completeness, 0 CJK in non-CJK locales, 0 standalon
   }
 
   // 4) Sidebar client & workbench studio UI have no standalone yue dictionary/option
-  const sidebarClientSrc = fs.readFileSync(path.join(ROOT, 'vendor/sidebar-studio/sidebar-client.js'), 'utf8');
+  const sidebarClientSrc = readSidebarClientSource(ROOT);
   assert.equal(/^\s*['"]?yue['"]?\s*:/m.test(sidebarClientSrc), false, 'sidebar-client.js must not declare standalone yue dictionary');
   const studioHtml = fs.readFileSync(path.join(ROOT, 'workbench/studio.html'), 'utf8');
   assert.equal(/value="yue"/i.test(studioHtml), false, 'workbench/studio.html must not expose yue dropdown option');
@@ -143,6 +144,7 @@ test('Law 9b: Zero forbidden third-party game terms across all user-facing docs,
       rel.startsWith('docs/') ||
       rel.startsWith('.github/') ||
       rel.startsWith('installer/') ||
+      rel.startsWith('vendor/sidebar-studio/modules/') ||
       (rel.startsWith('vendor/host-i18n/') && rel.endsWith('.json')) ||
       (rel.startsWith('workbench/') && rel.endsWith('.html'))
     ) {

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readSidebarClientSource } from './helpers/read-bundle-sources.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1085,7 +1086,7 @@ test('Scenario 7 (R1~R5 防风控加固): 拖动松手单次提交 + 零原型�
   }
 
   // R3: sidebar-client.js 缓存 startCascade 命中 stage，二次新建会话仅 1 次 RPC（0 次试探报错）
-  const sbSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'sidebar-studio', 'sidebar-client.js'), 'utf8');
+  const sbSrc = readSidebarClientSource(ROOT);
   assert.ok(sbSrc.includes('cachedStartCascadeStage'), 'R3: sidebar-client.js must cache winning startCascade stage');
   let startStageCalls = 0;
   const sbEnv = createSimEnv();

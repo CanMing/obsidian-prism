@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readSidebarClientSource } from './helpers/read-bundle-sources.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -764,7 +765,7 @@ test('w6-5: omni, sidebar-studio, and effort-slider keep smooth default animatio
   assert.equal(/:has\(/.test(omniCss), false, 'OMNI_CSS must contain 0 :has(');
   assert.equal(/[^\x00-\x7F]/.test(omniCss), false, 'OMNI_CSS must remain pure ASCII');
 
-  const sbSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'sidebar-studio', 'sidebar-client.js'), 'utf8');
+  const sbSrc = readSidebarClientSource(ROOT);
   const sbCss = (sbSrc.match(/const CLIENT_CSS = \[([\s\S]*?)\]\.join\(''\);/) || [])[1] || '';
   for (const needle of [
     'animation:ag-sb-dot-pulse 2s ease-in-out infinite',

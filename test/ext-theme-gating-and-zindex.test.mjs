@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { readSidebarClientSource } from './helpers/read-bundle-sources.mjs';
 import vm from 'node:vm';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -417,7 +418,7 @@ async function bootSidebarPulseFixture({
   borealisPolarity = null,
   injectExtSkin = false,
 } = {}) {
-  const clientSrc = fs.readFileSync(SIDEBAR_CLIENT_FILE, 'utf8');
+  const clientSrc = readSidebarClientSource(ROOT);
   const pulseEl = makeMiniNode('DIV');
   pulseEl.id = 'ag-prism-pulse-bar';
   const sr = pulseEl.attachShadow({ mode: 'open' });
@@ -576,7 +577,7 @@ async function bootSidebarPulseFixture({
 }
 
 test('#512 sidebar-client.js: preserves light polarity & readable surface when external theme has no shadow skin, yields only when shadow skin is injected', async () => {
-  const clientSrc = fs.readFileSync(SIDEBAR_CLIENT_FILE, 'utf8');
+  const clientSrc = readSidebarClientSource(ROOT);
   assert.equal(/:has\(/.test(clientSrc), false, 'sidebar-client.js must contain zero :has()');
 
   // 1) Borealis light mode WITHOUT external shadow skin -> must NOT wash out or strip background/border

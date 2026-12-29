@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listJsFilesSorted, readSidebarClientSource } from './helpers/read-bundle-sources.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -2039,7 +2040,7 @@ test('a rejected host reservation is resumable without wedging the service queue
 });
 
 test('sidebar-studio modules enforce local source hygiene, zero global writes, and 7 performance CSS laws', () => {
-  const files = [SERVICE_FILE, STATE_MACHINE_FILE, LIVE_ADAPTER_FILE, CLIENT_FILE];
+  const files = [SERVICE_FILE, STATE_MACHINE_FILE, LIVE_ADAPTER_FILE, ...listJsFilesSorted(path.resolve(__dirname, '../vendor/sidebar-studio/modules')), CLIENT_FILE];
   const banned = [
     new RegExp(['work', 'space_', 'program'].join(''), 'i'),
     new RegExp(['Users', 'Administrator'].join('\\\\'), 'i'),
@@ -2056,7 +2057,7 @@ test('sidebar-studio modules enforce local source hygiene, zero global writes, a
       assert.equal(re.test(src), false, `${path.basename(filePath)} 不得包含本机隐私路径或凭据 (${re})`);
     }
   }
-  const clientSrc = fs.readFileSync(CLIENT_FILE, 'utf8');
+  const clientSrc = readSidebarClientSource(path.resolve(__dirname, '..'));
   assert.ok(clientSrc.includes('SIDEBAR_STUDIO_CLIENT_V2'), 'v2 客户端必须携带 SIDEBAR_STUDIO_CLIENT_V2 标记');
   assert.equal(/\bsetPrefValues?\s*\(/.test(clientSrc), false, 'v2 客户端严禁出现 setPrefValue/setPrefValues');
   assert.equal(/:has\s*\(/.test(clientSrc), false, 'v2 客户端 CSS 严禁使用 :has()');
@@ -2250,7 +2251,7 @@ test('sidebar-service rejects v2-shaped persisted JSON missing explicit schemaVe
 });
 
 test('v2 sidebar-client enforces zero-empty-screen circuit breaker, honest non-fake session reservation, PSP proxy, and clean destroy', async () => {
-  const clientSrc = fs.readFileSync(CLIENT_FILE, 'utf8');
+  const clientSrc = readSidebarClientSource(path.resolve(__dirname, '..'));
   assert.doesNotThrow(() => new vm.Script(clientSrc));
 
   // 最小化 DOM 模拟环境以验证熔断器、PSP 代理与原子 destroy()
@@ -2582,7 +2583,7 @@ test('cdp.buildSidebarStudioExpression builds clean v2 bridge without legacy v1 
 });
 
 test('v2 sidebar-client bridges real native 4-getter PSP protobuf enums and lsClient startCascade/sendUserCascadeMessage', async () => {
-  const clientCode = fs.readFileSync(CLIENT_FILE, 'utf8');
+  const clientCode = readSidebarClientSource(path.resolve(__dirname, '..'));
   const startCalls = [];
   const sendCalls = [];
   const dispatched = [];
@@ -2940,7 +2941,7 @@ test('Chat sidebar full CRUD: pin/rename/archive/restore/delete sessions and fol
 });
 
 test('v2 sidebar-client enforces web-like Knowledge/Spark MCP+hooks+tools isolation and guards follow-up Chat sends without touching Code', async () => {
-  const clientCode = fs.readFileSync(CLIENT_FILE, 'utf8');
+  const clientCode = readSidebarClientSource(path.resolve(__dirname, '..'));
   const startCalls = [];
   const rawSendCalls = [];
   const wrapperSendCalls = [];
@@ -3199,7 +3200,7 @@ test('prefs.chatPolicy persists Pure/Spark whitelist toggles atomically with san
 });
 
 test('v2 sidebar-client dynamically resolves plugin/MCP whitelists and honors Pure zeroTools without hardcoded private names', async () => {
-  const clientCode = fs.readFileSync(CLIENT_FILE, 'utf8');
+  const clientCode = readSidebarClientSource(path.resolve(__dirname, '..'));
   const startCalls = [];
   const fakeLsClient = {
     getAllPlugins: async () => ({
@@ -3971,7 +3972,7 @@ test('live-host-adapter enforces isScopeIsolated shared-path linkage, UNC/drive-
 });
 
 test('Issue #78 + PR #77: sidebar-client matches data-ag-cs-theme=light, body.theme-light, alabaster lightPreset & offloads heavy GPU blur', async () => {
-  const clientSrc = fs.readFileSync(CLIENT_FILE, 'utf8');
+  const clientSrc = readSidebarClientSource(path.resolve(__dirname, '..'));
 
   // 1) PR #77 GPU blur offload invariants
   assert.equal(clientSrc.includes('feGaussianBlur'), false, 'sidebar-client.js must not ship 11-filter feGaussianBlur SVG');
@@ -4211,7 +4212,7 @@ test('Issue #78 + PR #77: sidebar-client matches data-ag-cs-theme=light, body.th
 });
 
 test('PR #154: lock unavailable/zero-quota models, auto-pick first available, toggle model menu closed on second click, locale toast & stopPropagation on sidebar contextmenu', async () => {
-  const clientSrc = fs.readFileSync(CLIENT_FILE, 'utf8');
+  const clientSrc = readSidebarClientSource(path.resolve(__dirname, '..'));
 
   const makeInteractiveNode = (tagName = 'DIV') => {
     const attrs = new Map();
@@ -4567,7 +4568,7 @@ test('PR #154: lock unavailable/zero-quota models, auto-pick first available, to
 });
 
 test('[TH-003] sidebar-client discovers agentMgr via Fiber and overrides stale cloud notFullyIdle to idle when live agent is IDLE', async () => {
-  const clientSrc = fs.readFileSync(CLIENT_FILE, 'utf8');
+  const clientSrc = readSidebarClientSource(path.resolve(__dirname, '..'));
   let storeSub = null;
   const rootEl = {
     id: 'root',
@@ -4726,7 +4727,7 @@ test('Issue #585: passive host-route tolerates brand-new draft chats, flushes li
   }
 
   // 2) Client-side race elimination (sync-catalog before navigate when live store has cid) & 0 white toast on passive host-route NOT_FOUND/STALE_NAVIGATION
-  const clientSrc = fs.readFileSync(CLIENT_FILE, 'utf8');
+  const clientSrc = readSidebarClientSource(path.resolve(__dirname, '..'));
   let summariesState = {
     'code-old-1': { cascadeId: 'code-old-1', summary: 'Old Chat', lastModifiedTime: { seconds: 1700000100 } },
   };

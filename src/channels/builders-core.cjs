@@ -257,19 +257,28 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
   }
 
   function readCompiledSidebarClient(opts = null, targetLang = 'en') {
-    const sidebarPath = path.join(rootDir, 'vendor', 'sidebar-studio', 'sidebar-client.js');
+    const sidebarDir = path.join(rootDir, 'vendor', 'sidebar-studio');
+    const sidebarPath = path.join(sidebarDir, 'sidebar-client.js');
     if (!fs.existsSync(sidebarPath)) {
       return { minCode: '', codeHash: '' };
     }
-    const i18nPath = path.join(rootDir, 'vendor', 'sidebar-studio', 'sidebar-i18n.json');
+    const modDir = path.join(sidebarDir, 'modules');
+    const moduleEntries = fs.existsSync(modDir)
+      ? fs.readdirSync(modDir)
+          .filter((name) => name.endsWith('.js'))
+          .sort()
+          .map((name) => ({ rel: `vendor/sidebar-studio/modules/${name}`, fullPath: path.join(modDir, name) }))
+      : [];
+    const i18nPath = path.join(sidebarDir, 'sidebar-i18n.json');
     const hasI18n = fs.existsSync(i18nPath);
-    const sig = `${getFileSig(sidebarPath)}|${hasI18n ? getFileSig(i18nPath) : ''}|${targetLang}`;
+    const sigParts = [...moduleEntries.map((e) => getFileSig(e.fullPath)), getFileSig(sidebarPath), hasI18n ? getFileSig(i18nPath) : '', targetLang];
+    const sig = sigParts.join('|');
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('sidebar');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
       return curMem;
     }
-    const fileEntries = [{ rel: 'vendor/sidebar-studio/sidebar-client.js', fullPath: sidebarPath }];
+    const fileEntries = [...moduleEntries, { rel: 'vendor/sidebar-studio/sidebar-client.js', fullPath: sidebarPath }];
     if (hasI18n) {
       fileEntries.push({ rel: 'vendor/sidebar-studio/sidebar-i18n.json', fullPath: i18nPath });
     }
@@ -280,7 +289,9 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
       extraTag: `v2safe-${targetLang}`,
       opts,
       compileFn: () => {
-        const rawText = fs.readFileSync(sidebarPath, 'utf8');
+        const rawParts = moduleEntries.map((e) => fs.readFileSync(e.fullPath, 'utf8'));
+        rawParts.push(fs.readFileSync(sidebarPath, 'utf8'));
+        const rawText = rawParts.join('\n');
         if (!isSafeV2SidebarClientSource(rawText)) {
           return { minCode: '', codeHash: '' };
         }

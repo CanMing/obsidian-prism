@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readSidebarClientSource } from './helpers/read-bundle-sources.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -663,7 +664,7 @@ test('5. Ch17 projectPartitions renderSig/UI badges, Ch3 sidebarStudio question/
   assert.equal(hostChangeCalls, callsBeforeDispose, 'Ch17 dispose() must unsubscribe ag-prism:conv-state-change');
 
   // (d) Ch3 sidebar-client live VM mount: sync-catalog + actual Chat sidebar DOM rendering for question / error / unread / CANCELING
-  const sbSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'sidebar-studio', 'sidebar-client.js'), 'utf8');
+  const sbSrc = readSidebarClientSource(ROOT);
   const sbEnv = createBridgeDom();
   const nav = sbEnv.makeEl('div');
   nav.setAttribute('role', 'navigation');

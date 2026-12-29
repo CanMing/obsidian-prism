@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readSidebarClientSource } from './helpers/read-bundle-sources.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1143,7 +1144,7 @@ test('perf guard 18: live-host-adapter bounds lastKnownById to <=2000 and sideba
   assert.equal(snap.lastKnownById['cid-0-0'], undefined, 'oldest stale entries must be evicted beyond 2000 cap');
 
   // Verify sidebar-client.js parseHostTsMs handles ISO strings, protobuf {seconds, nanos}, numbers, and missing values without Date.now()/NaN
-  const sbSrc = fs.readFileSync(path.join(ROOT, 'vendor/sidebar-studio/sidebar-client.js'), 'utf8');
+  const sbSrc = readSidebarClientSource(ROOT);
   const parseMatch = sbSrc.match(/function parseHostTsMs\(raw\)[\s\S]*?\n    \}/);
   assert.ok(parseMatch, 'parseHostTsMs helper must exist in sidebar-client.js');
   const sbTs = { Number, Math, Date };
@@ -1157,7 +1158,7 @@ test('perf guard 18: live-host-adapter bounds lastKnownById to <=2000 and sideba
 
   assert.ok(sbSrc.includes('document.hidden') && sbSrc.includes('? 60 : 280'), 'scheduleCatalogSync must skip hidden tabs and throttle steady-state sync to 280ms');
   assert.ok(sbSrc.includes('cachedSidebarSlots') && sbSrc.includes('invalidateSidebarSlotsCache'), 'resolveNativeSidebarSlots must cache slot geometry');
-  assert.ok(sbSrc.includes('buildChatListRenderSig') && sbSrc.includes('renderSig === lastChatListRenderSig'), 'renderChatSidebarList must skip redundant DOM teardowns');
+  assert.ok(sbSrc.includes('buildChatListRenderSig') && /renderSig\s*===\s*(?:S\.)?lastChatListRenderSig/.test(sbSrc), 'renderChatSidebarList must skip redundant DOM teardowns');
 });
 
 test('perf guard 19: conversation-archive safely moves finished subagent DB+WAL+SHM bundles, refuses while language_server runs, restores losslessly, and keeps default bundle < 670 KiB', async () => {
