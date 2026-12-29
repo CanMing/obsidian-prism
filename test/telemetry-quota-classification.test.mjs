@@ -1856,3 +1856,331 @@ test('GetCascadeTrajectory piggybacks fresher Redux modelQuotaApi once & Metrics
   assert.equal(ms.applyPiggybackQuota({ at: rxAt - 1000, summary: { groups: [{ displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.99, resetTime: future5h }] }] } }), false);
   assert.equal(ms.quota.find((g) => g.id === 'gemini')?.windows?.['5h']?.remaining, 0.61);
 });
+
+test('Q22: findCloudCodeService falls back to rendererFiberRoot BFS, cloud===null retries in 5s (never 300s lock), and cold failures back off 15s->30s->60s before restoring 300s steady throttle', async () => {
+  const vm = require('node:vm');
+  const { buildRendererRpcExpression } = await import('../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs');
+
+  let fakeNow = Date.parse('2026-12-28T02:08:45.000Z');
+  const future5h = new Date(fakeNow + 5 * 3600_000).toISOString();
+  const futureWeek = new Date(fakeNow + 6 * 86400_000).toISOString();
+  let cloudMounted = false;
+  let cloudMode = 'ok';
+  const cloudCalls = [];
+  let live5hFrac = 1.0;
+
+  const cloudSvc = {
+    async retrieveUserQuotaSummary(forceFlag) {
+      cloudCalls.push({ at: fakeNow, forceFlag });
+      if (cloudMode === 'throw') throw new Error('transient_cloud_err');
+      if (cloudMode === 'empty') return { groups: [] };
+      return {
+        groups: [
+          {
+            displayName: 'Gemini Models',
+            buckets: [
+              { bucketId: 'gemini-5h', window: '5h', remainingFraction: live5hFrac, resetTime: future5h },
+              { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.729, resetTime: futureWeek },
+            ],
+          },
+          {
+            displayName: 'Claude / GPT',
+            buckets: [
+              { bucketId: '3p-5h', window: '5h', remainingFraction: 1.0, resetTime: future5h },
+              { bucketId: '3p-weekly', window: 'weekly', remainingFraction: 0.207, resetTime: futureWeek },
+            ],
+          },
+        ],
+      };
+    },
+  };
+  const lsMock = {
+    async getUserStatus() {
+      return {
+        userStatus: {
+          email: 'cold@example.test',
+          cascadeModelConfigData: {
+            clientModelConfigs: [
+              { label: 'Gemini 4 Neon', modelId: 'gemini-4-neon', quotaInfo: { remainingFraction: live5hFrac, resetTime: future5h } },
+            ],
+          },
+        },
+      };
+    },
+    async getCascadeTrajectory() { return {}; },
+  };
+  class FakeDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [fakeNow])); }
+    static now() { return fakeNow; }
+  }
+  // Anchor querySelectorAll returns empty -> ONLY rendererFiberRoot() BFS can reach cloudSvc once mounted
+  const deepChild = {
+    get memoizedProps() { return cloudMounted ? { core: { cloudCodeService: cloudSvc } } : {}; },
+    child: null,
+    sibling: null,
+  };
+  const rootEl = {
+    __reactContainer$q22: {
+      memoizedProps: { value: lsMock },
+      child: { memoizedProps: {}, child: deepChild, sibling: null },
+      sibling: null,
+    },
+  };
+  const sandbox = vm.createContext({
+    document: { visibilityState: 'visible', querySelectorAll: () => [], getElementById: () => rootEl },
+    WeakRef: globalThis.WeakRef,
+    Date: FakeDate,
+    Promise,
+  });
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+
+  // 1) Cold start with cloudService unmounted (null): must NOT lock for 300s
+  const r0 = await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
+  assert.equal(r0.ok, true);
+  assert.equal(r0.data.quotaSummary, undefined);
+  assert.equal(cloudCalls.length, 0);
+
+  // Inside 5s miss retry window: still skips
+  cloudMounted = true;
+  fakeNow += 2000;
+  const rInside = await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
+  assert.equal(rInside.data.quotaSummary, undefined);
+  assert.equal(cloudCalls.length, 0);
+
+  // At +5s total: retries immediately via rendererFiberRoot() BFS & succeeds on transient failure sequence
+  cloudMode = 'throw';
+  fakeNow += 3000; // +5s
+  const rFail1 = await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
+  assert.equal(cloudCalls.length, 1, 'Must retry cloud discovery after 5s instead of 300s blackout');
+  assert.equal(rFail1.data.quotaSummary, undefined);
+
+  // Cold failure backoff #1 = 15s (blocked at +10s, retries at +15s)
+  fakeNow += 10_000;
+  await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
+  assert.equal(cloudCalls.length, 1);
+  cloudMode = 'empty';
+  fakeNow += 5_000; // +15s
+  await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
+  assert.equal(cloudCalls.length, 2, 'Cold failure #1 must retry at 15s');
+
+  // Cold failure backoff #2 = 30s (blocked at +20s, retries at +30s)
+  fakeNow += 20_000;
+  await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
+  assert.equal(cloudCalls.length, 2);
+  cloudMode = 'throw';
+  fakeNow += 10_000; // +30s
+  await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
+  assert.equal(cloudCalls.length, 3, 'Cold failure #2 must retry at 30s');
+
+  // Cold failure backoff #3 = 60s (blocked at +50s, retries at +60s and recovers weekly!)
+  fakeNow += 50_000;
+  await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
+  assert.equal(cloudCalls.length, 3);
+  cloudMode = 'ok';
+  fakeNow += 10_000; // +60s
+  const rOk = await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
+  assert.equal(cloudCalls.length, 4, 'Cold failure #3 must retry at 60s and recover weekly');
+  assert.equal(rOk.data.quotaSummary?.groups?.[0]?.buckets?.[1]?.remainingFraction, 0.729);
+  assert.equal(rOk.data.quotaSummary?.groups?.[1]?.buckets?.[1]?.remainingFraction, 0.207);
+
+  // Steady-state after weekly recovered: consumption inside 300s must obey 300s throttle
+  live5hFrac = 0.85;
+  fakeNow += 120_000;
+  await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
+  assert.equal(cloudCalls.length, 4, 'Once weekly summary is populated, 300s steady throttle must apply');
+  fakeNow += 200_000; // 320s total > 300s
+  await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
+  assert.equal(cloudCalls.length, 5);
+});
+
+test('Q22: MetricsStore preserves same-account unexpired weekly on 5h-only fallback, clears on expiry/switch, and short-retries when all weekly missing', async (t) => {
+  const { MetricsStore } = await import('../vendor/pulse-dashboard/sidecars/panel/store.mjs');
+  const origNow = Date.now;
+  let fakeNow = Date.parse('2026-12-28T02:00:00.000Z');
+  Date.now = () => fakeNow;
+  t.after(() => { Date.now = origNow; });
+
+  const future5h = new Date(fakeNow + 4 * 3600_000).toISOString();
+  const futureWeek = new Date(fakeNow + 5 * 86400_000).toISOString();
+  let mode = 'cold5hOnly';
+  let statusCalls = 0;
+
+  const store = new MetricsStore({
+    async discover() { return { pid: 1, mode: 'renderer-proxy' }; },
+    async call(method) {
+      if (method !== 'GetUserStatus') return {};
+      statusCalls += 1;
+      if (mode === 'cold5hOnly') {
+        return {
+          userStatus: {
+            email: 'u1@example.test',
+            cascadeModelConfigData: {
+              clientModelConfigs: [
+                { label: 'Gemini 4 Neon', modelId: 'gemini-4-neon', quotaInfo: { remainingFraction: 1.0, resetTime: future5h } },
+                { label: 'Claude Sonnet', modelId: 'claude-sonnet', quotaInfo: { remainingFraction: 1.0, resetTime: future5h } },
+              ],
+            },
+          },
+        };
+      }
+      if (mode === 'fullWeekly') {
+        return {
+          userStatus: {
+            email: 'u1@example.test',
+            cascadeModelConfigData: {
+              clientModelConfigs: [
+                { label: 'Gemini 4 Neon', modelId: 'gemini-4-neon', quotaInfo: { remainingFraction: 0.95, resetTime: future5h } },
+                { label: 'Claude Sonnet', modelId: 'claude-sonnet', quotaInfo: { remainingFraction: 0.9, resetTime: future5h } },
+              ],
+            },
+          },
+          quotaSummaryAt: fakeNow,
+          quotaSummary: {
+            groups: [
+              { displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.95, resetTime: future5h }, { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.73, resetTime: futureWeek }] },
+              { displayName: 'Claude / GPT', buckets: [{ bucketId: '3p-5h', window: '5h', remainingFraction: 0.9, resetTime: future5h }, { bucketId: '3p-weekly', window: 'weekly', remainingFraction: 0.21, resetTime: futureWeek }] },
+            ],
+          },
+        };
+      }
+      if (mode === 'degraded5hAfterWeekly') {
+        return {
+          userStatus: {
+            email: 'u1@example.test',
+            cascadeModelConfigData: {
+              clientModelConfigs: [
+                { label: 'Gemini 4 Neon', modelId: 'gemini-4-neon', quotaInfo: { remainingFraction: 0.88, resetTime: future5h } },
+                { label: 'Claude Sonnet', modelId: 'claude-sonnet', quotaInfo: { remainingFraction: 0.84, resetTime: future5h } },
+              ],
+            },
+          },
+        };
+      }
+      return {
+        userStatus: {
+          email: 'u2@example.test',
+          cascadeModelConfigData: {
+            clientModelConfigs: [
+              { label: 'Gemini 4 Neon', modelId: 'gemini-4-neon', quotaInfo: { remainingFraction: 0.99, resetTime: future5h } },
+            ],
+          },
+        },
+      };
+    },
+  }, { background: null, transcripts: null });
+  t.after(() => store.dispose());
+
+  // 1) Cold 5h-only keeps quotaDegraded=false but schedules 10s short weekly retry inside 60s TTL
+  await store.refreshQuota(false);
+  assert.equal(statusCalls, 1);
+  assert.equal(store.quotaDegraded, false);
+  assert.equal(store.quota.find((g) => g.id === 'gemini')?.windows?.weekly?.available, false);
+
+  fakeNow += 5_000;
+  await store.refreshQuota(false);
+  assert.equal(statusCalls, 1, 'Must respect 10s short weekly retry floor');
+
+  mode = 'fullWeekly';
+  fakeNow += 5_000; // +10s total (< 60s TTL!)
+  await store.refreshQuota(false);
+  assert.equal(statusCalls, 2, 'Missing all weekly must short-retry at 10s without waiting 60s');
+  assert.equal(store.quota.find((g) => g.id === 'gemini')?.windows?.weekly?.remaining, 0.73);
+  assert.equal(store.quota.find((g) => g.id === 'claude')?.windows?.weekly?.remaining, 0.21);
+
+  // 2) Subsequent 5h-only fallback on same account updates 5h AND preserves unexpired weekly for both pools
+  mode = 'degraded5hAfterWeekly';
+  fakeNow += 65_000;
+  await store.refreshQuota(false);
+  assert.equal(statusCalls, 3);
+  assert.equal(store.quota.find((g) => g.id === 'gemini')?.windows?.['5h']?.remaining, 0.88);
+  assert.equal(store.quota.find((g) => g.id === 'gemini')?.windows?.weekly?.remaining, 0.73);
+  assert.equal(store.quota.find((g) => g.id === 'claude')?.windows?.['5h']?.remaining, 0.84);
+  assert.equal(store.quota.find((g) => g.id === 'claude')?.windows?.weekly?.remaining, 0.21);
+
+  // 3) Expired weekly must NOT be carried over on 5h-only fallback
+  fakeNow = Date.parse(futureWeek) + 60_000;
+  await store.refreshQuota(false);
+  assert.equal(store.quota.find((g) => g.id === 'gemini')?.windows?.weekly?.available, false);
+
+  // 4) Account switch never inherits previous account's weekly
+  mode = 'fullWeekly';
+  fakeNow = Date.parse('2026-12-28T02:00:00.000Z');
+  await store.refreshQuota(true);
+  assert.equal(store.quota.find((g) => g.id === 'gemini')?.windows?.weekly?.remaining, 0.73);
+  mode = 'otherAccount5hOnly';
+  await store.refreshQuota(true);
+  assert.equal(store.quota.find((g) => g.id === 'gemini')?.windows?.weekly?.available, false);
+
+  // 5) Cold-start empty quota (after userStatusAt > 0) can recover smoothly via #580 applyPiggybackQuota
+  store.quota = [];
+  store.quotaSummaryAt = 0;
+  const recovered = store.applyPiggybackQuota({
+    at: fakeNow + 5000,
+    summary: {
+      groups: [
+        { displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.9, resetTime: future5h }, { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.66, resetTime: futureWeek }] },
+      ],
+    },
+  });
+  assert.equal(recovered, true);
+  assert.equal(store.quota.find((g) => g.id === 'gemini')?.windows?.weekly?.remaining, 0.66);
+  assert.equal(store.quotaWeeklyRetryAfter, 0);
+});
+
+test('Q22: syncQuotaGroups in telemetry-speed-card preserves unexpired weekly under same quotaContext and drops on expiry or context switch', () => {
+  const speedCard = require(path.join(ROOT, 'vendor', 'pulse-dashboard', 'telemetry-speed-card.js'));
+  const box = { q: null };
+  const t1 = '2026-12-28T02:00:00.000Z';
+  const t2 = '2026-12-28T02:05:00.000Z';
+  const tAfterExp = '2027-01-03T00:00:00.000Z';
+  const reset5h = '2026-12-28T07:00:00.000Z';
+  const resetWeek = '2027-01-02T21:54:22.000Z';
+
+  // Seed cache with both 5h + weekly on Gemini & Claude
+  const s1 = speedCard.syncQuotaGroups({
+    quotaContext: 'acct-a',
+    quotaUpdatedAt: t1,
+    groups: [
+      { id: 'gemini', name: 'Gemini', windows: { '5h': { available: true, remaining: 1.0, resetAt: reset5h }, weekly: { available: true, remaining: 0.729, resetAt: resetWeek } } },
+      { id: 'claude', name: 'Claude / GPT', windows: { '5h': { available: true, remaining: 1.0, resetAt: reset5h }, weekly: { available: true, remaining: 0.207, resetAt: resetWeek } } },
+    ],
+  }, box, true);
+  assert.equal(s1.groups.find((g) => g.id === 'gemini')?.windows?.weekly?.remaining, 0.729);
+
+  // Newer 5h-only snapshot under same quotaContext must NOT wipe unexpired weekly
+  const s2 = speedCard.syncQuotaGroups({
+    quotaContext: 'acct-a',
+    quotaUpdatedAt: t2,
+    groups: [
+      { id: 'gemini', name: 'Gemini', windows: { '5h': { available: true, remaining: 0.94, resetAt: reset5h } } },
+      { id: 'claude', name: 'Claude / GPT', windows: { '5h': { available: true, remaining: 0.91, resetAt: reset5h } } },
+    ],
+  }, box, true);
+  assert.equal(s2.groups.find((g) => g.id === 'gemini')?.windows?.['5h']?.remaining, 0.94);
+  assert.equal(s2.groups.find((g) => g.id === 'gemini')?.windows?.weekly?.remaining, 0.729);
+  assert.equal(s2.groups.find((g) => g.id === 'claude')?.windows?.weekly?.remaining, 0.207);
+
+  // Once weekly resetAt has passed, 5h-only snapshot drops expired weekly
+  const sExp = speedCard.syncQuotaGroups({
+    quotaContext: 'acct-a',
+    quotaUpdatedAt: tAfterExp,
+    groups: [
+      { id: 'gemini', name: 'Gemini', windows: { '5h': { available: true, remaining: 1.0, resetAt: '2027-01-03T05:00:00.000Z' } } },
+    ],
+  }, box, true);
+  assert.equal(sExp.groups.find((g) => g.id === 'gemini')?.windows?.weekly, undefined);
+
+  // Re-seed acct-a weekly then switch quotaContext -> acct-b must NOT inherit acct-a weekly
+  speedCard.syncQuotaGroups({
+    quotaContext: 'acct-a',
+    quotaUpdatedAt: t1,
+    groups: [{ id: 'gemini', name: 'Gemini', windows: { '5h': { available: true, remaining: 1.0, resetAt: reset5h }, weekly: { available: true, remaining: 0.729, resetAt: resetWeek } } }],
+  }, box, true);
+  const sSwitch = speedCard.syncQuotaGroups({
+    quotaContext: 'acct-b',
+    quotaUpdatedAt: t2,
+    groups: [{ id: 'gemini', name: 'Gemini', windows: { '5h': { available: true, remaining: 0.8, resetAt: reset5h } } }],
+  }, box, true);
+  assert.equal(sSwitch.groups.find((g) => g.id === 'gemini')?.windows?.weekly, undefined);
+});

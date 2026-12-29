@@ -114,6 +114,8 @@ export class MetricsStore {
   quotaDegraded = false;
   quotaDegradedCount = 0;
   quotaDegradedRetryAfter = 0;
+  quotaWeeklyMissingCount = 0;
+  quotaWeeklyRetryAfter = 0;
   quotaStaleReason = null;
   lastResetRefreshAttemptAt = 0;
   quotaFailureCount = 0;
@@ -167,6 +169,8 @@ export class MetricsStore {
     this.quotaDegraded = false;
     this.quotaDegradedCount = 0;
     this.quotaDegradedRetryAfter = 0;
+    this.quotaWeeklyMissingCount = 0;
+    this.quotaWeeklyRetryAfter = 0;
     this.quotaStaleReason = null;
     this.quotaFailureCount = 0;
     this.quotaRetryAfter = 0;
@@ -260,6 +264,7 @@ export class MetricsStore {
       this.userStatusAt = 0;
       this.quotaRetryAfter = 0;
       this.quotaDegradedRetryAfter = 0;
+      this.quotaWeeklyRetryAfter = 0;
     } else {
       if (now < this.quotaRetryAfter) {
         if (this.quota) this.quota = applyLiveExpiry(this.quota);
@@ -269,8 +274,9 @@ export class MetricsStore {
         if (this.quota) this.quota = applyLiveExpiry(this.quota);
         return;
       }
+      const weeklyDue = this.quotaWeeklyRetryAfter > 0 && now >= this.quotaWeeklyRetryAfter;
       const freshAt = this.userStatusAt || this.quotaAt || 0;
-      if (!resetDue && !this.quotaDegraded && this.quota && now - freshAt < USER_STATUS_TTL_MS) {
+      if (!resetDue && !weeklyDue && !this.quotaDegraded && this.quota && now - freshAt < USER_STATUS_TTL_MS) {
         this.quota = applyLiveExpiry(this.quota);
         return;
       }
@@ -337,14 +343,40 @@ export class MetricsStore {
         });
         for (const lg of liveById.values()) fbQuota.push(lg);
       }
+      if (fbQuota.length >= 1 && Array.isArray(this.quota) && this.quota.length > 0) {
+        const prevById = new Map();
+        for (const pg of this.quota) if (pg?.id) prevById.set(pg.id, pg);
+        fbQuota = fbQuota.map((lg) => {
+          if (isUsableWin(lg?.windows?.weekly)) return lg;
+          const pg = lg?.id ? prevById.get(lg.id) : null;
+          const pw = pg?.windows?.weekly;
+          if (!isUsableWin(pw) || pw.expired) return lg;
+          const pr = parseResetMs(pw);
+          if (Number.isFinite(pr) && pr <= nowTs) return lg;
+          return mergeQuotaPair({ ...pg, windows: { weekly: pw } }, lg, true);
+        });
+      }
       if (fbQuota.length >= 1) {
+        const hasAnyWeekly = fbQuota.some((g) => isUsableWin(g?.windows?.weekly));
         this.quota = this.paceTracker.annotate(identity, fbQuota, nowTs);
         this.quotaAt = nowTs;
-        this.quotaSummaryAt = hasValidSummary && summaryAt > 0 ? summaryAt : 0;
+        if (hasValidSummary && summaryAt > 0) this.quotaSummaryAt = summaryAt;
         this.quotaDegraded = false;
         this.quotaDegradedCount = 0;
         this.quotaDegradedRetryAfter = 0;
         this.quotaStaleReason = null;
+        if (!hasAnyWeekly && !this.isUsingLocalGeminiApiKey) {
+          const weeklyBackoffs = [10000, 20000, 40000];
+          if (this.quotaWeeklyMissingCount < weeklyBackoffs.length) {
+            this.quotaWeeklyRetryAfter = nowTs + weeklyBackoffs[this.quotaWeeklyMissingCount];
+            this.quotaWeeklyMissingCount += 1;
+          } else {
+            this.quotaWeeklyRetryAfter = 0;
+          }
+        } else {
+          this.quotaWeeklyMissingCount = 0;
+          this.quotaWeeklyRetryAfter = 0;
+        }
         return;
       }
       if (this.isUsingLocalGeminiApiKey) {
@@ -496,7 +528,7 @@ export class MetricsStore {
   }
 
   applyPiggybackQuota(rx) {
-    if (!rx || typeof rx !== 'object' || this.isUsingLocalGeminiApiKey || !this.quota?.length) return false;
+    if (!rx || typeof rx !== 'object' || this.isUsingLocalGeminiApiKey || (!this.quota?.length && !this.userStatusAt)) return false;
     const rxAt = Number(rx.at || 0);
     if (!Number.isFinite(rxAt) || rxAt <= 0 || rxAt <= (this.quotaSummaryAt || 0)) return false;
     const summaryGroups = rx.summary?.groups;
@@ -511,6 +543,10 @@ export class MetricsStore {
     this.quotaDegradedCount = 0;
     this.quotaDegradedRetryAfter = 0;
     this.quotaStaleReason = null;
+    if (nextQuota.some((g) => isUsableWin(g?.windows?.weekly))) {
+      this.quotaWeeklyMissingCount = 0;
+      this.quotaWeeklyRetryAfter = 0;
+    }
     return true;
   }
 

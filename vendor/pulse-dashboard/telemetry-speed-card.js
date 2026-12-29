@@ -53,13 +53,25 @@ const normQG = (gs) => {
   }
   return ch ? [...mp.values()] : gs;
 };
+const keepWk = (pgs, ngs, now) => {
+  if (!Array.isArray(pgs) || !pgs.length || !Array.isArray(ngs) || !ngs.length) return ngs;
+  const pm = new Map(); for (const g of pgs) if (g?.id) pm.set(g.id, g); let ch = !1;
+  const out = ngs.map((g) => {
+    if (!iO(g) || uWin(g.windows?.weekly)) return g;
+    const pw = pm.get(g.id)?.windows?.weekly, rm = pw && tMs(pw.resetAt);
+    if (!uWin(pw) || pw.expired || (iN(rm) && rm <= now)) return g;
+    ch = !0; return { ...g, windows: { ...(g.windows || {}), weekly: pw } };
+  });
+  return ch ? out : ngs;
+};
 const syncQG = (s, box, fr = !1) => {
   if (!iO(s) || iLE(s)) return s; const isM = typeof box?.get === 'function', qc = s.quotaContext || '', cur = isM ? box.qg : box.q; let cQc = isM ? (box.quotaContext || '') : (cur?.qc || '');
   qc && cQc && qc !== cQc && (isM ? (box.clear(), delete box.qg) : (box.q = null), cQc = '');
-  const hG = Array.isArray(s.groups) && s.groups.length > 0, ng = hG ? normQG(s.groups) : s.groups, qt = tMs(s.quotaUpdatedAt, 0), c2 = isM ? box.qg : box.q, cGs = c2?.gs && normQG(c2.gs);
+  const hG = Array.isArray(s.groups) && s.groups.length > 0, qt = tMs(s.quotaUpdatedAt, 0), c2 = isM ? box.qg : box.q, cGs = c2?.gs && normQG(c2.gs);
+  let ng = hG ? normQG(s.groups) : s.groups;
   c2 && cGs !== c2.gs && (c2.gs = cGs);
   const setQ = (q0, s0, g0) => (isM ? (box.qg = { qt: q0, iso: s0, gs: g0 }) : (box.q = { qc: qc || cQc, qt: q0, iso: s0, gs: g0 })), mQ = () => (s.groups !== c2.gs || s.quotaUpdatedAt !== c2.iso ? { ...s, groups: c2.gs, ...(c2.iso ? { quotaUpdatedAt: c2.iso } : {}) } : s);
-  if (hG) { if (!c2 || (qc && !cQc)) setQ(qt, s.quotaUpdatedAt || null, ng); else if (qt > 0 ? (c2.qt <= 0 || qt >= c2.qt) : (!(c2.qt > 0 && cGs?.length) && fr)) setQ(qt > 0 ? qt : 0, qt > 0 ? s.quotaUpdatedAt : null, ng); else if (qt > 0 || (c2.qt > 0 && cGs?.length)) return mQ(); }
+  if (hG) { if (!c2 || (qc && !cQc)) setQ(qt, s.quotaUpdatedAt || null, ng); else if (qt > 0 ? (c2.qt <= 0 || qt >= c2.qt) : (!(c2.qt > 0 && cGs?.length) && fr)) { ng = keepWk(cGs, ng, qt > 0 ? qt : Date.now()); setQ(qt > 0 ? qt : 0, qt > 0 ? s.quotaUpdatedAt : null, ng); } else if (qt > 0 || (c2.qt > 0 && cGs?.length)) return mQ(); }
   else if (c2 && (!qc || !cQc || qc === cQc)) return mQ();
   return ng !== s.groups ? { ...s, groups: ng } : s;
 };

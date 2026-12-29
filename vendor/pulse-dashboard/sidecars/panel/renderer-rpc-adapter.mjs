@@ -404,6 +404,23 @@ const peekFreshReduxQuota = () => {
   piggybackRxAt = rx.at;
   return { summary: rx.summary, at: rx.at };
 };
+const summaryHasWeekly = (sum) => {
+  const gs = sum && Array.isArray(sum.groups) ? sum.groups : null;
+  if (!gs || !gs.length) return false;
+  for (let i = 0; i < gs.length; i += 1) {
+    const bs = gs[i] && Array.isArray(gs[i].buckets) ? gs[i].buckets : null;
+    if (!bs) continue;
+    for (let j = 0; j < bs.length; j += 1) {
+      const b = bs[j];
+      if (!b || b.disabled === true) continue;
+      const winTxt = String(b.window || b.bucketId || b.displayName || '').toLowerCase();
+      if (/(?:^|[-_\s])(?:week(?:ly)?|1w|7d|7[_-]?days?)(?:$|[-_\s])/.test(winTxt)) return true;
+      const rtSec = tsSec(b.resetTime);
+      if (rtSec > 0 && rtSec * 1000 - Date.now() > 6 * 3600000) return true;
+    }
+  }
+  return false;
+};
 const isCloudSvc = (v) => Boolean(v && typeof v === 'object' && typeof v.retrieveUserQuotaSummary === 'function');
 const findCloudCodeService = () => {
   try {
@@ -418,19 +435,34 @@ const findCloudCodeService = () => {
     return null;
   };
   try {
-    if (typeof document === 'undefined' || !document || typeof document.querySelectorAll !== 'function') return null;
-    const anchors = document.querySelectorAll('[data-testid="new-conversation-button"], [data-testid="home-greeting"], [data-testid="agent-input-box"], [data-testid="conversation-view"], [data-testid="conversation-row-sidebar"]');
-    for (let i = 0; i < anchors.length; i += 1) {
-      const el = anchors[i];
-      const fk = el && Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
-      for (let f = fk && el[fk], depth = 0; f && depth < 60; f = f.return, depth += 1) {
-        const hit = pickCloud(f.memoizedProps);
-        if (hit) return hit;
-        for (let d = f.dependencies && f.dependencies.firstContext; d; d = d.next) {
+    if (typeof document === 'undefined' || !document) return null;
+    if (typeof document.querySelectorAll === 'function') {
+      const anchors = document.querySelectorAll('[data-testid="new-conversation-button"], [data-testid="home-greeting"], [data-testid="agent-input-box"], [data-testid="conversation-view"], [data-testid="conversation-row-sidebar"]');
+      for (let i = 0; i < anchors.length; i += 1) {
+        const el = anchors[i];
+        const fk = el && Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+        for (let f = fk && el[fk], depth = 0; f && depth < 60; f = f.return, depth += 1) {
+          const hit = pickCloud(f.memoizedProps);
+          if (hit) return hit;
+          for (let d = f.dependencies && f.dependencies.firstContext; d; d = d.next) {
+            const ctxHit = pickCloud(d.memoizedValue);
+            if (ctxHit) return ctxHit;
+          }
+        }
+      }
+    }
+    const root = rendererFiberRoot();
+    if (root) {
+      const bfsHit = findFiberMatch(root, (fiber) => {
+        const pHit = pickCloud(fiber.memoizedProps);
+        if (pHit) return pHit;
+        for (let d = fiber.dependencies && fiber.dependencies.firstContext; d; d = d.next) {
           const ctxHit = pickCloud(d.memoizedValue);
           if (ctxHit) return ctxHit;
         }
-      }
+        return null;
+      });
+      if (bfsHit) return bfsHit;
     }
   } catch {}
   return null;
@@ -874,9 +906,12 @@ const execWithLs = async (activeLs, retry = false) => {
       bestSig = liveQuotaSig;
       bestTraj = trajMark;
       if (rx.at > 0 && (!lazy || rx.at > lazyAt)) {
+        const rxHasWeekly = summaryHasWeekly(rx.summary);
         saveLazy({
           at: rx.at,
-          attemptAt: Math.max(rx.at, Number(lazy?.attemptAt || 0)),
+          attemptAt: rxHasWeekly ? Math.max(rx.at, Number(lazy?.attemptAt || 0)) : Number(lazy?.attemptAt || 0),
+          nextRetryAt: rxHasWeekly ? 0 : Number(lazy?.nextRetryAt || 0),
+          failCount: rxHasWeekly ? 0 : Number(lazy?.failCount || 0),
           summary: rx.summary,
           sig: liveQuotaSig,
           traj: trajMark,
@@ -886,6 +921,7 @@ const execWithLs = async (activeLs, retry = false) => {
       quotaSummary = lazy.summary;
       activeAt = lazyAt;
     }
+    const hasWeekly = summaryHasWeekly(quotaSummary);
     const consumedOrReset =
       !quotaSummary ||
       (activeAt > 0 && bestSig !== undefined && liveQuotaSig !== bestSig) ||
@@ -893,17 +929,36 @@ const execWithLs = async (activeLs, retry = false) => {
       (minResetMs > 0 && activeAt > 0 && activeAt < minResetMs && now >= minResetMs);
     const isVisibleFg = !isRemoteWin && (typeof document === 'undefined' || document.visibilityState !== 'hidden');
     const lastAttempt = Math.max(activeAt, Number(lazy?.attemptAt || 0));
-    if (!passiveQuotaOnly && isVisibleFg && (wantManualForce || (consumedOrReset && now - lastAttempt >= 300000))) {
-      saveLazy({
-        at: activeAt,
-        attemptAt: now,
-        summary: quotaSummary,
-        sig: bestSig,
-        traj: bestTraj,
-      });
-      try {
-        const cloud = findCloudCodeService();
-        if (cloud && typeof cloud.retrieveUserQuotaSummary === 'function') {
+    const coldFailCount = Number(lazy?.failCount || 0);
+    const needsColdWeekly = !quotaSummary || (!hasWeekly && coldFailCount < 3);
+    const nextRetryAt = Number(lazy?.nextRetryAt || 0);
+    const canAttemptCloud = wantManualForce || (now >= nextRetryAt && (needsColdWeekly || (consumedOrReset && now - lastAttempt >= 300000)));
+    if (!passiveQuotaOnly && isVisibleFg && canAttemptCloud) {
+      const cloud = findCloudCodeService();
+      if (!cloud || typeof cloud.retrieveUserQuotaSummary !== 'function') {
+        saveLazy({
+          at: activeAt,
+          attemptAt: Number(lazy?.attemptAt || 0),
+          nextRetryAt: now + 5000,
+          failCount: coldFailCount,
+          summary: quotaSummary,
+          sig: bestSig,
+          traj: bestTraj,
+        });
+      } else {
+        const coldBackoffs = [15000, 30000, 60000];
+        const nextFailCount = hasWeekly ? 0 : Math.min(coldFailCount + 1, coldBackoffs.length);
+        const coldWaitMs = coldBackoffs[nextFailCount - 1] || 60000;
+        saveLazy({
+          at: activeAt,
+          attemptAt: hasWeekly ? now : Number(lazy?.attemptAt || 0),
+          nextRetryAt: hasWeekly ? 0 : now + coldWaitMs,
+          failCount: nextFailCount,
+          summary: quotaSummary,
+          sig: bestSig,
+          traj: bestTraj,
+        });
+        try {
           const rawQs = await cloud.retrieveUserQuotaSummary(wantManualForce);
           if (epoch !== quotaEpoch) return changed;
           const rawGroups = (rawQs && Array.isArray(rawQs.groups) && rawQs.groups) || (rawQs && rawQs.response && Array.isArray(rawQs.response.groups) && rawQs.response.groups) || null;
@@ -911,18 +966,21 @@ const execWithLs = async (activeLs, retry = false) => {
           if (projected) {
             quotaSummary = projected;
             activeAt = now;
+            const gotWeekly = summaryHasWeekly(projected);
             saveLazy({
               at: now,
-              attemptAt: now,
+              attemptAt: gotWeekly ? now : Number(lazy?.attemptAt || 0),
+              nextRetryAt: gotWeekly ? 0 : now + coldWaitMs,
+              failCount: gotWeekly ? 0 : nextFailCount,
               summary: projected,
               sig: liveQuotaSig,
               traj: trajMark,
             });
           }
+        } catch {
+          // A rejected lookup must not fall back to a snapshot for a superseded account.
+          if (epoch !== quotaEpoch) return changed;
         }
-      } catch {
-        // A rejected lookup must not fall back to a snapshot for a superseded account.
-        if (epoch !== quotaEpoch) return changed;
       }
     }
     return {
