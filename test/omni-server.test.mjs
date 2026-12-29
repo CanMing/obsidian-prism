@@ -960,4 +960,66 @@ test('Omni path security guards malformed file:// URIs, sensitive-path-rules.jso
       (err) => err?.statusCode === 403
     );
   }
+
+  // 4) resolvePath masks sensitive existence/size, revealInFolder blocks sensitive & symlinks, and /sandbox/ blocks %2f, control chars & leaf symlinks
+  const secDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-omni-sec-rpc-'));
+  const htmlEntry = path.join(secDir, 'index.html');
+  const assetTxt = path.join(secDir, 'note.txt');
+  const envFile = path.join(secDir, '.env');
+  fs.writeFileSync(htmlEntry, '<!doctype html><h1>ok</h1>', 'utf8');
+  fs.writeFileSync(assetTxt, '0123456789abcdef', 'utf8');
+  fs.writeFileSync(envFile, 'SECRET_KEY=super_secret_value\n', 'utf8');
+
+  const secServer = new OmniServer({ rootDir: secDir });
+  t.after(async () => {
+    await secServer.stop();
+    fs.rmSync(secDir, { recursive: true, force: true });
+  });
+  const secInfo = await secServer.start();
+
+  // resolvePath must never leak exists/size/isDir for sensitive files
+  const envResolved = await secServer.handleRpcAction('resolvePath', { rawPath: envFile });
+  assert.equal(envResolved.ok, true);
+  assert.equal(envResolved.isSensitive, true);
+  assert.equal(envResolved.exists, false);
+  assert.equal(envResolved.size, 0);
+  assert.equal(envResolved.isDir, false);
+
+  // revealInFolder must reject sensitive paths before touching disk
+  const envReveal = await secServer.handleRpcAction('revealInFolder', { path: envFile });
+  assert.equal(envReveal.ok, false);
+  assert.equal(envReveal.code, 'BLOCKED_SENSITIVE');
+
+  // Single-fd _serveFileStream serves range 206 & full 200 cleanly
+  const rangeRes = await httpGetRaw(
+    `${secInfo.baseUrl}/stream?token=${secInfo.token}&path=${encodeURIComponent(assetTxt)}`,
+    { Range: 'bytes=2-7' }
+  );
+  assert.equal(rangeRes.statusCode, 206);
+  assert.equal(rangeRes.text, '234567');
+
+  // /sandbox/ rejects encoded %2f slash & control characters in segments
+  const sbInit = JSON.parse(
+    (await httpGetRaw(`${secInfo.baseUrl}/sandbox-init?token=${secInfo.token}&path=${encodeURIComponent(htmlEntry)}`)).text
+  );
+  const sbPrefix = new URL(sbInit.sandboxUrl).pathname.replace(/\/index\.html$/, '');
+  const sbEncodedSlash = await httpGetRawPath(secInfo.port, `${sbPrefix}/sub%2fnote.txt`);
+  assert.equal(sbEncodedSlash.statusCode, 403);
+  const sbControl = await httpGetRawPath(secInfo.port, `${sbPrefix}/note%0a.txt`);
+  assert.equal(sbControl.statusCode, 403);
+
+  // Leaf symlink inside sandbox (even pointing to benign file in same dir) and in revealInFolder must be blocked
+  const innerLink = path.join(secDir, 'inner-link.txt');
+  let madeInnerLink = false;
+  try {
+    fs.symlinkSync(assetTxt, innerLink, 'file');
+    madeInnerLink = true;
+  } catch {}
+  if (madeInnerLink) {
+    const sbInnerSym = await httpGetRaw(`${secInfo.baseUrl}${sbPrefix}/inner-link.txt`);
+    assert.equal(sbInnerSym.statusCode, 403);
+    const revSym = await secServer.handleRpcAction('revealInFolder', { path: innerLink });
+    assert.equal(revSym.ok, false);
+    assert.equal(revSym.code, 'SYMLINK_BLOCKED');
+  }
 });

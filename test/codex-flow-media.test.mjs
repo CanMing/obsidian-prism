@@ -1092,6 +1092,9 @@ test('CodexMediaService permits images inside .gemini/antigravity/workspace/<pro
     '/home/alice/.gemini/./antigravity/workspace/demo-proj/shot.png',
     'C:\\Users\\Alice\\.gemini\\antigravity\\workspace\\demo-proj\\sub.\\shot.png',
     '/home/alice/.gemini/antigravity/workspace/demo-proj/sub./shot.png',
+    'C:\\normal-ws\\sub.\\a.png',
+    '/home/alice/normal-ws/sub./a.png',
+    '/home/alice/normal-ws/sub /a.png',
   ]) {
     assert.equal(
       isAuthorizedGeminiPathAllowed(spoofed, { kind: 'workspace' }),
@@ -1104,6 +1107,9 @@ test('CodexMediaService permits images inside .gemini/antigravity/workspace/<pro
     'C:\\ws\\conversations.\\c1.png',
     'C:\\ws\\secret.db.',
     'C:\\ws\\shot.png.',
+    'C:\\normal-ws\\sub.\\a.png',
+    '/home/alice/normal-ws/sub./a.png',
+    '/home/alice/normal-ws/sub /a.png',
     'C:\\Users\\Alice\\.gemini.\\antigravity\\workspace\\demo\\shot.png',
   ]) {
     assert.equal(isHardBlockedRawPath(rawBlocked), true, `Expected hard-blocked raw path: ${rawBlocked}`);

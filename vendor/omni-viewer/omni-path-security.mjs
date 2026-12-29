@@ -203,7 +203,7 @@ export function hasWindowsShortNameSegment(candidatePath) {
   return false;
 }
 
-function hasUserShortNameOutsideOsTmp(candidatePath) {
+export function hasUserShortNameOutsideOsTmp(candidatePath) {
   const s = String(candidatePath || '');
   if (!hasWindowsShortNameSegment(s)) return false;
   if (process.platform === 'win32') {
@@ -417,8 +417,8 @@ export function lookupMimeType(filePath, isBinary = false) {
   return isBinary ? 'application/octet-stream' : 'text/plain; charset=utf-8';
 }
 
-const OMNI_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
-const OMNI_OPEN_NOFOLLOW_RDONLY =
+export const OMNI_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+export const OMNI_OPEN_NOFOLLOW_RDONLY =
   fs.constants.O_RDONLY | (typeof fs.constants.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0);
 
 function hasDotDotSegment(rawPath) {

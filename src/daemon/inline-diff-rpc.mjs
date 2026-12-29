@@ -123,7 +123,7 @@ export function checkInlineDiffPath({ path: rawPath = '', uri: rawUri = '', work
         const ancReal = canonicalRealpathSync(cur);
         const relTail = path.relative(cur, resolved.candidatePath);
         const projectedReal = relTail ? path.join(ancReal, relTail) : ancReal;
-        if (hasBlockedInlineDiffUnc(ancReal) || isSensitiveInlineDiffPath(ancReal) || isSensitiveInlineDiffPath(projectedReal)) {
+        if (hasBlockedInlineDiffUnc(ancReal) || hasBlockedInlineDiffUnc(projectedReal) || isSensitiveInlineDiffPath(projectedReal)) {
           return { ok: true, allowed: false, sensitive: true, code: 'blocked_sensitive' };
         }
         if (ancLst.isSymbolicLink() || hasSymlinkAncestorSync(cur)) {

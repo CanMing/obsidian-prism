@@ -103,8 +103,8 @@ export function isHardBlockedRawPath(rawPath) {
   if (!trimmed || trimmed.length > 4096) return true;
   if (CONTROL_CHAR_RE.test(trimmed) || URL_SCHEME_RE.test(trimmed)) return true;
   if (hasBlockedInlineDiffUnc(trimmed) || isUncOrDevicePath(trimmed) || hasDotDotPathSegment(trimmed)) return true;
-  const { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, segs } = splitCleanPathSegments(trimmed);
-  if (hasEmptyCleanSeg || !rawBase || rawBase !== cleanBase) return true;
+  const { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, segPairs, segs } = splitCleanPathSegments(trimmed);
+  if (hasEmptyCleanSeg || !rawBase || rawBase !== cleanBase || segPairs.some((pair) => pair.raw !== pair.clean)) return true;
   if (/(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(norm) || /(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(cleanNorm)) return true;
   if (
     /(?:^|\/)conversations\/[^/]+$/i.test(norm) ||
@@ -124,7 +124,7 @@ export function isHardBlockedRawPath(rawPath) {
 export function isAuthorizedGeminiPathAllowed(realPath, matchedRoot) {
   if (!matchedRoot || typeof matchedRoot !== 'object') return false;
   const { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, segPairs, segs } = splitCleanPathSegments(realPath);
-  if (hasEmptyCleanSeg || !rawBase || rawBase !== cleanBase) return false;
+  if (hasEmptyCleanSeg || !rawBase || rawBase !== cleanBase || segPairs.some((pair) => pair.raw !== pair.clean)) return false;
   if (/(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(norm) || /(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(cleanNorm)) return false;
   if (
     /(?:^|\/)conversations\/[^/]+$/i.test(norm) ||

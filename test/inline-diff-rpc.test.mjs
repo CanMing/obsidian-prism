@@ -802,7 +802,22 @@ test('inline-diff-rpc 7: agent rule/skill docs in .gemini/.codex/.claude are all
     assert.equal(chkPendingBenign.allowed, false, 'pending ENOENT file under junctioned parent dir must fail closed');
     assert.equal(chkPendingBenign.code, 'symlink_blocked');
 
-    // File symlink escape when platform allows file symlinks
+    // Pre-creating new files under existing .gemini/plans, workspace, or scratch bare parent dirs must NOT false-positive
+    const geminiPlansDir = path.join(tmpRoot, '.gemini', 'plans');
+    const geminiWsBase = path.join(tmpRoot, '.gemini', 'antigravity', 'workspace');
+    const geminiScratchBase = path.join(tmpRoot, '.gemini', 'antigravity', 'scratch');
+    fs.mkdirSync(geminiPlansDir, { recursive: true });
+    fs.mkdirSync(geminiWsBase, { recursive: true });
+    for (const newSafePending of [
+      path.join(geminiPlansDir, 'new-repo', 'PLAN.md'),
+      path.join(geminiWsBase, 'new-proj', 'app.js'),
+      path.join(geminiScratchBase, 'new-demo', 'a.js'),
+    ]) {
+      const chkNew = checkInlineDiffPath({ uri: newSafePending });
+      assert.equal(chkNew.allowed, true, `Expected pre-write path allowed without ancReal false positive: ${newSafePending}`);
+    }
+
+    // File symlink escape when platform allows file symlinks (both sensitive target -> blocked_sensitive and benign external target -> not_a_file)
     try {
       const fileSym = path.join(claudeSkills, 'SKILL.md');
       fs.symlinkSync(secretNote, fileSym, 'file');
@@ -810,6 +825,15 @@ test('inline-diff-rpc 7: agent rule/skill docs in .gemini/.codex/.claude are all
       assert.equal(chkFileSym.allowed, false, 'file symlink inside .claude/skills resolving to .codex must be blocked');
       const readFileSym = await readSafeInlineDiff(fileSym);
       assert.equal(readFileSym.ok, false, 'readSafeInlineDiff must block file symlink escape');
+      assert.equal(readFileSym.error, 'blocked_sensitive');
+
+      const benignTarget = path.join(outsideBenign, 'readme.txt');
+      fs.writeFileSync(benignTarget, 'external benign text\n');
+      const benignFileSym = path.join(scratchDemo, 'linked-benign.txt');
+      fs.symlinkSync(benignTarget, benignFileSym, 'file');
+      const readBenignSym = await readSafeInlineDiff(benignFileSym);
+      assert.equal(readBenignSym.ok, false, 'readSafeInlineDiff must block leaf file symlink even to non-sensitive target');
+      assert.equal(readBenignSym.error, 'not_a_file');
     } catch (err) {
       if (err?.code !== 'EPERM' && err?.code !== 'EACCES') throw err;
     }

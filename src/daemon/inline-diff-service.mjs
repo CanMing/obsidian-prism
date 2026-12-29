@@ -592,6 +592,14 @@ export async function readSafeInlineDiff(rawUri, opts = {}) {
     return { ok: false, error: 'invalid_uri' };
   }
 
+  let candSt;
+  try {
+    candSt = fs.lstatSync(resolved.candidatePath);
+  } catch {
+    return { ok: false, error: 'read_failed' };
+  }
+  if (candSt.isSymbolicLink() || !candSt.isFile()) return { ok: false, error: 'not_a_file' };
+
   let st;
   try {
     st = fs.lstatSync(realPath);
