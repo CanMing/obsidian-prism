@@ -775,8 +775,17 @@ test('Orchestrator crystal bar stays visible under ambient=0 and tracks --ces-fi
       clearPanelRowGlyphs: () => {},
     });
 
+    const drainRafs = () => {
+      let frameNow = performance.now() + 64;
+      for (let i = 0; rafs.length && i < 16; i += 1) {
+        frameNow += 64;
+        rafs.shift()(frameNow);
+      }
+      assert.equal(rafs.length, 0, 'rAF queue must drain cleanly without spinning');
+    };
+
     ctl.syncModelSelectorPanel({ isOrchestrator: true });
-    while (rafs.length) rafs.shift()(100);
+    drainRafs();
     assert.equal(observed.length, 1, 'Tunable Orchestrator track must attach a style MutationObserver for --ces-fill');
     assert.deepEqual(observed[0].opts, { attributes: true, attributeFilter: ['style'] });
     const stepsBefore = stepCalls;
@@ -785,7 +794,7 @@ test('Orchestrator crystal bar stays visible under ambient=0 and tracks --ces-fi
     trk.style.setProperty('--ces-fill', '180px');
     observed[0].cb();
     assert.ok(rafs.length > 0, '--ces-fill change while idle must schedule a redraw frame');
-    while (rafs.length) rafs.shift()(200);
+    drainRafs();
     assert.ok(stepCalls > stepsBefore, 'Scheduled frame must redraw crystal bar with new fillRatio');
     assert.equal(lastFillRatio, 180 / 240);
 
