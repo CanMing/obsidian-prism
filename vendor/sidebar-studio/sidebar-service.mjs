@@ -4212,10 +4212,6 @@ export class SidebarStudioService {
   }
 }
 
-export function createSidebarStudioService(options = {}) {
-  return new SidebarStudioService(options);
-}
-
 export function createStudioSandboxService(options = {}) {
   return new SidebarStudioService({
     ...options,

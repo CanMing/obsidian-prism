@@ -362,7 +362,6 @@ module.exports = {
   createDirectoryBudget,
   iterateDirectorySync,
   writeFileAtomicNoSymlinkSync,
-  writeFileAtomicallyNoSymlinkSync: writeFileAtomicNoSymlinkSync,
   getFileSig,
   sha256Text,
   computeHash,
