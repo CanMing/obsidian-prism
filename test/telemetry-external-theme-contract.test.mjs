@@ -181,11 +181,7 @@ test('Contract 1: <html> exposes all 7 data-ag-cs-telemetry* attrs including -vi
     'data-ag-cs-telemetry-vial-mode',
     'data-ag-cs-telemetry-vial',
   ];
-  const baseLine = uiSrc.match(/const CS_BASE_S = '([^']+)'/);
-  assert.ok(baseLine, 'CS_BASE_S must exist in ui-runtime.js');
-  const baseKeys = baseLine[1].split('|').map((k) => 'data-ag-cs-' + k);
   for (const attr of expectedAttrs) {
-    assert.ok(baseKeys.includes(attr), `ui-runtime.js CS_BASE_S must mirror ${attr}`);
     assert.ok(teardownMod.REMOVE_EXPRESSION.includes(`'${attr}'`), `teardown.cjs must remove ${attr}`);
   }
 
@@ -244,6 +240,10 @@ test('Contract 1: <html> exposes all 7 data-ag-cs-telemetry* attrs including -vi
   assert.equal(docEl.getAttribute('data-ag-cs-telemetry-vial-mode'), 'vial');
   assert.equal(docEl.getAttribute('data-ag-cs-telemetry-vial'), 'vial');
   win.__agPrism?.destroy?.();
+  vm.runInContext(teardownMod.REMOVE_EXPRESSION, sb, { filename: 'teardown.cjs:REMOVE_EXPRESSION' });
+  for (const attr of expectedAttrs) {
+    assert.equal(docEl.hasAttribute(attr), false, `teardown REMOVE_EXPRESSION must remove ${attr} from <html>`);
+  }
 });
 
 test('Contract 2-4: #ag-prism-pulse-bar uses open Shadow DOM, stable chips/cards, and preserves external theme <style>', () => {

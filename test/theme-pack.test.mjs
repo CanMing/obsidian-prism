@@ -751,9 +751,74 @@ test('Borealis theme fuses Prism Ch1 effects, sidebar-motion, orch-crystal-panel
   const orchPanelSrc = fs.readFileSync(path.join(ROOT, 'src/runtime/orch-crystal-panel.js'), 'utf8');
   assert.equal(orchPanelSrc.includes("ga(getRootHtml(), 'data-ag-theme-id') === 'borealis'"), true);
 
-  const uiRuntimeSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
-  assert.equal(uiRuntimeSrc.includes("const isExtTheme = () => ga(de(), 'data-ag-theme-id') === 'borealis'"), true);
-  assert.equal(uiRuntimeSrc.includes('isCaretOn = () => !isExtTheme()'), true);
+  const { doc, makeEl } = createSettingsMiniDom();
+  const html = doc.documentElement;
+  html.setAttribute('data-ag-theme-id', 'borealis');
+  const conv = makeEl('div', doc);
+  conv.setAttribute('data-testid', 'conversation-view');
+  const ib = makeEl('div', doc);
+  ib.setAttribute('data-testid', 'agent-input-box');
+  const card = makeEl('div', doc);
+  card.className = 'surface-composer-card';
+  ib.appendChild(card);
+  conv.appendChild(ib);
+  doc.body.appendChild(conv);
+
+  let caretEnabledProbe = null;
+  let caretSyncCalls = 0;
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const runCaretProbe = (themeId) => {
+    caretEnabledProbe = null;
+    caretSyncCalls = 0;
+    if (themeId) html.setAttribute('data-ag-theme-id', themeId);
+    else html.removeAttribute('data-ag-theme-id');
+    const win = {
+      document: doc,
+      location: { href: 'vscode-file://host/workbench.html' },
+      performance: { now: () => 1000 },
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+      getComputedStyle: () => ({ getPropertyValue: () => '' }),
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: () => {},
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+      setInterval: () => 1,
+      clearInterval: () => {},
+      addEventListener() {},
+      removeEventListener() {},
+      __agPrismSmoothCaret: {
+        createSmoothCaretController: ({ isEnabled }) => {
+          caretEnabledProbe = isEnabled;
+          return {
+            measureSnapshot: () => [],
+            applyMutations: () => { caretSyncCalls++; },
+            sync: () => { caretSyncCalls++; },
+            teardown() {},
+          };
+        },
+      },
+    };
+    win.window = win;
+    win.globalThis = win;
+    const sb = {
+      window: win, globalThis: win, document: doc, location: win.location,
+      performance: win.performance, matchMedia: win.matchMedia, getComputedStyle: win.getComputedStyle,
+      requestAnimationFrame: win.requestAnimationFrame, cancelAnimationFrame: win.cancelAnimationFrame,
+      setTimeout: win.setTimeout, clearTimeout: win.clearTimeout,
+      setInterval: win.setInterval, clearInterval: win.clearInterval, console,
+    };
+    vm.runInNewContext(uiSrc, sb, { filename: 'ui-runtime.js' });
+    win.__agCsUiMain({ ...cdp.DEFAULT_CONFIG, themeId: themeId || 'classic', smoothCaret: true });
+    const enabled = Boolean(caretEnabledProbe?.());
+    const calls = caretSyncCalls;
+    win.__agPrism?.destroy?.();
+    return { enabled, calls };
+  };
+  const borealisCaret = runCaretProbe('borealis');
+  assert.equal(borealisCaret.enabled, false, 'borealis external theme must disable smooth caret');
+  const classicCaret = runCaretProbe('');
+  assert.equal(classicCaret.enabled, true, 'classic theme must keep smooth caret enabled');
+  assert.ok(classicCaret.calls >= 1, 'classic theme must invoke smooth caret controller');
 });
 
 test('Round 9: Google Sans Flex woff2 RPC, FontFace registration, Omni viewer theme, Codex Shadow DOM & Ch22/Ch3 yield', borealisSourceOnly, async () => {
@@ -1041,10 +1106,75 @@ test('Round 13 Phase A: userProfile contract, borealis-client Dirty-Zone Router,
 });
 
 test('Main-tree Borealis gates retain Ch1 effects and project waiting state', () => {
-  // 3) V3-02 source-gates + V3-03 Ch17 waiting passthrough markers exist
+  // 3) V3-02 live Borealis gating for hostIcons & thinking sparks + V3-03 Ch17 waiting passthrough markers
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
-  assert.ok(uiSrc.includes('!isExtTheme() ? hostIcons.sync?.(roots) : undefined'));
-  assert.ok(uiSrc.includes('if (isExtTheme())') && uiSrc.includes('!skipSparks && scCtl.syncThinkingSparks'));
+  const probeEffects = (themeId) => {
+    const { doc, makeEl } = createSettingsMiniDom();
+    if (themeId) doc.documentElement.setAttribute('data-ag-theme-id', themeId);
+    const conv = makeEl('div', doc);
+    conv.setAttribute('data-testid', 'conversation-view');
+    const ib = makeEl('div', doc);
+    ib.setAttribute('data-testid', 'agent-input-box');
+    const card = makeEl('div', doc);
+    card.className = 'surface-composer-card';
+    ib.appendChild(card);
+    conv.appendChild(ib);
+    doc.body.appendChild(conv);
+    const origQsa = doc.querySelectorAll.bind(doc);
+    doc.querySelectorAll = (sel) => (String(sel).includes('agent-input-box') && String(sel).includes('surface-composer-card') ? [card] : origQsa(sel));
+
+    let hostIconSyncCalls = 0;
+    let sparkSyncCalls = 0;
+    const win = {
+      document: doc,
+      location: { href: 'vscode-file://host/workbench.html' },
+      performance: { now: () => 1000 },
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+      getComputedStyle: () => ({ getPropertyValue: () => '' }),
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: () => {},
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+      setInterval: () => 1,
+      clearInterval: () => {},
+      addEventListener() {},
+      removeEventListener() {},
+      __agAnimatedIcons: {
+        createHostIconController: () => ({
+          sync: () => { hostIconSyncCalls++; },
+          restoreAll() {},
+        }),
+      },
+      __agPrismStreamChoreography: {
+        createStreamChoreographyController: () => ({
+          heroState: { wasInHome: false, wasInFormalConv: false, lastTriggerOrigin: null },
+          syncThinkingSparks: () => { sparkSyncCalls++; },
+          measureSidebarSelectionSnapshot: () => null,
+        }),
+      },
+    };
+    win.window = win;
+    win.globalThis = win;
+    const sb = {
+      window: win, globalThis: win, document: doc, location: win.location,
+      performance: win.performance, matchMedia: win.matchMedia, getComputedStyle: win.getComputedStyle,
+      requestAnimationFrame: win.requestAnimationFrame, cancelAnimationFrame: win.cancelAnimationFrame,
+      setTimeout: win.setTimeout, clearTimeout: win.clearTimeout,
+      setInterval: win.setInterval, clearInterval: win.clearInterval, console,
+    };
+    vm.runInNewContext(uiSrc, sb, { filename: 'ui-runtime.js' });
+    win.__agCsUiMain({ ...cdp.DEFAULT_CONFIG, themeId: themeId || 'classic' });
+    win.__agPrism?.sync?.();
+    const out = { hostIconSyncCalls, sparkSyncCalls };
+    win.__agPrism?.destroy?.();
+    return out;
+  };
+  const borFx = probeEffects('borealis');
+  assert.equal(borFx.hostIconSyncCalls, 0, 'borealis external theme must skip hostIcons.sync');
+  assert.equal(borFx.sparkSyncCalls, 0, 'borealis external theme must skip syncThinkingSparks');
+  const clsFx = probeEffects('');
+  assert.ok(clsFx.hostIconSyncCalls >= 1, 'classic theme must run hostIcons.sync');
+  assert.ok(clsFx.sparkSyncCalls >= 1, 'classic theme must retain syncThinkingSparks');
   const hweSrc = fs.readFileSync(path.join(ROOT, 'host-workbench-enhancer.js'), 'utf8');
   assert.ok(hweSrc.includes('isBorealisTheme()'));
   const partHostSrc = fs.readFileSync(path.join(ROOT, 'vendor/project-partitions/partitions-host.js'), 'utf8');
@@ -1191,11 +1321,58 @@ test('Wave 1.1 Clean Boot: Ch1 skips 201KB style.css on external theme with 0-re
   const loopSrc = fs.readFileSync(path.join(ROOT, 'src/daemon/daemon-loop.mjs'), 'utf8');
   assert.match(loopSrc, /getRegisteredChannel\?\.\('themePack'\)[\s\S]*ensureChannelExpr\?\.\(tpSpec/);
 
-  // 4) ui-runtime guards syncCrab / syncTitleBarOv / syncSnowEnh with isExtTheme()
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
-  assert.ok(uiSrc.includes('if (!isMascotEnabled() || isExtTheme()) return unmountCrab()'));
-  assert.ok(uiSrc.includes('teardown: td || isExtTheme()'));
-  assert.ok(uiSrc.includes('if (isExtTheme()) return cur && (dstr(cur), delete W.__agPrismSnowEnhancer)'));
+  // 4) ui-runtime guards syncCrab / syncTitleBarOv / syncSnowEnh under external theme (live vm behavior)
+  {
+    const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+    const { doc: gDoc, makeEl: gEl } = createSettingsMiniDom();
+    gDoc.documentElement.setAttribute('data-ag-theme-id', 'borealis');
+    const conv = gEl('div', gDoc);
+    conv.setAttribute('data-testid', 'conversation-view');
+    const ib = gEl('div', gDoc);
+    ib.setAttribute('data-testid', 'agent-input-box');
+    const card = gEl('div', gDoc);
+    card.className = 'surface-composer-card';
+    ib.appendChild(card);
+    conv.appendChild(ib);
+    gDoc.body.appendChild(conv);
+
+    let snowDestroyed = 0;
+    const tbCalls = [];
+    const gWin = {
+      document: gDoc,
+      location: { href: 'vscode-file://host/workbench.html' },
+      performance: { now: () => 1000 },
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+      getComputedStyle: () => ({ getPropertyValue: () => '' }),
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: () => {},
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+      setInterval: () => 1,
+      clearInterval: () => {},
+      addEventListener() {},
+      removeEventListener() {},
+      __agPrismSnowEnhancer: { getStatus: () => ({ status: 'active' }), syncState() {}, destroy: () => { snowDestroyed++; } },
+      __agPrismTitleBarOverlay: { syncTitleBarOverlay: (args) => tbCalls.push(args) },
+    };
+    gWin.window = gWin;
+    gWin.globalThis = gWin;
+    const sb = {
+      window: gWin, globalThis: gWin, document: gDoc, location: gWin.location,
+      performance: gWin.performance, matchMedia: gWin.matchMedia, getComputedStyle: gWin.getComputedStyle,
+      requestAnimationFrame: gWin.requestAnimationFrame, cancelAnimationFrame: gWin.cancelAnimationFrame,
+      setTimeout: gWin.setTimeout, clearTimeout: gWin.clearTimeout,
+      setInterval: gWin.setInterval, clearInterval: gWin.clearInterval, console,
+    };
+    vm.runInNewContext(uiSrc, sb, { filename: 'ui-runtime.js' });
+    gWin.__agCsUiMain({ ...cdp.DEFAULT_CONFIG, themeId: 'borealis', mascot: 'crab' });
+    gWin.__agPrism?.sync?.();
+    assert.equal(snowDestroyed, 1, 'borealis external theme must destroy pre-mounted SnowEnhancer');
+    assert.equal('__agPrismSnowEnhancer' in gWin, false, 'borealis external theme must delete __agPrismSnowEnhancer');
+    assert.ok(tbCalls.length >= 1 && tbCalls.every((c) => c.teardown === true), 'borealis external theme must pass teardown:true to TitleBarOverlay');
+    assert.equal(gDoc.querySelector('[data-mascot-stage="true"]'), null, 'borealis external theme must not mount mascot stage');
+    gWin.__agPrism?.destroy?.();
+  }
 });
 
 test('Wave 5.5 Sol P1 regression lock: dark cold-boot home polarity, slim >body Tailwind bridge, and positive O(1) browser-hole guards', borealisSourceOnly, () => {
@@ -3591,7 +3768,53 @@ test('Borealis keeps Prism mascot channels disabled', () => {
   assert.equal(cdp.shouldEnableMascotBond(clsCfg), true);
   assert.ok(cdp.buildMascotBondChannelExpression(clsCfg, { noDiskCache: true }).length > 0);
   const uiRtSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
-  assert.match(uiRtSrc, /const isMascotEnabled\s*=\s*\(\)\s*=>\s*!isExtTheme\(\)\s*&&/);
+  const mountMascotForTheme = (themeId) => {
+    const { doc: mDoc, makeEl: mEl } = createSettingsMiniDom();
+    if (themeId === 'borealis') mDoc.documentElement.setAttribute('data-ag-theme-id', 'borealis');
+    const conv = mEl('div', mDoc);
+    conv.setAttribute('data-testid', 'conversation-view');
+    const ib = mEl('div', mDoc);
+    ib.setAttribute('data-testid', 'agent-input-box');
+    const card = mEl('div', mDoc);
+    card.className = 'surface-composer-card';
+    ib.appendChild(card);
+    conv.appendChild(ib);
+    mDoc.body.appendChild(conv);
+    const origQsa = mDoc.querySelectorAll.bind(mDoc);
+    mDoc.querySelectorAll = (sel) => (String(sel).includes('agent-input-box') && String(sel).includes('surface-composer-card') ? [card] : origQsa(sel));
+    const mWin = {
+      document: mDoc,
+      location: { href: 'vscode-file://host/workbench.html' },
+      performance: { now: () => 1000 },
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+      getComputedStyle: () => ({ getPropertyValue: () => '' }),
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: () => {},
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+      setInterval: () => 1,
+      clearInterval: () => {},
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    mWin.window = mWin;
+    mWin.globalThis = mWin;
+    const sb = {
+      window: mWin, globalThis: mWin, document: mDoc, location: mWin.location,
+      performance: mWin.performance, matchMedia: mWin.matchMedia, getComputedStyle: mWin.getComputedStyle,
+      requestAnimationFrame: mWin.requestAnimationFrame, cancelAnimationFrame: mWin.cancelAnimationFrame,
+      setTimeout: mWin.setTimeout, clearTimeout: mWin.clearTimeout,
+      setInterval: mWin.setInterval, clearInterval: mWin.clearInterval, console,
+    };
+    vm.runInNewContext(uiRtSrc, sb, { filename: 'ui-runtime.js' });
+    mWin.__agCsUiMain({ ...cdp.DEFAULT_CONFIG, themeId, mascot: 'crab' });
+    mWin.__agPrism?.sync?.();
+    const mounted = Boolean(mDoc.querySelector('[data-mascot-stage="true"]'));
+    mWin.__agPrism?.destroy?.();
+    return mounted;
+  };
+  assert.equal(mountMascotForTheme('borealis'), false, 'borealis external theme must keep ui-runtime mascot disabled');
+  assert.equal(mountMascotForTheme('classic'), true, 'classic theme must mount ui-runtime mascot stage');
 
 });
 

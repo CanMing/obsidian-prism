@@ -368,14 +368,6 @@ function bootUiRuntimeFixture({ initialConfig, htmlThemeId = null, mountHomePane
 }
 
 test('#512 ui-runtime.js: generic isExtTheme gates isStudioHome & isCompOn for borealis and any non-classic theme', () => {
-  const uiSrc = fs.readFileSync(UI_RUNTIME_FILE, 'utf8');
-  assert.ok(
-    uiSrc.includes("const isExtTheme = () => ga(de(), 'data-ag-theme-id') === 'borealis'"),
-    'isExtTheme must preserve existing borealis fast-path signature contract'
-  );
-  assert.ok(uiSrc.includes("isStudioHome = () => !isExtTheme() && cfg.homeLayout === 'studio'"));
-  assert.ok(uiSrc.includes('isCompOn = () => !isExtTheme() && cfg.composerRestyle !== false'));
-
   // 1) Cold-boot with cfg.themeId='borealis' BEFORE data-ag-theme-id is stamped on <html>
   const f1 = bootUiRuntimeFixture({ initialConfig: { themeId: 'borealis' }, mountHomePanelModule: false });
   try {
