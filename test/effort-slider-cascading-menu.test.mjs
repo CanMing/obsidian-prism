@@ -868,3 +868,299 @@ test('Orchestrator L1 row and L2 submenu tint localized effort labels and restor
     env.bus.dispose(env.doc, env.win);
   }
 });
+
+test('Model flicker Fix 2: _commitAgOpt & commitPeerOpt suppress ed.focus() and ed.__lexicalEditor.focus() without prototype mutation, restore descriptors, and recover prevFocus on bypass', () => {
+  const modelSync = require(path.join(ROOT, 'vendor', 'effort-slider', 'model-sync-helper.js'));
+  const env = createV238Env();
+  const neonMed = { label: 'Gemini 4 Neon (Medium)', modelId: 'gemini-4-neon-medium', value: 1533 };
+  const neonHigh = { label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon-high', value: 1532 };
+  const neonXHigh = { label: 'Gemini 4 Neon (XHigh)', modelId: 'gemini-4-neon-xhigh', value: 1535 };
+  const effortIndex = new Map([['gemini-4-neon', new Map([['medium', neonMed], ['high', neonHigh], ['xhigh', neonXHigh]])]]);
+
+  // Case A: Prototype-inherited focus on editor + LexicalEditor instance (mirrors real Chromium + Antigravity 2.43+)
+  let edProtoFocusCalls = 0;
+  let lexProtoFocusCalls = 0;
+  const edProto = { focus() { edProtoFocusCalls += 1; env.doc.activeElement = this; this.dispatchEvent({ type: 'focus' }); } };
+  const lexProto = { focus() { lexProtoFocusCalls += 1; } };
+  const lexicalEditor = Object.create(lexProto);
+
+  const inputBox = env.makeEl('div', { attrs: { 'data-testid': 'agent-input-box' } });
+  const editor = Object.assign(Object.create(edProto), env.makeEl('div', { attrs: { contenteditable: 'true' } }));
+  delete editor.focus; // Ensure focus is strictly inherited from edProto
+  editor.__lexicalEditor = lexicalEditor;
+  inputBox.appendChild(editor);
+
+  const trigger = env.makeEl('button', { attrs: { 'data-testid': 'model-selector-trigger', 'aria-expanded': 'true' } });
+  const trigSpan = env.makeEl('span', { className: 'min-w-0' });
+  trigSpan.appendChild(env.makeText('Gemini 4 Neon'));
+  trigSpan.appendChild(env.makeEl('span', { className: 'opacity-70', text: ' High' }));
+  trigger.appendChild(trigSpan);
+  inputBox.appendChild(trigger);
+  env.body.appendChild(inputBox);
+
+  // Linked peer pane with own-property focus descriptor
+  let peerEdFocusCalls = 0;
+  let peerLexFocusCalls = 0;
+  const peerInputBox = env.makeEl('div', { attrs: { 'data-testid': 'agent-input-box' } });
+  const peerEditor = env.makeEl('div', { attrs: { contenteditable: 'true' } });
+  const peerOwnFocus = function peerFocusFn() { peerEdFocusCalls += 1; };
+  Object.defineProperty(peerEditor, 'focus', { value: peerOwnFocus, writable: true, enumerable: false, configurable: true });
+  peerEditor.__lexicalEditor = { focus() { peerLexFocusCalls += 1; } };
+  const peerTrigger = env.makeEl('button', { attrs: { 'data-testid': 'model-selector-trigger' } });
+  peerTrigger.appendChild(env.makeEl('span', { className: 'min-w-0', text: 'Gemini 4 Neon High' }));
+  peerInputBox.appendChild(peerEditor);
+  peerInputBox.appendChild(peerTrigger);
+  env.body.appendChild(peerInputBox);
+
+  let selectedModel = neonHigh;
+  let peerSelectedModel = neonHigh;
+  let focusEventsOnEd = 0;
+  editor.addEventListener('focus', () => { focusEventsOnEd += 1; }, false);
+
+  const scVal = {
+    effortIndex,
+    modelOptions: [neonMed, neonHigh, neonXHigh],
+    get selectedModel() { return selectedModel; },
+  };
+  const opProps = {
+    open: true,
+    modelOptions: [neonMed, neonHigh, neonXHigh],
+    get selectedModel() { return selectedModel; },
+    setIsOpen() {},
+    setSelectedModel(opt) {
+      selectedModel = opt;
+      // Mirrors Antigravity Zbe W(): calls LexicalEditor.focus() AND direct ed.focus()
+      editor.__lexicalEditor.focus();
+      editor.focus();
+    },
+  };
+  const peerFiber = {
+    memoizedProps: {
+      value: {
+        effortIndex,
+        modelOptions: [neonMed, neonHigh, neonXHigh],
+        get selectedModel() { return peerSelectedModel; },
+      },
+    },
+    return: {
+      memoizedProps: {
+        open: false,
+        modelOptions: [neonMed, neonHigh, neonXHigh],
+        get selectedModel() { return peerSelectedModel; },
+        setIsOpen() {},
+        setSelectedModel(opt) {
+          peerSelectedModel = opt;
+          peerEditor.__lexicalEditor.focus();
+          peerEditor.focus();
+        },
+      },
+      return: { memoizedProps: { conversationId: 'conv-flicker-fix2', placement: 'top-start' }, return: null },
+    },
+  };
+  const mainFiber = {
+    memoizedProps: { value: scVal },
+    return: { memoizedProps: opProps, return: { memoizedProps: { conversationId: 'conv-flicker-fix2', placement: 'top-start' }, return: null } },
+  };
+  trigger.__reactFiber$m = mainFiber;
+  peerTrigger.__reactFiber$p = peerFiber;
+
+  const panel = env.makeEl('div', { attrs: { 'data-testid': 'model-selector-panel', role: 'menu' } });
+  panel.__reactFiber$pnl = mainFiber;
+  const listWrap = env.makeEl('div');
+  panel.appendChild(listWrap);
+  env.body.appendChild(panel);
+
+  let modelStateSyncs = 0;
+  let heavySyncs = 0;
+  env.win.__agPrism = {
+    syncModelState() { modelStateSyncs += 1; },
+    sync() { heavySyncs += 1; },
+  };
+
+  const obs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
+  const sliderRoot = panel.querySelector('.ces-root');
+  assert.ok(sliderRoot, 'Slider must mount');
+  env.doc.activeElement = sliderRoot;
+
+  // Step High -> Extra High via keyboard on sliderRoot
+  sliderRoot.dispatchEvent({ type: 'keydown', key: 'ArrowRight' });
+  assert.equal(selectedModel, neonXHigh, 'Primary model must commit Extra High');
+  assert.equal(peerSelectedModel, neonXHigh, 'Linked peer trigger must also commit Extra High');
+  assert.equal(edProtoFocusCalls, 0, 'Primary ed.focus() must be suppressed at source');
+  assert.equal(lexProtoFocusCalls, 0, 'Primary ed.__lexicalEditor.focus() must be suppressed at source');
+  assert.equal(focusEventsOnEd, 0, '0 focus events must fire on editor during commit');
+  assert.equal(env.doc.activeElement, sliderRoot, 'Focus must stay undisturbed on sliderRoot');
+  assert.equal(peerEdFocusCalls, 0, 'Peer commitPeerOpt must suppress peerEditor.focus()');
+  assert.equal(peerLexFocusCalls, 0, 'Peer commitPeerOpt must suppress peerEditor.__lexicalEditor.focus()');
+
+  // Verify descriptors restored cleanly & prototypes untouched
+  assert.equal(Object.prototype.hasOwnProperty.call(editor, 'focus'), false, 'Prototype-inherited editor.focus must not leave own property behind');
+  assert.equal(Object.prototype.hasOwnProperty.call(lexicalEditor, 'focus'), false, 'Prototype-inherited lexicalEditor.focus must not leave own property behind');
+  assert.equal(editor.focus, edProto.focus, 'editor.focus must resolve back to prototype method');
+  assert.equal(lexicalEditor.focus, lexProto.focus, 'lexicalEditor.focus must resolve back to prototype method');
+  const restoredPeerDesc = Object.getOwnPropertyDescriptor(peerEditor, 'focus');
+  assert.equal(restoredPeerDesc?.value, peerOwnFocus, 'Peer own-property focus value must restore exactly');
+  assert.equal(restoredPeerDesc?.enumerable, false, 'Peer own-property descriptor flags must restore exactly');
+
+  // Verify Fix 3 in upstream-client: _syP() used lightweight syncModelState(), 0 calls to heavy sync()
+  assert.ok(modelStateSyncs >= 1, 'Effort switch must call lightweight __agPrism.syncModelState()');
+  assert.equal(heavySyncs, 0, 'Effort switch must NOT call heavy __agPrism.sync() when syncModelState is available');
+
+  // Case B: Bypass fallback restores prevFocus even after capture blur (previously dead code)
+  let prevFocusRestored = 0;
+  let bypassBlurs = 0;
+  const prevNode = { focus(opts) { prevFocusRestored += 1; prevNode._opts = opts; env.doc.activeElement = prevNode; } };
+  const bypassEd = env.makeEl('div', { attrs: { contenteditable: 'true' } });
+  bypassEd.blur = () => { bypassBlurs += 1; env.doc.activeElement = env.body; };
+  env.doc.activeElement = prevNode;
+  modelSync.runWithoutEditorFocus(bypassEd, () => {
+    env.doc.activeElement = bypassEd;
+    bypassEd.dispatchEvent({ type: 'focus' });
+  }, env.doc);
+  assert.ok(bypassBlurs >= 1, 'Bypass focus event must still blur editor');
+  assert.equal(prevFocusRestored, 1, 'prevFocus.focus() must execute on bypass (no longer dead code)');
+  assert.equal(env.doc.activeElement, prevNode);
+
+  obs.stop();
+  env.bus.dispose(env.doc, env.win);
+});
+
+test('Model flicker Fix 3: ui-runtime syncModelState() updates modelInfo, pane camp, Orchestrator crystal bar & PeriodicPicker with 0 markRim / 0 runSync / 0 iconFullRuns / 0 Dock.sync, and SLIDER_CSS drops filter:blur(8px)', () => {
+  // 1) SLIDER_CSS .ces-ag-effort-value::after must use pure radial-gradient without filter:blur(...)
+  const upSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
+  const sliderCss = JSON.parse((upSrc.match(/var SLIDER_CSS = ("(?:\\.|[^"\\])*");/) || [])[1] || '""');
+  const afterRule = (sliderCss.match(/\}\.ces-ag-effort-value::after\{([^}]*)\}/) || [])[1] || '';
+  assert.ok(afterRule.includes('radial-gradient('), '.ces-ag-effort-value::after must preserve soft radial-gradient glow');
+  assert.equal(/filter\s*:/.test(afterRule), false, '.ces-ag-effort-value::after must not use filter:blur() over backdrop-filter overlay');
+
+  // 2) Boot real ui-runtime.js in isolated VM sandbox with instrumented rim / icon / dock / picker mocks
+  const env = createV238Env();
+  const conv = env.makeEl('div', { attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': 'cid-sync-light' } });
+  const inputBox = env.makeEl('div', { attrs: { 'data-testid': 'agent-input-box' } });
+  const card = env.makeEl('div', { className: 'surface-composer-card' });
+  const trigger = env.makeEl('button', { attrs: { 'data-testid': 'model-selector-trigger' } });
+  const trigSpan = env.makeEl('span', { className: 'min-w-0', text: 'Gemini 4 Neon High' });
+  trigger.appendChild(trigSpan);
+  card.appendChild(trigger);
+  inputBox.appendChild(card);
+  conv.appendChild(inputBox);
+  env.body.appendChild(conv);
+
+  const panelOverlay = env.makeEl('div', { className: 'agy-overlay', attrs: { role: 'menu' } });
+  const panel = env.makeEl('div', { attrs: { 'data-testid': 'model-selector-panel' } });
+  panelOverlay.appendChild(panel);
+  env.body.appendChild(panelOverlay);
+
+  let rimMarkDirtyCalls = 0;
+  let hostIconSyncCalls = 0;
+  let dockSyncCalls = 0;
+  let pickerNotifyCalls = 0;
+  let panelSyncCalls = 0;
+
+  const sb = {
+    document: env.doc,
+    location: { pathname: '/conversation/cid-sync-light', href: 'http://127.0.0.1:8222/conversation/cid-sync-light' },
+    navigator: { language: 'zh-CN' },
+    performance: { now: () => 1000 },
+    localStorage: env.win.localStorage,
+    getComputedStyle: () => ({ getPropertyValue: () => '', backgroundColor: 'rgb(14,16,22)' }),
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 1,
+    clearInterval() {},
+    MutationObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class { observe() {} disconnect() {} },
+    console,
+    Map, Set, WeakMap, WeakSet, Math, Number, String, Boolean, Array, Object, Date, JSON, RegExp, Promise,
+    __agPrismRimCanvas: {
+      createPrismRimCanvasController() {
+        return {
+          getLastPointerPos: () => ({ x: -9999, y: -9999 }),
+          markDirty() { rimMarkDirtyCalls += 1; },
+          invalidateMetrics() {},
+          invalidateGeometry() {},
+          mountNewBoxes() {},
+          cancelPendingRaf() {},
+          teardown() {},
+        };
+      },
+    },
+    __agAnimatedIcons: {
+      createHostIconController() {
+        return {
+          sync() { hostIconSyncCalls += 1; },
+          restoreAll() {},
+        };
+      },
+    },
+    __agPrismDock: { sync() { dockSyncCalls += 1; } },
+    __agPrismPeriodicPicker: { onHostTriggerChanged() { pickerNotifyCalls += 1; } },
+  };
+  sb.window = sb;
+  sb.globalThis = sb;
+
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'model-glyph-crystal.js'), 'utf8'), sb);
+  const origFactory = sb.__agPrismModelGlyphCrystal.createModelGlyphCrystalController;
+  sb.__agPrismModelGlyphCrystal = {
+    ...sb.__agPrismModelGlyphCrystal,
+    createModelGlyphCrystalController(opts) {
+      const ctl = origFactory(opts);
+      const origSyncPanel = ctl.syncModelSelectorPanel;
+      return {
+        ...ctl,
+        syncModelSelectorPanel(prim) {
+          panelSyncCalls += 1;
+          return origSyncPanel(prim);
+        },
+      };
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8'), sb);
+  sb.__agCsUiMain({ motionLevel: 'ultra', themeId: 'classic' });
+
+  const api = sb.__agPrism;
+  assert.equal(typeof api?.syncModelState, 'function', 'ui-runtime must expose __agPrism.syncModelState()');
+
+  try {
+    const syncCountBefore = api.getState().perf.syncCount;
+    const rimBefore = rimMarkDirtyCalls;
+    const iconsBefore = hostIconSyncCalls;
+    const dockBefore = dockSyncCalls;
+    const pickerBefore = pickerNotifyCalls;
+    const panelBefore = panelSyncCalls;
+
+    // 1) Switch effort High -> Extra High
+    trigSpan.textContent = 'Gemini 4 Neon Extra High';
+    api.syncModelState();
+    assert.equal(api.getState().modelInfo?.tier, 'xhigh', 'syncModelState must refresh modelInfo.tier');
+    assert.equal(conv.getAttribute('data-ag-cs-pane-camp'), 'gemini');
+    assert.equal(api.getState().perf.syncCount, syncCountBefore, 'syncModelState must NOT trigger full runSync');
+    assert.equal(rimMarkDirtyCalls, rimBefore, 'syncModelState must NOT call prismRimCanvas.markDirty()');
+    assert.equal(hostIconSyncCalls, iconsBefore, 'syncModelState must NOT trigger full hostIcons.sync()');
+    assert.equal(dockSyncCalls, dockBefore, 'syncModelState must NOT call Dock.sync()');
+    assert.equal(pickerNotifyCalls, pickerBefore + 1, 'syncModelState must notify PeriodicPicker');
+    assert.equal(panelSyncCalls, panelBefore + 1, 'syncModelState must refresh model selector panel controller');
+
+    // 2) Switch model brand Gemini -> Claude
+    trigSpan.textContent = 'Claude Opus 5.5 High';
+    api.syncModelState();
+    assert.equal(api.getState().modelInfo?.brand, 'claude', 'syncModelState must refresh modelInfo.brand');
+    assert.equal(conv.getAttribute('data-ag-cs-pane-camp'), 'claude', 'syncModelState must update pane camp attr');
+    assert.equal(rimMarkDirtyCalls, rimBefore, 'Brand switch via syncModelState must still incur 0 markDirty calls');
+
+    // 3) External theme (Borealis): syncModelState notifies PeriodicPicker without touching Classic rim/panel/dock
+    env.html.setAttribute('data-ag-theme-id', 'borealis');
+    const panelBeforeExt = panelSyncCalls;
+    const pickerBeforeExt = pickerNotifyCalls;
+    api.syncModelState();
+    assert.equal(panelSyncCalls, panelBeforeExt, 'External theme must skip Classic modelGlyphCrystal panel sync');
+    assert.equal(pickerNotifyCalls, pickerBeforeExt + 1, 'External theme must still notify PeriodicPicker');
+    assert.equal(rimMarkDirtyCalls, rimBefore);
+    assert.equal(dockSyncCalls, dockBefore);
+  } finally {
+    api.destroy?.();
+    env.bus.dispose(env.doc, env.win);
+  }
+});

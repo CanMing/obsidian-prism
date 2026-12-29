@@ -1033,6 +1033,58 @@ for (const a of [A_Q, A_TK, A_TT]) qaE(D, `[${a}]`, (e) => { if (setClr(e, a, fa
 raAll('data-ag-cs-menu-open');
 if (chg) notifyComposerGeomDirty('mascot-clearance-clear');
 };
+const syncCardModelInfo = (card, isPrimary, inSubCard, basePathCtx, paneModelMap) => {
+const mg = modelGlyphCtl, modelBtn = qs(card, _ts('model-selector-trigger')), mInfo = mg.syncModelGlyphOnButton?.(modelBtn);
+if (!mInfo || inSubCard) return { mInfo: null, shifted: 0 };
+const cardCv = cl(card, S_CV), cardPane = cl(card, '[data-tiling-pane]'), paneBrand = mInfo.brand || 'gemini';
+cardCv && paneModelMap.set(cardCv, mInfo);
+[cardCv, cardPane].forEach((el) => el && setAttrIfChanged(el, 'data-ag-cs-pane-camp', paneBrand));
+const cardCid = ga(cardCv, K_CID) || ga(cl(card, `[${K_CID}]`), K_CID) || '';
+if (cardCid) {
+const escCid = typeof CSS !== 'undefined' && isFn(CSS.escape) ? CSS.escape(cardCid) : cardCid.replace(/["\\]/g, '\\$&');
+qaE(D, `${S_SBR}[${K_CID}="${escCid}"],.ag-prism-part-conv-row[${K_CID}="${escCid}"]`, (row) => setAttrIfChanged(row, 'data-ag-cs-row-camp', paneBrand));
+}
+let shifted = 0;
+const cleanLbl = mg.readButtonLabelWithoutGlyph(modelBtn);
+if (cleanLbl) {
+const modelSig = `${mInfo.brand}:${lcw(mg.normalizeModelEffortLabel?.(cleanLbl) ?? cleanLbl)}`, cardCtx = basePathCtx + (cardCid ? '#' + cardCid : ''), dd = ga(modelBtn, 'data-disabled'), prev = lastModelByCard.get(card);
+(!prev || prev.ctx !== cardCtx || modelSig !== prev.sig) && (lastModelByCard.set(card, { sig: modelSig, ctx: cardCtx }), prev && prev.ctx === cardCtx && !(modelBtn.disabled || ha(modelBtn, 'disabled') || ga(modelBtn, 'aria-disabled') === 'true' || (dd != null && dd !== 'false')) && (isPrimary && (shifted = 1), isMotionUltra() && scCtl.triggerHeroDFiberPulse?.(card, modelBtn, mInfo.brand)));
+}
+return { mInfo, shifted };
+};
+const syncModelState = () => {
+if (destroyed) return;
+runGuardedMut(() => {
+const mp = qsOpenMdl(D);
+hadModelPanelOpen = !!mp;
+syncModelMenuRootAttrs(mp);
+if (!isExtTheme()) {
+const cards = AF(qaD(S_IBCC)), pc = resolveActivePrimaryCard(cards), basePathCtx = (qsD(S_HM) ? 'H:' : 'C:') + (W.location?.pathname || ''), paneModelMap = new Map();
+let primaryModelInfo = null, modelShifted = 0;
+for (const card of cards) {
+const isPrimary = card === pc, res = syncCardModelInfo(card, isPrimary, !!cl(card, S_SUB), basePathCtx, paneModelMap);
+if (res.mInfo && isPrimary) primaryModelInfo = res.mInfo;
+if (res.shifted) modelShifted = 1;
+}
+if (!primaryModelInfo && !cards.length) {
+const fbBtn = qsD(_ts('model-selector-trigger'));
+if (fbBtn) primaryModelInfo = modelGlyphCtl.syncModelGlyphOnButton?.(fbBtn) || null;
+}
+latestPrimaryModelInfo = primaryModelInfo; latestPaneModelMap = paneModelMap;
+if (primaryModelInfo && msRig) {
+const isOrch = !!primaryModelInfo.isOrchestrator, curTier = lcw(primaryModelInfo.tier), isHi = curTier === 'high' || curTier === 'xhigh';
+safe(() => msRig.setState?.({ camp: primaryModelInfo.mascotCamp || primaryModelInfo.camp || 'gemini', streamTier: isHi || isOrch ? 3 : 2, orchestrator: isOrch }));
+msOrch !== null && msOrch !== isOrch && notifyMascot('orchestrator', { on: isOrch });
+msLastTier !== undefined && msLastTier !== curTier && isHi && notifyMascot('effort-tier', { tier: curTier });
+msOrch = isOrch; msLastTier = curTier;
+}
+modelShifted && notifyMascot('model-shift');
+syncMP(primaryModelInfo);
+scCtl.syncThinkingSparks?.(primaryModelInfo, paneModelMap);
+}
+});
+for (const k of ['PeriodicPicker', 'PeriodicStub']) safe(() => wp(k)?.onHostTriggerChanged?.());
+};
 function syncComposers(measured, skipSparks) {
 if (isExtTheme()) {
 hadCrabClearance && (hadCrabClearance = false, clearCrabClearance(), ra(de(), A_TKO));
@@ -1044,7 +1096,7 @@ pc && notifyActivePaneModules(pc, findConvForTarget(pc, pc)); tagFr && qaE(D, '.
 return;
 }
 hadClassicComp = true;
-const cp = measured?.cp || measureCrabClearanceAll(), { cs: cards, pc, pv, bc, sn } = cp, ui = uiText(getLang()), mascotOn = !!bc, mg = modelGlyphCtl, snCtl = wp('SnowEnhancer');
+const cp = measured?.cp || measureCrabClearanceAll(), { cs: cards, pc, pv, bc, sn } = cp, ui = uiText(getLang()), mascotOn = !!bc, snCtl = wp('SnowEnhancer');
 if (sn) {
 let any = 0, chg = 0;
 for (const [sh, v] of sn) { const cur = gp(sh, A_SN); v ? (any = 1, cur !== v && (sp(sh, A_SN, v), chg = 1)) : cur && (rp(sh, A_SN), chg = 1); tA(sh, 'data-ag-cs-snow-off', !!v); }
@@ -1062,23 +1114,9 @@ zLayer && setAttrIfChanged(zLayer, 'data-ag-cs-input-layer', '1');
 isPrismRimOn() && isLmCard(card) ? ga(card, A_PB) !== '1' && (sa(card, A_PB, '1'), markRim()) : ha(card, A_PB) && (clrPb(card), invRim());
 bc && syncCrabClearance(bc.get(card));
 tA(qs(card, 'div.relative.w-full p.pointer-events-none'), 'data-ag-cs-placeholder', isCompOn() && cfg[K_PS] === 'studio', ui.studioPlaceholder || 'How can I help you today?');
-const modelBtn = qs(card, _ts('model-selector-trigger')), mInfo = mg.syncModelGlyphOnButton?.(modelBtn);
-if (mInfo && !inSubCard) {
-isPrimary && (primaryModelInfo = mInfo);
-const cardCv = cl(card, S_CV), cardPane = cl(card, '[data-tiling-pane]'), paneBrand = mInfo.brand || 'gemini';
-cardCv && paneModelMap.set(cardCv, mInfo);
-[cardCv, cardPane].forEach((el) => el && setAttrIfChanged(el, 'data-ag-cs-pane-camp', paneBrand));
-const cardCid = ga(cardCv, K_CID) || ga(cl(card, `[${K_CID}]`), K_CID) || '';
-if (cardCid) {
-const escCid = typeof CSS !== 'undefined' && isFn(CSS.escape) ? CSS.escape(cardCid) : cardCid.replace(/["\\]/g, '\\$&');
-qaE(D, `${S_SBR}[${K_CID}="${escCid}"],.ag-prism-part-conv-row[${K_CID}="${escCid}"]`, (row) => setAttrIfChanged(row, 'data-ag-cs-row-camp', paneBrand));
-}
-const cleanLbl = mg.readButtonLabelWithoutGlyph(modelBtn);
-if (cleanLbl) {
-const modelSig = `${mInfo.brand}:${lcw(mg.normalizeModelEffortLabel?.(cleanLbl) ?? cleanLbl)}`, cardCtx = basePathCtx + (cardCid ? '#' + cardCid : ''), dd = ga(modelBtn, 'data-disabled'), prev = lastModelByCard.get(card);
-(!prev || prev.ctx !== cardCtx || modelSig !== prev.sig) && (lastModelByCard.set(card, { sig: modelSig, ctx: cardCtx }), prev && prev.ctx === cardCtx && !(modelBtn.disabled || ha(modelBtn, 'disabled') || ga(modelBtn, 'aria-disabled') === 'true' || (dd != null && dd !== 'false')) && (isPrimary && (modelShifted = 1), isMotionUltra() && scCtl.triggerHeroDFiberPulse?.(card, modelBtn, mInfo.brand)));
-}
-}
+const res = syncCardModelInfo(card, isPrimary, inSubCard, basePathCtx, paneModelMap);
+if (res.mInfo && isPrimary) primaryModelInfo = res.mInfo;
+if (res.shifted) modelShifted = 1;
 }
 syncQueuedPrismBoxes();
 const tagFr = getTpGuard()?.tagNativeFooterRight; tagFr && qaE(D, '.agy-composer-footer', tagFr);
@@ -2141,6 +2179,7 @@ isO(n) && applyLocalPatch(n);
 if (thOnly && isCssLive()) return scheduleSync();
 lastAbsorbedSyncKey = ''; runSync(true); syncDock();
 },
+syncModelState,
 syncHomeStudio(){ if (destroyed) return; resolveHomeStudioCtl(); lcStarted && (markAllDirty(), runSync(true)); },
 detachHomeStudio: disposeActiveHomeStudio,
 syncTelemetry(){ !destroyed && (ensurePulseBridge(true), syncAbsorbedModules(true)); },
