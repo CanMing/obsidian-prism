@@ -5,6 +5,107 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [1.1.7-beta.3] - 2026-12-29
+
+> **Pre-release Beta Train**: **Obsidian Prism `v1.1.7-beta.3`** builds on `v1.1.7-beta.2` with **9 merged community Pull Requests (`#580`, `#573`, `#572`, `#583`, `#574`, `#581`, `#576`, `#584`, `#493`)**, **a 3-layer fix eliminating the 5-minute cold-start weekly quota blackout**, **wallpaper `Clear` surface & `sidebar-studio` draft-toast fixes (`#578`, `#585`)**, **repo-wide `#563`/`#564` same-source parity**, **6 defense-in-depth local path, symlink & single-FD `O_NOFOLLOW` security hardenings**, and **Stage 0 B91 channel compression headroom & native LCOV test-coverage infrastructure**. For zero-risk daily production use, stay on **Stable `v1.1.6` (`Latest`)**; switch to **Beta** in **Prism Dock → System → About & Updates** to help soak-test this train ahead of the upcoming Stable release.
+>
+> **预发布 Beta 班车**：**Obsidian Prism `v1.1.7-beta.3`** 在 `v1.1.7-beta.2` 基础上集中合入 **9 条社区 Pull Requests（`#580`、`#573`、`#572`、`#583`、`#574`、`#581`、`#576`、`#584`、`#493`）**、**根治冷启动/切页「5 分钟周额度黑窗」三连环问题**、修复 **壁纸 `Clear` 表面裁切全局插件页（`#578`）与 `sidebar-studio` 新建草稿误弹白 Toast（`#585`）**、补齐 **`#563`/`#564` 全仓同源扫雷**、落地 **6 处本地路径/软链/单 FD `O_NOFOLLOW` 纵深安全加固**，以及 **Stage 0 通道 B91 压缩扩容与原生 LCOV 覆盖率基建**。日常追求绝对稳定请继续使用 **正式版 `v1.1.6`（`Latest`）**；欢迎在 **Prism Dock → 系统 → 通用与关于** 切换 Beta 通道提前验测。
+>
+> *3D Periodic Table Console attribution: optional `periodic-keyboard-3d` DLC assets build upon [RMvdesi/prism-periodic-console](https://github.com/RMvdesi/prism-periodic-console) under GPL-3.0.*
+
+### Upgrade & Installation Notes / 升级与安装温馨提示
+
+- **Pre-release Channel (`6` Official Installers, Zero Managed Portable `.zip`)**: Upgrading to `v1.1.7-beta.3` preserves all user data (`config.json`, `custom.css`, `wallpapers/`, `project-partitions.json`, `composer-drafts`, mascot bond/codex progress, DLC packs, `themePrefs`, `effortMemoryMap`, and telemetry ledgers) losslessly. Windows `obsidian-prism-watcher.exe` is built at PE `1.1.7.3` (`asInvoker`).
+  - **预发布通道（`6` 个官方安装包、不含受管便携 `.zip`）**：覆盖升级 100% 无损保留全部配置、样式、壁纸、分区、草稿、桌宠进度、DLC 扩展包、`themePrefs`、`effortMemoryMap` 与遥测账本；Windows `obsidian-prism-watcher.exe` 对应 PE `1.1.7.3`（`asInvoker`）。
+- **Zero-`.exe` CLI Alternative**: Deploy directly from source with zero binaries via `npm run install:plugin` (Node.js >= 22 required).
+  - **免 `.exe` CLI 安装方式**：严格杀软环境下可直接跳过 `.exe`，执行 `npm run install:plugin` 纯净源码部署（零二进制、需 Node.js >= 22）。
+
+---
+
+### English Summary
+
+#### Quota Reliability & Instant Redux Sync (`PR #580` / `#579`)
+- **Eliminated 5-Minute Cold-Start Weekly Quota Blackout**:
+  - Added full `rendererFiberRoot()` BFS fallback to `findCloudCodeService()` in `vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs` and decoupled `null`/missing-weekly retries from the 5-minute (`300,000 ms`) cloud-throttle lock.
+  - Preserved non-expired same-account `weekly` windows via `mergeQuotaPair` when `vendor/pulse-dashboard/sidecars/panel/store.mjs` falls back to `5h`-only configs, and preserved non-expired `weekly` windows per `quotaContext` in `vendor/pulse-dashboard/telemetry-speed-card.js` (`syncQG`) — healing the telemetry popup, Home Studio cards, and external theme quota snapshots simultaneously.
+- **Zero-Overhead Trajectory Quota Piggyback ([PR #580](https://github.com/RMvdesi/obsidian-prism/pull/580) / `#579`)**:
+  - Piggybacked fresh Redux `modelQuotaApi` snapshots onto `GetCascadeTrajectory` calls so quota updates reflect immediately after opening the native Usage popup instead of lagging up to 60 seconds.
+
+#### UI Polish, Effort Slider, Russian (`ru`), Partitions, Wallpaper & Sidebar (`#572`, `#573`, `#574`, `#581`, `#583`, `#578`, `#585`)
+- **Effort Slider & Orchestrator Crystal Bar ([PR #572](https://github.com/RMvdesi/obsidian-prism/pull/572), [PR #573](https://github.com/RMvdesi/obsidian-prism/pull/573))**:
+  - Kept the Orchestrator crystal bar visible when `ambient = 0` and observed `--ces-fill` mutations (`PR #573`).
+  - Tinted Orchestrator L1 & L2 submenu effort labels and unified effort-label parsing while preserving bare Chinese `无|無` suffixes (`PR #572`).
+- **Russian (`ru`) Localization & Effort Labels ([PR #583](https://github.com/RMvdesi/obsidian-prism/pull/583) / `#544`)**:
+  - Polished Russian UI copy, date/pluralization rules, host/Swarm dictionaries (`ru.json`, `swarm-ru.json`, `dock-i18n-v2-ru.js`), and localized bare effort-label recognition.
+- **Home Studio Base-Model Grouping ([PR #574](https://github.com/RMvdesi/obsidian-prism/pull/574)) & Project Partitions Guard ([PR #581](https://github.com/RMvdesi/obsidian-prism/pull/581))**:
+  - Grouped Home Studio Models by base model with click-to-expand OKLCH effort ramps (`PR #574`).
+  - Clamped virtual `scrollMargin` and guarded scrolled-out `Projects` headers under `virtual-after-projects` (`PR #581`), plus stabilized flaky timer assertions in `dual-mascot-rig` and `suggester-dom-perf` tests.
+- **Wallpaper `Clear` Surface Exemption (`#578`) & `sidebar-studio` Draft Toast Fix (`#585`)**:
+  - Added dedicated `data-ag-wp-no-bleed="1"` handling (cleaned up on teardown) to exempt non-scrolling global plugin `iframe`/`webview` pages from the `-40px` `Clear` bleed lift in both dark and light modes while keeping chat streams and inline MCP embeds clear (`#578`).
+  - Synchronized live store catalogs before passive `host-route` navigation, tolerated non-hidden passive draft sessions in `modeLastView` (`pendingCatalog: true`), and silenced spurious `"Conversation not found in host catalog"` toasts while keeping explicit navigation strict (`#585`).
+- **Repo-Wide Same-Source Parity (`#563`, `#564`)**:
+  - Completed bare Chinese `off` tier (`无|無`) handling across all 4 regex sites (`model-catalog.js`, `host-bridge.js`, `slider-coexist.js`, `upstream-client.js`) and aligned Linux `antigravity-app` binary detection across all 3 daemon/platform guards (`host-relaunch.cjs`, `update-storage-subsystem.mjs`, `archive-lock-guard.mjs`).
+
+#### Inline Diff, Codex Flow, macOS Relaunch & 6 Defense-in-Depth Security Hardenings (`#576`, `#584`, `#493`)
+- **Inline Diff Agent Docs ([PR #576](https://github.com/RMvdesi/obsidian-prism/pull/576) / `#575`), Codex Flow Workspace & Omni Root Sync ([PR #584](https://github.com/RMvdesi/obsidian-prism/pull/584)), and macOS Cold Relaunch ([PR #493](https://github.com/RMvdesi/obsidian-prism/pull/493))**:
+  - Deepened `readStepMeta` traversal to 20 levels, allowed safe agent rule/skill docs with dotfile guards, and surfaced actionable error fallbacks (`PR #576`).
+  - Hid blank `240px` `.ag-cf-inline-grid` shells when `> 4` inline images fail, allowed `.gemini/antigravity/workspace/<project>` media previews with trailing-dot hardening, and refreshed `omni-client` `workspaceRoot` on workspace switches (`PR #584`).
+  - Recovered macOS cold bare launches across login/ShipIt update races with a persistent cross-restart circuit breaker (`PR #493`).
+- **6 Defense-in-Depth Local Path, Symlink & Single-FD `O_NOFOLLOW` Hardenings**:
+  - Removed silent pure-dot segment dropping across `inline-diff-filter.mjs`, `omni-path-security.mjs`, and `codex-media-service.mjs`, failing closed on `...`/`....`/whitespace segments and enforcing strict `raw === clean` across `.gemini`/`.codex`/`.claude` subtrees.
+  - Hardened `CodexMediaService` to block `.codex`, `.claude`, `.git`, `BLOCKED_DIR_SEGMENTS`, bare `.gemini/antigravity/workspace` roots, and trailing-dot intermediate directories, restricted the `blocked-sensitive-path` fallback strictly to authorized `.gemini/antigravity/{brain,worktrees,workspace}` roots, and switched file opens to `OPEN_NOFOLLOW_RDONLY`.
+  - Hardened `omni-path-security.mjs` to reject control chars (`%00`), `..`/`%2e%2e` before and after URI decoding, single-slash NT device/object prefixes (`/GLOBALROOT/Device/...`, `/?/`), and `.git` segments, plus leaf `lstat` + `OMNI_OPEN_NOFOLLOW_RDONLY` + `fh.stat()` `ino/dev` checks.
+  - Migrated `omni-server.mjs` `_serveFileStream` to single-FD `OMNI_OPEN_NOFOLLOW_RDONLY` + `ino/dev` verification (eliminating path-string TOCTOU reads), added `%2f`/control-char/leaf-`lstat` guards on `/sandbox/`, masked existence/size for sensitive files in `resolvePath`, and added sensitive + leaf-`lstat` guards to `revealInFolder`.
+  - Added leaf `lstat` symlink rejection in `inline-diff-service.mjs` (`readSafeInlineDiff`) after sensitive target classification, and added `ENOENT` nearest-ancestor `lstat` + `projectedReal` validation in `inline-diff-rpc.mjs` (`checkInlineDiffPath`) without false-positiving pre-created files under `.gemini/plans`/`workspace`/`scratch`.
+
+#### Stage 0 Compiler Headroom & Engineering Infrastructure
+- Expanded B91 compression headroom across `Ch14 effortSlider` (`-20.2 KB`), `Ch17 projectPartitions` (`-2.4 KB`), and `Ch13 telemetry`, removed 29 verified dead exports across 18 files, adopted readability-first Law 2 line/anti-blob caps (`<= 800` lines / `128 KiB`), added `.editorconfig` / `jsconfig.json`, and shipped zero-dependency native LCOV `npm run test:coverage` (`2,719/2,719 PASS`, `85.2%` line coverage).
+
+---
+
+### 中文更新摘要
+
+#### 配额可靠性与 Redux 实时同步（[PR #580](https://github.com/RMvdesi/obsidian-prism/pull/580) / `#579`）
+- **彻底根治冷启动/切页「5 分钟周额度黑窗」三连环问题**：
+  - 在 `vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs` 为 `findCloudCodeService()` 补齐 `rendererFiberRoot()` 全树 BFS 兜底，并将冷启空指针/缺 `weekly` 短重试与常规 `300,000 ms`（5 分钟）云端冷却锁彻底解耦。
+  - 在 `store.mjs` 降级仅含 `5h` 快照时改用 `mergeQuotaPair` 保留同账号未过期 `weekly` 窗口，同时在 `telemetry-speed-card.js`（`syncQG`）按 `quotaContext` 分窗保鲜，一次性治愈遥测浮窗、Home Studio 详卡与外置主题共享配额快照。
+- **轨迹请求零开销顺带刷新配额（[PR #580](https://github.com/RMvdesi/obsidian-prism/pull/580) / `#579`）**：
+  - 在 `GetCascadeTrajectory` 零额外网络开销顺带回传最新 Redux `modelQuotaApi` 快照，消除打开原生 Usage 弹窗后长达 60 秒的刷新滞后。
+
+#### 界面精修、推理滑块、俄语润色、分区、壁纸与侧栏（`#572`、`#573`、`#574`、`#581`、`#583`、`#578`、`#585`）
+- **推理滑块与 Orchestrator 水晶条（[PR #572](https://github.com/RMvdesi/obsidian-prism/pull/572)、[PR #573](https://github.com/RMvdesi/obsidian-prism/pull/573)）**：
+  - `ambient = 0` 下保持 Orchestrator 水晶条可见并追踪 `--ces-fill` 变化（`PR #573`）；为 Orchestrator L1/L2 子菜单推理档位着色并统一解析正则（完整保留 `#563` 中文 `无|無` 档位后缀，`PR #572`）。
+- **俄语（`ru`）译文与档位润色（[PR #583](https://github.com/RMvdesi/obsidian-prism/pull/583) / `#544`）**：
+  - 全面润色俄语 UI/宿主/Swarm 词库、日期复数与推理滑块俄语全称/简称解析。
+- **Home Studio 按基座分组（[PR #574](https://github.com/RMvdesi/obsidian-prism/pull/574)）与项目分区守卫（[PR #581](https://github.com/RMvdesi/obsidian-prism/pull/581)）**：
+  - Home Studio Models 页按基座模型分组并支持点击展开 OKLCH 档位阶梯（`PR #574`）；在 `virtual-after-projects` 模式下钳制虚拟 `scrollMargin` 并守卫滚出视口的 `Projects` 标题（`PR #581`），同步根治 2 处跨平台 CI 计时抖动测试。
+- **壁纸 `Clear` 表面豁免（`#578`）与 `sidebar-studio` 草稿提示修复（`#585`）**：
+  - 新增独立 `data-ag-wp-no-bleed="1"`（卸载对称清理），浅/深双色统一豁免无对话滚动视口或外挂 `iframe`/`webview` 的全局插件页 `-40px` 上提裁切，同时保留对话流与内联 MCP 的清透顶栏上溢（`#578`）。
+  - 在 `sidebar-studio` 被动路由切页前自动补刷目录、对非隐藏被动草稿会话容错落入 `modeLastView` 并静默误弹白色 `"Conversation not found in host catalog"` Toast，同时保持显式导航严格校验（`#585`）。
+- **全仓同源扫雷补齐（`#563`、`#564`）**：
+  - 补全裸中文 `无|無` 档位后缀全部 4 处同源位置，并拉平全仓 3 处 Linux `antigravity-app` 主二进制识别逻辑。
+
+#### 行内 Diff、媒体预览、macOS 冷启自愈与 6 处纵深安全加固（`#576`、`#584`、`#493`）
+- **行内 Diff 安全代理文档（[PR #576](https://github.com/RMvdesi/obsidian-prism/pull/576) / `#575`）、Codex Flow 工作区与切仓刷新（[PR #584](https://github.com/RMvdesi/obsidian-prism/pull/584)）、macOS 竞态自愈（[PR #493](https://github.com/RMvdesi/obsidian-prism/pull/493)）**：
+  - 加深 `readStepMeta` 查找至 20 层，在点文件守卫下放行安全代理规则/技能文档并补齐可读错误回退（`PR #576`）；隐藏 `> 4` 张失效内联图遗留的 `240px` 空壳网格、在严格末尾点校验下放行 `.gemini/antigravity/workspace/<project>` 图片预览并切仓实时刷新 `omni-client` 工作区根路径（`PR #584`）；修复 macOS 登录项/`ShipIt` 更新竞态下的无端口冷启自愈与跨重启熔断器（`PR #493`）。
+- **6 处本地路径/软链/单 FD `O_NOFOLLOW` 纵深安全加固**：
+  - `inline-diff-filter.mjs`、`omni-path-security.mjs`、`codex-media-service.mjs` 三端移除纯点段静默丢弃，全面拦截 `...`/`....`/纯空格段，并在 `.gemini`/`.codex`/`.claude` 子树强制全尾部段 `raw === clean`。
+  - `CodexMediaService` 显式封禁 `.codex`/`.claude`/`.git`/`BLOCKED_DIR_SEGMENTS`、裸 `.gemini/antigravity/workspace` 根与普通目录末尾点段，将 `blocked-sensitive-path` 豁免严格收窄至受权 `.gemini/antigravity/{brain,worktrees,workspace}` 根，并全切 `OPEN_NOFOLLOW_RDONLY` 单 FD 读盘。
+  - `omni-path-security.mjs` 在 URI 解码前后双重拦截控制符（`%00`）、`..`/`%2e%2e`、单斜杠 NT 设备/对象前缀（`/GLOBALROOT/Device/...`、`/?/`）与 `.git`，并补齐叶 `lstat`、`OMNI_OPEN_NOFOLLOW_RDONLY` 与 `fh.stat()` `ino/dev` 校验。
+  - `omni-server.mjs` `_serveFileStream` 全面改用单一 FD `OMNI_OPEN_NOFOLLOW_RDONLY` + `ino/dev` 校验（消灭路径字符串 TOCTOU 读盘），`/sandbox/` 显式拦截 `%2f`/控制符/叶软链，`resolvePath` 对敏感路径零探测遮蔽存在性与体积，`revealInFolder` 补齐敏感路径与叶 `lstat` 守卫。
+  - `inline-diff-service.mjs`（`readSafeInlineDiff`）在敏感目标分类后新增叶 `lstat` 拒收指向外部非敏感文件的软链逃逸；`inline-diff-rpc.mjs`（`checkInlineDiffPath`）对尚未落盘的 `ENOENT` 路径回溯最近存在祖先做 `lstat` + `projectedReal` 校验，且不误杀 `.gemini/plans`/`workspace`/`scratch` 下新建文件。
+
+#### Stage 0 通道扩容与工程地基
+- 释放 `Ch14 effortSlider`（`-20.2 KB`）、`Ch17 projectPartitions`（`-2.4 KB`）与 `Ch13 telemetry` B91 压缩余量，清理 18 个文件共 29 处死导出，落地可读性优先的 Law 2 行数/反大块红线，补齐 `.editorconfig` / `jsconfig.json` 与零依赖原生 LCOV `npm run test:coverage`（`2,719/2,719` 全绿，行覆盖率 `85.2%`）。
+
+---
+
+### Acknowledgements / 社区致谢
+
+- Heartfelt thanks to our `v1.1.7-beta.3` Pull Request & Issue contributors: **[@awlu9547](https://github.com/awlu9547)** (`PR #576`, `PR #580`, `#575`, `#579`), **[@OyatsuSuki](https://github.com/OyatsuSuki)** (`PR #572`, `PR #573`, `PR #574`), **[@Shtirlitc69](https://github.com/Shtirlitc69)** (`PR #583`, `#544`), **[@Riverstrive](https://github.com/Riverstrive)** (`PR #581`), **[@ltdhj](https://github.com/ltdhj)** (`PR #584`), **[@luck-caicai](https://github.com/luck-caicai)** (`PR #493`), **[@Healway](https://github.com/Healway)** (`#578`), **[@fysfqyl](https://github.com/fysfqyl)** (`#585`), and **[@sdhfsl](https://github.com/sdhfsl)** (`#563`, `#564`) (credited in [`docs/CONTRIBUTORS.md`](./docs/CONTRIBUTORS.md)).
+
+---
+
 ## [1.1.7-beta.2] - 2026-12-28
 
 > **Pre-release Beta Train**: **Obsidian Prism `v1.1.7-beta.2`** is the community soak-test pre-release carrying two waves of full-stack performance upgrades, Russian (`ru`) as the 12th canonical locale, windowless online lock-safe Windows archiving, the read-only `Ch26` conv-state bridge, sliding-window quota forecasts, Swiss v3 Mascot Codex, and 12 merged community PRs — **hardened with the P0 `Classic`-theme `Ch32 holidaySnow` `window.removeEventListener` crash fix (`#569`, `#571`), an identical latent `Ch14 effortSlider` Orchestrator fallback fix, a 534-file static tokenizer ratchet, and CI timing stabilization**. For zero-risk daily production use, stay on **Stable `v1.1.6` (`Latest`)**; switch to **Beta** in **Prism Dock → System → About & Updates** to help soak-test this train ahead of the upcoming Stable release.
