@@ -38,6 +38,7 @@
       plaqueLeft: 272,
       convInputTop: 0,
       convInputHeight: 0,
+      mainNoBleed: false,
     };
   }
 
@@ -77,6 +78,7 @@
     'plaqueLeft',
     'convInputTop',
     'convInputHeight',
+    'mainNoBleed',
   ];
 
   function haveLayoutMetricsChanged(prev, next) {
@@ -103,6 +105,9 @@
     const convView = q('[data-testid="conversation-view"]');
     const convScroll = q('[data-testid="autoscroll-viewport"]');
     const convInput = q('[data-testid="agent-input-box"]');
+    const mainBodyEl = q('[data-main-content-body]');
+    const mainScrollEl = mainBodyEl && typeof mainBodyEl.querySelector === 'function' ? mainBodyEl.querySelector('[data-testid="autoscroll-viewport"]') : null;
+    const mainEmbedEl = mainBodyEl && typeof mainBodyEl.querySelector === 'function' ? mainBodyEl.querySelector('iframe,webview') : null;
     const homeMarkerEl = q('.agy-home') || q('[data-ag-cs-home-studio]') || q('[data-testid="home-greeting"]');
     const sidePanelEl = q('[data-side-panel-body]');
     const auxTargetEl = auxSplit.last || sidePanelEl;
@@ -132,6 +137,8 @@
     const convViewRect = convView && !convView.hidden && convView.style?.display !== 'none' ? readRect(convView) : null;
     const convScrollRect = convScroll && !convScroll.hidden && convScroll.style?.display !== 'none' ? readRect(convScroll) : null;
     const convInputRect = convInput && !convInput.hidden && convInput.style?.display !== 'none' ? readRect(convInput) : null;
+    const mainScrollRect = mainScrollEl && !mainScrollEl.hidden && mainScrollEl.style?.display !== 'none' ? readRect(mainScrollEl) : null;
+    const mainEmbedRect = mainEmbedEl && !mainEmbedEl.hidden && mainEmbedEl.style?.display !== 'none' ? readRect(mainEmbedEl) : null;
     const homeMarkerRect = homeMarkerEl && !homeMarkerEl.hidden && homeMarkerEl.style?.display !== 'none' ? readRect(homeMarkerEl) : null;
     const auxTargetRect = readRect(auxTargetEl);
     const sbFirstRect = readRect(sbFirstEl);
@@ -158,6 +165,12 @@
     if (!hasConvView && (isVisibleWithRect(homeMarkerEl, homeMarkerRect) || homeModeAttr)) {
       scene = 'home';
     }
+    const hasMainScroll = isVisibleWithRect(mainScrollEl, mainScrollRect);
+    const hasMainEmbed = Boolean(
+      isVisibleWithRect(mainEmbedEl, mainEmbedRect) &&
+        !(mainScrollEl && hasMainScroll && typeof mainScrollEl.contains === 'function' && mainScrollEl.contains(mainEmbedEl))
+    );
+    const mainNoBleed = Boolean(hasMainEmbed || (mainBodyEl && !hasMainScroll));
 
     const auxRightOpen = Boolean(
       auxTargetRect &&
@@ -213,7 +226,7 @@
     if (observerCtx && observerCtx.resizeObserver && observerCtx.observedResizeNodes && observerCtx.enabled) {
       const ro = observerCtx.resizeObserver;
       const set = observerCtx.observedResizeNodes;
-      const wantNodes = [doc.body, auxSplit.first, auxSplit.last, convSeat, sidePanelEl, ovEl, sbEl].filter(Boolean);
+      const wantNodes = [doc.body, auxSplit.first, auxSplit.last, convSeat, mainBodyEl, sidePanelEl, ovEl, sbEl].filter(Boolean);
       for (const oldNode of [...set]) {
         if (!oldNode.isConnected) {
           try { ro.unobserve?.(oldNode); } catch {}
@@ -256,6 +269,7 @@
       plaqueLeft,
       convInputTop,
       convInputHeight,
+      mainNoBleed,
     };
     if (observerCtx && observerCtx.prevMetrics) {
       Object.defineProperty(metrics, '_changed', {
