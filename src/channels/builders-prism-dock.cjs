@@ -98,13 +98,8 @@ function buildAuxDockBundle(spec, opts = null) {
     if (f.optional && !fs.existsSync(f.fullPath)) continue;
     const raw = fs.readFileSync(f.fullPath, 'utf8');
     if (f.jsonGlobal) {
-      // Keep base64 `/` unescaped to avoid ~20KB \u002f bloat while neutralizing `<` and JS line separators
-      const json = JSON.stringify(JSON.parse(raw))
-        .replace(/</g, '\\u003c')
-        .replace(/\u2028/g, '\\u2028')
-        .replace(/\u2029/g, '\\u2029');
-      const g = f.jsonGlobal;
-      parts.push(`(function(r){var A=Object.freeze(${json});if(typeof globalThis!=='undefined')globalThis.${g}=A;if(typeof window!=='undefined')window.${g}=A;if(r&&typeof r==='object')r.${g}=A;})(typeof globalThis!=='undefined'?globalThis:(typeof window!=='undefined'?window:this))`);
+      const j = JSON.stringify(JSON.parse(raw)).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+      parts.push(`globalThis.${f.jsonGlobal}=Object.freeze(${j});if(typeof window!=='undefined'&&window)window.${f.jsonGlobal}=globalThis.${f.jsonGlobal}`);
     } else if (f.raw) parts.push(raw.trim());
     else parts.push(minifySingleSource(f.glsl ? minifyEmbeddedGlslTemplates(raw) : raw, { allowMemberProps: false }));
   }
