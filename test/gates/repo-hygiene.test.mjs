@@ -22,8 +22,10 @@ const ALLOWED_ROOT_FILES = new Set([
   'README.md',
   'README.en.md',
   'THIRD_PARTY_NOTICES.md',
+  'biome.json',
   'config.example.json',
   'jsconfig.json',
+  'package-lock.json',
   'package.json',
   'plugin.json',
   // Legacy runtime modules pending Phase 2 src/ consolidation

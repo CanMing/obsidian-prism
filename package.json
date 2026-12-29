@@ -31,6 +31,9 @@
     "test:fast": "node scripts/run-tests.mjs --fast",
     "test:coverage": "node scripts/run-tests.mjs --fast --coverage",
     "version:check": "node scripts/bump-version.mjs --check",
+    "lint": "biome lint",
+    "lint:changed": "biome lint --changed",
+    "format:check": "biome format",
     "compat:probe": "node scripts/probe-host-compat.mjs",
     "workbench": "node workbench/server.cjs",
     "inject": "node inject.js",
@@ -42,5 +45,10 @@
     "build:installer": "node scripts/build-installer.mjs --out dist/obsidian-prism-installer.exe",
     "build:macos": "node scripts/build-macos.mjs",
     "build:agy-dock": "node scripts/build-agy-dock-zip.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "esbuild": "^0.28.2"
   }
 }

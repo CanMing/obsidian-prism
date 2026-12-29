@@ -191,9 +191,21 @@ function isBrowserOnlyModule(rel) {
 const ALL_FILES = listRepoFiles();
 
 test('Law 1: Zero external runtime node_modules dependencies, 0 static/Worker cycles, and strict L0->L4 DAG layering', () => {
-  // 1) Zero runtime dependencies in package.json
+  // 1) Zero runtime dependencies in package.json (dev-only build/lint tooling is permitted in devDependencies
+  //    strictly outside end-user synced/shipped plugin payloads)
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(Object.keys(pkg.dependencies || {}).length, 0, 'package.json must declare 0 runtime dependencies');
+  const declaredDevDeps = new Set(Object.keys(pkg.devDependencies || {}));
+  const cdp = require(path.join(ROOT, 'cdp.js'));
+  const shippedRootFiles = new Set(Array.isArray(cdp.SYNC_ROOT_FILES) ? cdp.SYNC_ROOT_FILES : []);
+  const shippedSubdirs = new Set(Array.isArray(cdp.SYNC_SUBDIRS) ? cdp.SYNC_SUBDIRS : []);
+  for (const devOnlyFile of ['biome.json', 'package-lock.json', 'node_modules']) {
+    assert.equal(shippedRootFiles.has(devOnlyFile), false, `Dev-only artifact "${devOnlyFile}" must never be synced to end-user plugin`);
+    assert.equal(shippedSubdirs.has(devOnlyFile), false, `Dev-only directory "${devOnlyFile}" must never be synced to end-user plugin`);
+  }
+  const DEV_ONLY_BUILD_IMPORTS = Object.freeze({
+    'scripts/build-channels.mjs': new Set(['esbuild']),
+  });
 
   // 2) Build full static dependency graph (import / export-from / require / dynamic import / new Worker(new URL(...)))
   const codeFiles = ALL_FILES.filter((f) => /\.(?:mjs|cjs|js)$/.test(f) && !f.startsWith('test/'));
@@ -257,9 +269,12 @@ test('Law 1: Zero external runtime node_modules dependencies, 0 static/Worker cy
       } else if (spec === 'electron' && f === 'tools/patch-asar.cjs') {
         // Legacy Electron host-internal snippet string inside tools/patch-asar.cjs --clean-legacy
       } else if (!spec.includes('${') && !spec.startsWith('http://') && !spec.startsWith('https://')) {
-        // Guard against real third-party npm imports
-        const barePkg = spec.split('/')[0];
-        if (!isNodeBuiltin(barePkg) && !spec.startsWith('file:')) {
+        // Guard against real third-party npm imports (allowlisted build-time scripts may dynamically import declared devDependencies)
+        const barePkg = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0];
+        const allowedDevSet = DEV_ONLY_BUILD_IMPORTS[f];
+        if (allowedDevSet && allowedDevSet.has(barePkg) && declaredDevDeps.has(barePkg)) {
+          // Permitted build-time-only optional devDependency (never bundled into shipped runtime payloads)
+        } else if (!isNodeBuiltin(barePkg) && !spec.startsWith('file:')) {
           externalDeps.push(`${f} -> "${spec}"`);
         }
       }
