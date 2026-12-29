@@ -62,30 +62,68 @@ function redactUserHome(text, homeDir) {
   return sanitizeSecretText(out);
 }
 
-function isHardBlockedRawPath(rawPath) {
+function splitCleanPathSegments(p) {
+  const norm = String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const rawSegs = norm.split('/').filter(Boolean);
+  const segPairs = rawSegs
+    .map((raw) => ({ raw, clean: raw.replace(/[. ]+$/, '') }))
+    .filter((pair) => pair.clean);
+  const segs = segPairs.map((pair) => pair.clean);
+  const cleanNorm = (norm.startsWith('/') ? '/' : '') + segs.join('/');
+  const rawBase = rawSegs.length ? rawSegs[rawSegs.length - 1] : '';
+  const cleanBase = segs.length ? segs[segs.length - 1] : '';
+  return { norm, cleanNorm, rawBase, cleanBase, segPairs, segs };
+}
+
+export function isHardBlockedRawPath(rawPath) {
   if (typeof rawPath !== 'string') return true;
   const trimmed = rawPath.trim();
   if (!trimmed || trimmed.length > 4096) return true;
   if (CONTROL_CHAR_RE.test(trimmed) || URL_SCHEME_RE.test(trimmed)) return true;
   if (hasBlockedInlineDiffUnc(trimmed) || isUncOrDevicePath(trimmed) || hasDotDotPathSegment(trimmed)) return true;
-  const lower = trimmed.replace(/\\/g, '/').toLowerCase();
-  if (/(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(lower)) return true;
-  if (/(?:^|\/)conversations\/[^/]+$/i.test(lower) || DB_EXT_RE.test(path.posix.basename(lower))) return true;
+  const { norm, cleanNorm, rawBase, cleanBase } = splitCleanPathSegments(trimmed);
+  if (!rawBase || rawBase !== cleanBase) return true;
+  if (/(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(norm) || /(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(cleanNorm)) return true;
+  if (
+    /(?:^|\/)conversations\/[^/]+$/i.test(norm) ||
+    /(?:^|\/)conversations\/[^/]+$/i.test(cleanNorm) ||
+    DB_EXT_RE.test(rawBase) ||
+    DB_EXT_RE.test(cleanBase)
+  ) {
+    return true;
+  }
   return isSensitiveInlineDiffPath(trimmed);
 }
 
-function isAuthorizedGeminiPathAllowed(realPath, matchedRoot) {
-  const norm = realPath.replace(/\\/g, '/').toLowerCase();
-  if (/(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(norm)) return false;
-  if (/(?:^|\/)conversations\/[^/]+$/i.test(norm) || DB_EXT_RE.test(path.posix.basename(norm))) return false;
+export function isAuthorizedGeminiPathAllowed(realPath, matchedRoot) {
+  if (!matchedRoot || typeof matchedRoot !== 'object') return false;
+  const { norm, cleanNorm, rawBase, cleanBase, segPairs, segs } = splitCleanPathSegments(realPath);
+  if (!rawBase || rawBase !== cleanBase) return false;
+  if (/(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(norm) || /(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(cleanNorm)) return false;
+  if (
+    /(?:^|\/)conversations\/[^/]+$/i.test(norm) ||
+    /(?:^|\/)conversations\/[^/]+$/i.test(cleanNorm) ||
+    DB_EXT_RE.test(rawBase) ||
+    DB_EXT_RE.test(cleanBase)
+  ) {
+    return false;
+  }
   if (isSensitiveInlineDiffPath(realPath) || isSystemOrBlockedSubpath(realPath) || hasRedlineSegment(realPath)) return false;
-  const segs = norm.split('/').filter(Boolean);
   for (let i = 0; i < segs.length; i += 1) {
     if (segs[i] === '.gemini') {
-      const s1 = segs[i + 1], s2 = segs[i + 2];
+      if (
+        segPairs[i].raw !== '.gemini' ||
+        (segPairs[i + 1] && segPairs[i + 1].raw !== segPairs[i + 1].clean) ||
+        (segPairs[i + 2] && segPairs[i + 2].raw !== segPairs[i + 2].clean) ||
+        i + 3 >= segs.length
+      ) {
+        return false;
+      }
+      const s1 = segs[i + 1];
+      const s2 = segs[i + 2];
       const okBrain = matchedRoot.kind === 'brain' && s1 === 'antigravity' && s2 === 'brain';
-      const okWorktree = matchedRoot.kind === 'workspace' && s1 === 'antigravity' && s2 === 'worktrees';
-      if (!okBrain && !okWorktree) return false;
+      const okWorkspace = matchedRoot.kind === 'workspace' && s1 === 'antigravity' && (s2 === 'worktrees' || s2 === 'workspace');
+      if (!okBrain && !okWorkspace) return false;
     }
   }
   return true;
