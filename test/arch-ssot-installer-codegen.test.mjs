@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { CS_OUT_REL, SWIFT_OUT_REL, generateArtifacts, runCodegen } from '../scripts/codegen-installer-ssot.mjs';
 import { collectCsSources } from '../scripts/build-installer.mjs';
-import { readCommonCs, readSetupCs } from './helpers/read-cs-sources.mjs';
+import { listCommonCsFiles, readCommonCs, readSetupCs } from './helpers/read-cs-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -390,6 +390,96 @@ class Probe {
       }
     }
     assert.equal(fs.readFileSync(path.join(victimDir, 'keep.txt'), 'utf8'), 'KEEP');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Windows DiagnosticLog.SwallowExpected records bounded ring entries, stays silent by default, and emits on PRISM_DEBUG_INSTALLER=1', (t) => {
+  if (process.platform !== 'win32') {
+    t.skip('Windows-only csc.exe probe');
+    return;
+  }
+  const winDir = process.env.WINDIR || 'C:\\Windows';
+  const csc = [
+    path.join(winDir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
+    path.join(winDir, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe'),
+  ].find((p) => fs.existsSync(p));
+  if (!csc) {
+    t.skip('csc.exe not available');
+    return;
+  }
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-diag-log-'));
+  try {
+    const cfgDir = path.join(tmp, 'badcfg');
+    fs.mkdirSync(cfgDir, { recursive: true });
+    fs.writeFileSync(path.join(cfgDir, 'config.json'), '{broken json', 'utf8');
+
+    const probeCs = path.join(tmp, 'DiagProbe.cs');
+    const probeExe = path.join(tmp, 'DiagProbe.exe');
+    fs.writeFileSync(
+      probeCs,
+      [
+        'using System;',
+        'using AgyClaudeStyle;',
+        'class DiagProbe {',
+        '  static int Main(string[] args) {',
+        '    DiagnosticLog.Clear();',
+        '    var cfg = CdpHelper.ReadConfig(args[0], null);',
+        '    var entries = DiagnosticLog.GetRecentEntries();',
+        '    Console.WriteLine("COUNT=" + entries.Length);',
+        '    Console.WriteLine("HAS_TAG=" + (entries.Length > 0 && entries[0].Contains("config.read")));',
+        '    Console.WriteLine("THEME=" + (cfg.ContainsKey("themeId") ? cfg["themeId"] : ""));',
+        '    for (int i = 0; i < 150; i++) DiagnosticLog.SwallowExpected("ring." + i, new InvalidOperationException("m" + i));',
+        '    var bounded = DiagnosticLog.GetRecentEntries();',
+        '    Console.WriteLine("BOUNDED=" + bounded.Length);',
+        '    Console.WriteLine("LAST=" + bounded[bounded.Length - 1]);',
+        '    return 0;',
+        '  }',
+        '}',
+      ].join('\n'),
+      'utf8'
+    );
+
+    execFileSync(
+      csc,
+      [
+        '/nologo',
+        '/utf8output',
+        '/codepage:65001',
+        '/warnaserror',
+        '/target:exe',
+        `/out:${probeExe}`,
+        '/r:System.dll',
+        '/r:System.Core.dll',
+        '/r:System.Net.Http.dll',
+        ...listCommonCsFiles({ root: ROOT }),
+        probeCs,
+      ],
+      { stdio: 'pipe' }
+    );
+
+    const silentRun = spawnSync(probeExe, [cfgDir], {
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, PRISM_DEBUG_INSTALLER: '' },
+    });
+    assert.equal(silentRun.status, 0, silentRun.stderr);
+    assert.match(silentRun.stdout, /COUNT=1/);
+    assert.match(silentRun.stdout, /HAS_TAG=True/);
+    assert.match(silentRun.stdout, /THEME=classic/);
+    assert.match(silentRun.stdout, /BOUNDED=128/);
+    assert.match(silentRun.stdout, /LAST=.*ring\.149: InvalidOperationException: m149/);
+    assert.equal(silentRun.stderr.trim(), '', 'DiagnosticLog must remain silent on stderr by default');
+
+    const debugRun = spawnSync(probeExe, [cfgDir], {
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, PRISM_DEBUG_INSTALLER: '1' },
+    });
+    assert.equal(debugRun.status, 0, debugRun.stderr);
+    assert.match(debugRun.stderr, /\[obsidian-prism\]\[diag\].*config\.read:/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

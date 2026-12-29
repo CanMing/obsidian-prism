@@ -347,7 +347,8 @@ test('v1.1.3 #531 installer C# strictly allows only trusted Gemini NTFS Junction
   assert.match(cdpCs, /\\\\\?\\UNC\\/);
   assert.match(cdpCs, /windows\|programdata\|system volume information/);
   assert.match(cdpCs, /HasUnsafeReparsePointInChain[\s\S]*IsTrustedGeminiRootJunction\(walk\)/);
-  assert.match(progCs, /tag == 0xA0000003u && CdpHelper\.IsTrustedGeminiRootJunction\(cur\)/);
+  assert.match(cdpCs, /AssertNoReparsePointChain[\s\S]*tag == IO_REPARSE_TAG_MOUNT_POINT && IsTrustedGeminiRootJunction\(cur\)/);
+  assert.match(progCs, /CdpHelper\.AssertNoReparsePointChain\(/);
 });
 
 test('v1.1.3 dock eqVal compares plain objects independent of key order and tolerates cycles', () => {
