@@ -560,7 +560,8 @@ test('peaceful coexistence: skins #ag-prism-pulse-bar with all 8 render IDs whil
     for (const id of requiredIds) {
       const node = sr.getElementById(id);
       assert.ok(node, `Original #${id} must never be deleted from shadowRoot`);
-      node.textContent = node.textContent;
+      const prevText = node.textContent;
+      node.textContent = prevText;
       node.style.setProperty('--test-noop', '1');
     }
 

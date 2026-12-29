@@ -845,7 +845,7 @@ function createPeriodicSandbox({
 
   class MockKeyboardEvent {
     constructor(type, init = {}) {
-      return createEventObj(type, init, null);
+      Object.assign(this, createEventObj(type, init, null));
     }
   }
 

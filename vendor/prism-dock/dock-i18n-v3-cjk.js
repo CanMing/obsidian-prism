@@ -44,7 +44,7 @@ K=K.concat(B);
 for(var l in R)R[l]=R[l].concat(T[l]||T['zh-CN']);
 var reg=G?(G.__agPrismDockI18n=G.__agPrismDockI18n||{packs:{}}):{packs:{}};
 if(!reg.packs||typeof reg.packs!=='object')reg.packs={};
-for(var l in R){var v=R[l],t=reg.packs[l]||(reg.packs[l]={});for(var j=0;j<K.length;j++)t[K[j]]=v[j]||'';}
+for(l in R){var v=R[l],t=reg.packs[l]||(reg.packs[l]={});for(var j=0;j<K.length;j++)t[K[j]]=v[j]||'';}
 if(typeof window!=='undefined'&&window!==G)window.__agPrismDockI18n=reg;
 if(typeof module==='object'&&module.exports)module.exports=reg;
 })(typeof globalThis!=='undefined'?globalThis:typeof window!=='undefined'?window:null);

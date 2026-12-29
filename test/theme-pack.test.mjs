@@ -2475,7 +2475,6 @@ test('Round 2 fixes: R2-12a/12b Orb running-lock & Voice standby, R2-13 theme po
       set id(v) { _a.set('id', String(v)); },
       get className() { return _a.get('class') || ''; },
       set className(v) { _a.set('class', String(v)); },
-      classList: { contains: (c) => String(_a.get('class') || '').split(/\s+/).includes(c) },
       get attributes() { return [..._a].map(([name, value]) => ({ name, value })); },
       getAttribute(k) { return _a.get(k) ?? null; },
       setAttribute(k, v) { _a.set(k, String(v)); if (k === 'hidden') this.hidden = true; },

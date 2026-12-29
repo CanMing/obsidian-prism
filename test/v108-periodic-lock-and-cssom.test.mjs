@@ -461,7 +461,7 @@ function createDomSandbox({ pathname = '/conv-1' } = {}) {
     CSS: { supports: () => true },
     MutationObserver: MockMO,
     ResizeObserver: class { observe() {} disconnect() {} },
-    KeyboardEvent: class { constructor(type, init = {}) { return createEvent(type, init); } },
+    KeyboardEvent: class { constructor(type, init = {}) { Object.assign(this, createEvent(type, init)); } },
     setTimeout: fakeSetTimeout,
     clearTimeout: fakeClearTimeout,
     setInterval: fakeSetInterval,
