@@ -1721,6 +1721,7 @@ test('GetCascadeTrajectory piggybacks fresher Redux modelQuotaApi once & Metrics
   const { MetricsStore } = await import('../vendor/pulse-dashboard/sidecars/panel/store.mjs');
 
   let fakeNow = Date.parse('2026-12-28T10:00:00.000Z');
+  t.mock.method(Date, 'now', () => fakeNow);
   const future5h = new Date(fakeNow + 2 * 3600_000).toISOString();
   const futureWeek = new Date(fakeNow + 6 * 86400_000).toISOString();
   const cid = '11111111-2222-3333-4444-555555555555';
@@ -1834,7 +1835,10 @@ test('GetCascadeTrajectory piggybacks fresher Redux modelQuotaApi once & Metrics
       return {};
     },
     async trajectory() {
-      return { unchanged: true, _rxQuota: withRx.data._rxQuota };
+      const { normalizeRendererTrajectory } = await import('../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-normalizers.mjs');
+      const result = normalizeRendererTrajectory(withRx.data, cid);
+      result._rxQuota.accountHash = ms.identity;
+      return result;
     },
   }, { background: null, transcripts: null });
   t.after(() => ms.dispose());
@@ -1852,8 +1856,61 @@ test('GetCascadeTrajectory piggybacks fresher Redux modelQuotaApi once & Metrics
   assert.equal(ms.quota.find((g) => g.id === 'gemini')?.windows?.['5h']?.remaining, 0.61);
   assert.equal(ms.quota.find((g) => g.id === 'gemini')?.windows?.weekly?.remaining, 0.77);
 
-  // Stale _rxQuota is rejected
-  assert.equal(ms.applyPiggybackQuota({ at: rxAt - 1000, summary: { groups: [{ displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.99, resetTime: future5h }] }] } }), false);
+  // No bypass of the transport: render a real expression and exercise normalization,
+  // scoped trajectory caching and the store with the same renderer generation.
+  const { createScopedRendererClient, invokeRendererLsRpc } = await import('../src/daemon/telemetry-scope.mjs');
+  const page = {
+    pageId: 'quota-test', sidebarDocument: 1, detectedScopeKey: 'local',
+    session: { evaluate: expression => vm.runInContext(expression, sandbox) },
+  };
+  const tel = {
+    _disableHeavyDiskStat: true,
+    getRendererRpcCandidates: () => [page],
+    invokeRendererLsRpc: (...args) => invokeRendererLsRpc(tel, ...args),
+  };
+  const scoped = createScopedRendererClient(tel, page, 'local');
+  const live = new MetricsStore(scoped, { background: null, transcripts: null, history: {} });
+  t.after(() => live.dispose());
+  await live.refreshQuota(true);
+  const initial = await scoped.trajectory(cid, { force: true });
+  fakeNow += 21000;
+  rxAt = fakeNow;
+  rxGroups[0].buckets = [{ bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.32, resetTime: future5h }];
+  const delta = await scoped.trajectory(cid, { lastStepSig: initial.lastStepSig, lastStepCount: 2 });
+  assert.ok(delta.trajectory && delta._rxQuota, 'delta preserves quota and reuses cached trajectory');
+  assert.equal(live.applyPiggybackQuota(delta._rxQuota), true);
+  assert.equal(live.quota[0].windows['5h'].remaining, 0.32);
+  assert.equal(live.quota[0].windows.weekly.remaining, 0.77);
+  assert.equal((await scoped.trajectory(cid))._rxQuota, undefined);
+  fakeNow += 1000;
+  rxAt = fakeNow;
+  const full = await scoped.trajectory(cid, { force: true });
+  assert.equal(full._rxQuota.at, rxAt);
+  assert.equal((await scoped.trajectory(cid))._rxQuota, undefined);
+  assert.equal(live.applyPiggybackQuota({ ...full._rxQuota, epoch: 999 }), false);
+  assert.equal(live.applyPiggybackQuota({ ...full._rxQuota, accountHash: 'other' }), false);
+  assert.equal(live.applyPiggybackQuota(full._rxQuota), true);
+
+  // The normal desktop client has its own cache, separate from the scoped reader.
+  const { AntigravityClient } = await import('../vendor/pulse-dashboard/sidecars/panel/client.mjs');
+  const desktop = new AntigravityClient({ rendererRpc: tel.invokeRendererLsRpc, now: () => fakeNow });
+  desktop.discover = async () => ({ mode: 'renderer-proxy', scopeKey: 'local' });
+  const realStore = new MetricsStore(desktop, { background: null, transcripts: null, history: { save: async () => null } });
+  t.after(() => realStore.dispose());
+  await realStore.refreshQuota(true);
+  const cached = await desktop.trajectory(cid, { force: true });
+  realStore.sessions.set(cid, { data: { model: 'gemini', rounds: 1 }, updatedAt: 0, lastStepCount: 2, lastStepSig: cached.lastStepSig });
+  const before = statusCalls;
+  fakeNow += 21000;
+  rxAt = fakeNow;
+  rxGroups[0].buckets[0].remainingFraction = 0.21;
+  await realStore.session(cid, false);
+  assert.equal(realStore.quota[0].windows['5h'].remaining, 0.21);
+  assert.equal(statusCalls, before);
+  assert.equal((await desktop.trajectory(cid))._rxQuota, undefined);
+
+  // Stale _rxQuota is rejected even with correct account and epoch.
+  assert.equal(ms.applyPiggybackQuota({ epoch: ms.userStatus.quotaEpoch, accountHash: ms.identity, at: ms.quotaSummaryAt - 1000, summary: { groups: [{ displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.99, resetTime: future5h }] }] } }), false);
   assert.equal(ms.quota.find((g) => g.id === 'gemini')?.windows?.['5h']?.remaining, 0.61);
 });
 
@@ -1992,6 +2049,18 @@ test('Q22: findCloudCodeService falls back to rendererFiberRoot BFS, cloud===nul
   fakeNow += 200_000; // 320s total > 300s
   await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), sandbox);
   assert.equal(cloudCalls.length, 5);
+
+  // Continue failing past the last short retry, with a fresh renderer.
+  const cold = vm.createContext({ document: sandbox.document, WeakRef, Date: FakeDate, Promise });
+  cold.window = cold;
+  cloudCalls.length = 0;
+  cloudMode = 'empty';
+  const start = fakeNow;
+  for (let sec = 0; sec <= 710; sec += 5) {
+    fakeNow = start + sec * 1000;
+    await vm.runInContext(buildRendererRpcExpression('GetUserStatus', {}), cold);
+  }
+  assert.deepEqual(cloudCalls.map(c => (c.at - start) / 1000), [0, 15, 45, 105, 405, 705]);
 });
 
 test('Q22: MetricsStore preserves same-account unexpired weekly on 5h-only fallback, clears on expiry/switch, and short-retries when all weekly missing', async (t) => {
@@ -2115,7 +2184,9 @@ test('Q22: MetricsStore preserves same-account unexpired weekly on 5h-only fallb
   // 5) Cold-start empty quota (after userStatusAt > 0) can recover smoothly via #580 applyPiggybackQuota
   store.quota = [];
   store.quotaSummaryAt = 0;
+  store.userStatus.quotaEpoch = 2;
   const recovered = store.applyPiggybackQuota({
+    epoch: 2, accountHash: store.identity,
     at: fakeNow + 5000,
     summary: {
       groups: [
@@ -2128,7 +2199,9 @@ test('Q22: MetricsStore preserves same-account unexpired weekly on 5h-only fallb
   assert.equal(store.quotaWeeklyRetryAfter, 0);
 });
 
-test('Q22: syncQuotaGroups in telemetry-speed-card preserves unexpired weekly under same quotaContext and drops on expiry or context switch', () => {
+test('Q22: syncQuotaGroups in telemetry-speed-card preserves unexpired weekly under same quotaContext and drops on expiry or context switch', (t) => {
+  let clock = Date.parse('2026-12-28T02:06:00Z');
+  t.mock.method(Date, 'now', () => clock);
   const speedCard = require(path.join(ROOT, 'vendor', 'pulse-dashboard', 'telemetry-speed-card.js'));
   const box = { q: null };
   const t1 = '2026-12-28T02:00:00.000Z';
@@ -2161,6 +2234,14 @@ test('Q22: syncQuotaGroups in telemetry-speed-card preserves unexpired weekly un
   assert.equal(s2.groups.find((g) => g.id === 'gemini')?.windows?.weekly?.remaining, 0.729);
   assert.equal(s2.groups.find((g) => g.id === 'claude')?.windows?.weekly?.remaining, 0.207);
 
+  // A delayed packet generated before reset must not revive the window after reset.
+  clock = Date.parse(resetWeek) + 1;
+  const delayed = speedCard.syncQuotaGroups({
+    quotaContext: 'acct-a', quotaUpdatedAt: new Date(clock - 2000).toISOString(),
+    groups: [{ id: 'gemini', windows: { '5h': { available: true, remaining: 0.9 } } }],
+  }, { q: box.q }, true);
+  assert.equal(delayed.groups[0].windows.weekly, undefined);
+
   // Once weekly resetAt has passed, 5h-only snapshot drops expired weekly
   const sExp = speedCard.syncQuotaGroups({
     quotaContext: 'acct-a',
@@ -2172,6 +2253,8 @@ test('Q22: syncQuotaGroups in telemetry-speed-card preserves unexpired weekly un
   assert.equal(sExp.groups.find((g) => g.id === 'gemini')?.windows?.weekly, undefined);
 
   // Re-seed acct-a weekly then switch quotaContext -> acct-b must NOT inherit acct-a weekly
+  clock = Date.parse(t1);
+  box.q = null;
   speedCard.syncQuotaGroups({
     quotaContext: 'acct-a',
     quotaUpdatedAt: t1,

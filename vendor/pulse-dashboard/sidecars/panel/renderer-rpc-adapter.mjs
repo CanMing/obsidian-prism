@@ -63,6 +63,9 @@ function buildRendererRpcParams(method, body = {}) {
 const RENDERER_RPC_DISPATCHER_FN = `(() => {
 let quotaOwner, quotaSince = 0, quotaCache, quotaEpoch = 0, piggybackRxAt = 0;
 let statusRequest = 0, acceptedStatus = 0;
+// Renderer-wide transport budget survives account churn. Never store account data here.
+let nextAutoAt = 0, cloudPending = false;
+const recentAttempts = [];
 return async (params) => {
 const g = typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null;
 const guidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -396,13 +399,13 @@ const calcTrajMark = () => {
   return keys.length + ':' + maxStep + ':' + maxMod;
 };
 const peekFreshReduxQuota = () => {
-  if (quotaOwner === undefined) return undefined;
+  if (!quotaOwner) return undefined;
   const rx = inspectReduxQuota();
   const floorAt = Math.max(Number(quotaCache?.at || 0), piggybackRxAt);
   if (!rx.summary || rx.at <= 0 || rx.at <= floorAt) return undefined;
   if (quotaSince && rx.at < quotaSince) return undefined;
   piggybackRxAt = rx.at;
-  return { summary: rx.summary, at: rx.at };
+  return { summary: rx.summary, at: rx.at, epoch: quotaEpoch };
 };
 const summaryHasWeekly = (sum) => {
   const gs = sum && Array.isArray(sum.groups) ? sum.groups : null;
@@ -413,10 +416,16 @@ const summaryHasWeekly = (sum) => {
     for (let j = 0; j < bs.length; j += 1) {
       const b = bs[j];
       if (!b || b.disabled === true) continue;
-      const winTxt = String(b.window || b.bucketId || b.displayName || '').toLowerCase();
-      if (/(?:^|[-_\s])(?:week(?:ly)?|1w|7d|7[_-]?days?)(?:$|[-_\s])/.test(winTxt)) return true;
       const rtSec = tsSec(b.resetTime);
-      if (rtSec > 0 && rtSec * 1000 - Date.now() > 6 * 3600000) return true;
+      if (rtSec > 0 && rtSec * 1000 <= Date.now()) continue;
+      const rem = b.remaining;
+      const fraction = b.remainingFraction ?? rem?.remainingFraction ?? (rem?.case === 'remainingFraction' ? rem.value : undefined);
+      const amount = b.remainingAmount ?? rem?.remainingAmount ?? (rem?.case === 'remainingAmount' ? rem.value : undefined);
+      if (!(fraction != null && String(fraction).trim() && Number(fraction) >= 0 && Number(fraction) <= 1) &&
+          !(amount != null && String(amount).trim() && Number(amount) >= 0)) continue;
+      const cadence = String(b.window || '').trim().replace(/^quota[_-]?window[_-]?/i, '');
+      if (cadence ? /^(?:week(?:ly)?|1w|7d|7[_-]?days?)$/i.test(cadence) :
+          /[-_](?:weekly|7[_-]?days?)$/i.test(b.bucketId || '')) return true;
     }
   }
   return false;
@@ -930,9 +939,12 @@ const execWithLs = async (activeLs, retry = false) => {
     const isVisibleFg = !isRemoteWin && (typeof document === 'undefined' || document.visibilityState !== 'hidden');
     const lastAttempt = Math.max(activeAt, Number(lazy?.attemptAt || 0));
     const coldFailCount = Number(lazy?.failCount || 0);
-    const needsColdWeekly = !quotaSummary || (!hasWeekly && coldFailCount < 3);
+    const needsColdWeekly = !hasWeekly && coldFailCount < 4;
+    while (recentAttempts.length && now - recentAttempts[0] >= 300000) recentAttempts.shift();
     const nextRetryAt = Number(lazy?.nextRetryAt || 0);
-    const canAttemptCloud = wantManualForce || (now >= nextRetryAt && (needsColdWeekly || (consumedOrReset && now - lastAttempt >= 300000)));
+    const steadyDue = (consumedOrReset || !hasWeekly) && now - lastAttempt >= 300000;
+    const canAttemptCloud = !cloudPending && (wantManualForce ||
+      (now >= nextAutoAt && now >= nextRetryAt && recentAttempts.length < 4 && (needsColdWeekly || steadyDue)));
     if (!passiveQuotaOnly && isVisibleFg && canAttemptCloud) {
       const cloud = findCloudCodeService();
       if (!cloud || typeof cloud.retrieveUserQuotaSummary !== 'function') {
@@ -946,12 +958,15 @@ const execWithLs = async (activeLs, retry = false) => {
           traj: bestTraj,
         });
       } else {
-        const coldBackoffs = [15000, 30000, 60000];
+        cloudPending = true;
+        nextAutoAt = now + 15000;
+        if (!wantManualForce) recentAttempts.push(now);
+        const coldBackoffs = [15000, 30000, 60000, 300000];
         const nextFailCount = hasWeekly ? 0 : Math.min(coldFailCount + 1, coldBackoffs.length);
         const coldWaitMs = coldBackoffs[nextFailCount - 1] || 60000;
         saveLazy({
           at: activeAt,
-          attemptAt: hasWeekly ? now : Number(lazy?.attemptAt || 0),
+          attemptAt: now,
           nextRetryAt: hasWeekly ? 0 : now + coldWaitMs,
           failCount: nextFailCount,
           summary: quotaSummary,
@@ -969,7 +984,7 @@ const execWithLs = async (activeLs, retry = false) => {
             const gotWeekly = summaryHasWeekly(projected);
             saveLazy({
               at: now,
-              attemptAt: gotWeekly ? now : Number(lazy?.attemptAt || 0),
+              attemptAt: now,
               nextRetryAt: gotWeekly ? 0 : now + coldWaitMs,
               failCount: gotWeekly ? 0 : nextFailCount,
               summary: projected,
@@ -978,8 +993,10 @@ const execWithLs = async (activeLs, retry = false) => {
             });
           }
         } catch {
-          // A rejected lookup must not fall back to a snapshot for a superseded account.
+          // Never return a snapshot for a superseded account.
           if (epoch !== quotaEpoch) return changed;
+        } finally {
+          cloudPending = false;
         }
       }
     }
@@ -1007,6 +1024,7 @@ const execWithLs = async (activeLs, retry = false) => {
             })),
           },
         },
+        quotaEpoch: epoch,
         ...(quotaSummary ? { quotaSummary, ...(activeAt > 0 ? { quotaSummaryAt: activeAt } : {}) } : {}),
       },
     };

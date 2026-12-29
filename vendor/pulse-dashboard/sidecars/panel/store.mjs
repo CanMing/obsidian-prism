@@ -9,7 +9,7 @@ import { quotaAccountHash, quotaContextKey } from '../../../../src/daemon/quota-
 import { AntigravityClient } from './client.mjs';
 import { quotaMetrics, trajectoryMetrics } from './metrics.mjs';
 import { QuotaPaceTracker } from './quota-pace-tracker.mjs';
-import { extractModelEnums, extractModelLabelMap } from './renderer-rpc-normalizers.mjs';
+import { cacheableTrajectory, extractModelEnums, extractModelLabelMap } from './renderer-rpc-normalizers.mjs';
 import { SessionHistory, usableMetrics, reconcileMetrics, safeMetrics } from './history.mjs';
 import { TranscriptReader } from './transcript.mjs';
 import { DelegatedUsage } from './delegated-usage.mjs';
@@ -19,6 +19,8 @@ import { platformPaths } from '../../compat/platform.mjs';
 import {
   parseResetMs,
   isUsableWin,
+  carryWeekly,
+  liveWeekly,
   mergeQuotaPair,
   normalizeQuotaList,
   collectQuotaAnchors,
@@ -343,24 +345,12 @@ export class MetricsStore {
         });
         for (const lg of liveById.values()) fbQuota.push(lg);
       }
-      if (fbQuota.length >= 1 && Array.isArray(this.quota) && this.quota.length > 0) {
-        const prevById = new Map();
-        for (const pg of this.quota) if (pg?.id) prevById.set(pg.id, pg);
-        fbQuota = fbQuota.map((lg) => {
-          if (isUsableWin(lg?.windows?.weekly)) return lg;
-          const pg = lg?.id ? prevById.get(lg.id) : null;
-          const pw = pg?.windows?.weekly;
-          if (!isUsableWin(pw) || pw.expired) return lg;
-          const pr = parseResetMs(pw);
-          if (Number.isFinite(pr) && pr <= nowTs) return lg;
-          return mergeQuotaPair({ ...pg, windows: { weekly: pw } }, lg, true);
-        });
-      }
+      if (identity && !this.isUsingLocalGeminiApiKey) fbQuota = carryWeekly(this.quota, fbQuota, nowTs);
       if (fbQuota.length >= 1) {
-        const hasAnyWeekly = fbQuota.some((g) => isUsableWin(g?.windows?.weekly));
+        const hasAnyWeekly = fbQuota.some(g => liveWeekly(g, nowTs));
         this.quota = this.paceTracker.annotate(identity, fbQuota, nowTs);
         this.quotaAt = nowTs;
-        if (hasValidSummary && summaryAt > 0) this.quotaSummaryAt = summaryAt;
+        if (hasValidSummary && summaryAt > 0) this.quotaSummaryAt = Math.max(this.quotaSummaryAt, summaryAt);
         this.quotaDegraded = false;
         this.quotaDegradedCount = 0;
         this.quotaDegradedRetryAfter = 0;
@@ -529,12 +519,13 @@ export class MetricsStore {
 
   applyPiggybackQuota(rx) {
     if (!rx || typeof rx !== 'object' || this.isUsingLocalGeminiApiKey || (!this.quota?.length && !this.userStatusAt)) return false;
+    if (!this.identity || rx.accountHash !== this.identity || !rx.epoch || rx.epoch !== this.userStatus?.quotaEpoch) return false;
     const rxAt = Number(rx.at || 0);
     if (!Number.isFinite(rxAt) || rxAt <= 0 || rxAt <= (this.quotaSummaryAt || 0)) return false;
     const summaryGroups = rx.summary?.groups;
     if (!Array.isArray(summaryGroups) || !summaryGroups.length) return false;
     const nowTs = Date.now();
-    const nextQuota = normalizeQuotaList(quotaMetrics(rx.summary, nowTs));
+    const nextQuota = carryWeekly(this.quota, normalizeQuotaList(quotaMetrics(rx.summary, nowTs)), nowTs);
     if (!nextQuota.some((g) => ['5h', 'weekly'].some((k) => isUsableWin(g?.windows?.[k])))) return false;
     this.quota = this.paceTracker.annotate(this.identity, nextQuota, nowTs);
     this.quotaSummaryAt = rxAt;
@@ -543,9 +534,12 @@ export class MetricsStore {
     this.quotaDegradedCount = 0;
     this.quotaDegradedRetryAfter = 0;
     this.quotaStaleReason = null;
-    if (nextQuota.some((g) => isUsableWin(g?.windows?.weekly))) {
+    if (nextQuota.some(g => liveWeekly(g, nowTs))) {
       this.quotaWeeklyMissingCount = 0;
       this.quotaWeeklyRetryAfter = 0;
+    } else if (!this.quotaWeeklyRetryAfter && !this.quotaWeeklyMissingCount) {
+      this.quotaWeeklyRetryAfter = nowTs + 10000;
+      this.quotaWeeklyMissingCount = 1;
     }
     return true;
   }
@@ -610,6 +604,7 @@ export class MetricsStore {
       if (raw && raw.unchanged === true && !entry.data) {
         raw = await this.client.trajectory(id, { force: true, freshContext: true, isCurrent: current });
         if (!current()) throw new Error('后台已重新连接，请等待刷新');
+        if (raw?._rxQuota) this.applyPiggybackQuota(raw._rxQuota);
       }
       if (raw && raw.unchanged === true && entry.data) {
         entry.collection = null;
@@ -619,6 +614,7 @@ export class MetricsStore {
         if (typeof raw.lastStepSig === 'string' && raw.lastStepSig) entry.lastStepSig = raw.lastStepSig;
         return entry.data;
       }
+      if (raw?._rxQuota) raw = cacheableTrajectory(raw);
       if (this.onTrajectory) {
         try {
           const result = await this.onTrajectory(scope, id, raw, { isCurrent: current, guardKey: entry });

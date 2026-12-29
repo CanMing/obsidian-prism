@@ -53,17 +53,14 @@ const normQG = (gs) => {
   }
   return ch ? [...mp.values()] : gs;
 };
-const keepWk = (pgs, ngs, now) => {
-  if (!Array.isArray(pgs) || !pgs.length || !Array.isArray(ngs) || !ngs.length) return ngs;
-  const pm = new Map(); for (const g of pgs) if (g?.id) pm.set(g.id, g); let ch = !1;
-  const out = ngs.map((g) => {
-    if (!iO(g) || uWin(g.windows?.weekly)) return g;
-    const pw = pm.get(g.id)?.windows?.weekly, rm = pw && tMs(pw.resetAt);
-    if (!uWin(pw) || pw.expired || (iN(rm) && rm <= now)) return g;
-    ch = !0; return { ...g, windows: { ...(g.windows || {}), weekly: pw } };
-  });
-  return ch ? out : ngs;
-};
+// Groups have already been normalized to the small set of account pools.
+const keepWk = (prev, groups, now) => groups.map(group => {
+  const current = group?.windows?.weekly;
+  if (!group?.id || uWin(current) || current?.disabled || current?.expired) return group;
+  const weekly = prev.find(old => old?.id === group.id)?.windows?.weekly;
+  return uWin(weekly) && !weekly.expired && tMs(weekly.resetAt) > now
+    ? { ...group, windows: { ...group.windows, weekly } } : group;
+});
 const syncQG = (s, box, fr = !1) => {
   if (!iO(s) || iLE(s)) return s; const isM = typeof box?.get === 'function', qc = s.quotaContext || '', cur = isM ? box.qg : box.q; let cQc = isM ? (box.quotaContext || '') : (cur?.qc || '');
   qc && cQc && qc !== cQc && (isM ? (box.clear(), delete box.qg) : (box.q = null), cQc = '');
@@ -71,7 +68,7 @@ const syncQG = (s, box, fr = !1) => {
   let ng = hG ? normQG(s.groups) : s.groups;
   c2 && cGs !== c2.gs && (c2.gs = cGs);
   const setQ = (q0, s0, g0) => (isM ? (box.qg = { qt: q0, iso: s0, gs: g0 }) : (box.q = { qc: qc || cQc, qt: q0, iso: s0, gs: g0 })), mQ = () => (s.groups !== c2.gs || s.quotaUpdatedAt !== c2.iso ? { ...s, groups: c2.gs, ...(c2.iso ? { quotaUpdatedAt: c2.iso } : {}) } : s);
-  if (hG) { if (!c2 || (qc && !cQc)) setQ(qt, s.quotaUpdatedAt || null, ng); else if (qt > 0 ? (c2.qt <= 0 || qt >= c2.qt) : (!(c2.qt > 0 && cGs?.length) && fr)) { ng = keepWk(cGs, ng, qt > 0 ? qt : Date.now()); setQ(qt > 0 ? qt : 0, qt > 0 ? s.quotaUpdatedAt : null, ng); } else if (qt > 0 || (c2.qt > 0 && cGs?.length)) return mQ(); }
+  if (hG) { if (!c2 || (qc && !cQc)) setQ(qt, s.quotaUpdatedAt || null, ng); else if (qt > 0 ? (c2.qt <= 0 || qt >= c2.qt) : (!(c2.qt > 0 && cGs?.length) && fr)) { if (cGs?.length && qc && qc === cQc) ng = keepWk(cGs, ng, Math.max(qt, Date.now())); setQ(qt > 0 ? qt : 0, qt > 0 ? s.quotaUpdatedAt : null, ng); } else if (qt > 0 || (c2.qt > 0 && cGs?.length)) return mQ(); }
   else if (c2 && (!qc || !cQc || qc === cQc)) return mQ();
   return ng !== s.groups ? { ...s, groups: ng } : s;
 };
