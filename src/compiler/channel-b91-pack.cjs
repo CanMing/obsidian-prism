@@ -9,10 +9,6 @@ const { desugarInterpolatedTemplateTokens, foldStaticCssConstTokens } = require(
 const { scanModulePoolCandidates, applyModulePoolReplacements } = require('./js-string-pool.cjs');
 const { packDeflateBase91Expr } = require('./pack-deflate-b91.cjs');
 
-function stripUseStrictDirectives(src) {
-  return String(src || '').replace(/(?:^|[;\n])\s*(['"])use strict\1\s*;?/g, '\n');
-}
-
 function isInRanges(idx, ranges) {
   for (let i = 0; i < ranges.length; i++) {
     if (idx >= ranges[i][0] && idx < ranges[i][1]) return true;
@@ -42,7 +38,7 @@ function collectExtraPoolStrings(tokens, occurrences, minStrBytes) {
     if (nx && nx.val === ':' && p && (p.val === '{' || p.val === ',')) continue;
     if (p && (p.val === 'case' || p.val === 'import' || p.val === 'export' || p.val === 'from')) continue;
     const decoded = decodeSimpleJsString(t.val);
-    if (!decoded || decoded.includes('\x7f')) continue;
+    if (!decoded || decoded === 'use strict' || decoded.includes('\x7f')) continue;
     if (Buffer.byteLength(decoded, 'utf8') < minStrBytes) continue;
     let list = occurrences.get(decoded);
     if (!list) {
@@ -89,7 +85,7 @@ function packChannelPartsWithB91(parts, opts = {}) {
       if (!part || typeof part.src !== 'string' || !part.src.trim()) continue;
       const allowMP = part.allowMemberProps !== false;
       if (allowMP) anyMemberPropsAllowed = true;
-      let pre = stripUseStrictDirectives(part.src);
+      let pre = part.src;
       if (part.minifyCssTemplates !== false) pre = minifyEmbeddedCssTemplate(pre);
       const partTokens = part.raw
         ? tokenizeJs(pre)
@@ -112,7 +108,7 @@ function packChannelPartsWithB91(parts, opts = {}) {
     const selected = [];
     for (const [strVal, rawList] of occurrences.entries()) {
       const list = rawList.filter((x) => {
-        if (x.kind === 'prop' && isInRanges(x.startIdx, noMemberPropRanges)) return false;
+        if (x.kind !== 'str' && isInRanges(x.startIdx, noMemberPropRanges)) return false;
         return x.kind === 'str' ? x.origBytes > 2 : x.origBytes > 4;
       });
       if (!list.length) continue;

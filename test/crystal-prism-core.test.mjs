@@ -798,3 +798,14 @@ test('Orchestrator crystal bar stays visible under ambient=0 and tracks --ces-fi
     globalThis.cancelAnimationFrame = prevCaf;
   }
 });
+
+test('Ch14 mixed B91 parts preserve literal accesses in the WebGL frame loop', () => {
+  const cdp = require('../cdp.js');
+  const expression = cdp.buildEffortSliderChannelExpression({ effortSliderModule: 'on' }, { noDiskCache: true });
+  assert.match(expression, /__agB91/);
+  assert.match(expression, /use strict/);
+  for (const name of ['uniform1f', 'uniform2f']) {
+    const calls = expression.split('.' + name + '(').length - 1;
+    assert.equal(calls, name === 'uniform1f' ? 7 : 4);
+  }
+});

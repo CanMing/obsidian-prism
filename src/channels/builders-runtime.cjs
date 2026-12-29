@@ -35,6 +35,7 @@ const { shouldEnableSuggester: isSuggesterEnabled, shouldEnableWorkbenchEnhancer
 const { createTelemetryChannelBuilders } = require('./builders-telemetry.cjs');
 
 const EFFORT_SLIDER_WRAPPER_TPL = minifyJs(`(() => {
+  'use strict';
   try {
 ${CHANNEL_MAIN_FRAME_HOST_GUARD}
 
@@ -162,7 +163,7 @@ function createRuntimeChannelBuilders({ rootDir, readConfig, bundleCache }) {
       return { sig: '', minRuntime: '', codeHash: '' };
     }
     const hasMs = fs.existsSync(msPath);
-    const sig = `v2|${getFileSig(cpPath)}|${getFileSig(ocpPath)}|${hasMs ? getFileSig(msPath) : 'noms'}|${getFileSig(upPath)}|${getFileSig(coPath)}`;
+    const sig = `v3|${getFileSig(cpPath)}|${getFileSig(ocpPath)}|${hasMs ? getFileSig(msPath) : 'noms'}|${getFileSig(upPath)}|${getFileSig(coPath)}`;
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('effortSlider');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {

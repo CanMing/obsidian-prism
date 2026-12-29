@@ -668,6 +668,13 @@ function createTelemetryChannelBuilders({ rootDir, readConfig, bundleCache }) {
     });
   }
 
+  // Mirror the renderer CSV semantics before serializing user preferences.
+  function bootList(value, allowed) {
+    const tokens = (Array.isArray(value) ? value : String(value || '').split(','))
+      .map(item => String(item).trim().toLowerCase()).filter(item => allowed.includes(item));
+    return [...new Set(tokens)].join(',');
+  }
+
   function buildTelemetryChannelExpression(config = null, opts = null) {
     const { resolvedCfg, resolvedOpts } = unwrapConfigAndOpts(config, opts, TELEMETRY_CFG_KEYS);
     const cfg = resolveCfg(resolvedCfg);
@@ -675,12 +682,14 @@ function createTelemetryChannelBuilders({ rootDir, readConfig, bundleCache }) {
     const { minRuntime, codeHash } = readCompiledTelemetryAssets(resolvedOpts);
     if (!minRuntime || !codeHash) return '';
 
+    const metrics = bootList(cfg.telemetryMetrics, ['auto', 'five', 'week', 'speed', 'ttft', 'cache', 'tokens', 'context']);
+    const order = bootList(cfg.telemetryCardOrder, ['ctx', 'perf', 'quota']);
     const bootCfgJson = serializeJsonForEval({
       telemetryModule: cfg.telemetryModule,
       telemetryQuotaMode: cfg.telemetryQuotaMode,
-      ...(typeof cfg.telemetryMetrics === 'string' && cfg.telemetryMetrics ? { telemetryMetrics: cfg.telemetryMetrics } : {}),
+      ...(metrics ? { telemetryMetrics: metrics } : {}),
       ...(cfg.telemetrySpeedCard === true ? { telemetrySpeedCard: true } : {}),
-      ...(cfg.telemetryCardOrder !== undefined ? { telemetryCardOrder: cfg.telemetryCardOrder } : {}),
+      ...(order ? { telemetryCardOrder: order } : {}),
       ...(cfg.telemetryVialMode !== undefined ? { telemetryVialMode: cfg.telemetryVialMode } : {}),
       language: cfg.language,
       ...(cfg.__fallbackDelayMs !== undefined ? { __fallbackDelayMs: cfg.__fallbackDelayMs } : {}),

@@ -321,7 +321,7 @@ function writeFileAtomicNoSymlinkSync(filePath, data, opts = null) {
 function getFileSig(filePath, statFn = fs.statSync) {
   const fn = typeof statFn === 'function' ? statFn : fs.statSync;
   const st = fn(filePath);
-  return `${st.mtimeMs}:${st.size}`;
+  return `${st.mtimeMs}:${st.size}:${st.ctimeMs ?? 0}:${st.ino ?? 0}`;
 }
 
 function sha256Text(str) {
