@@ -124,7 +124,7 @@ export function buildSidebarCleanupExpression(force = false) {
         }
         try { window.__agPrismSidebar?.destroy?.({ preserveRuntimeState: false }); } catch {}
         try { delete window.__agPrismSidebar; } catch {}
-        for (const k of ['__agPrismSidebarHostOps', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
+        for (const k of ['__agPrismSidebarParts', '__agPrismSidebarHostOps', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
           try { delete window[k]; delete globalThis[k]; } catch {}
         }
         try { delete window.${SIDEBAR_BINDING}; } catch {}

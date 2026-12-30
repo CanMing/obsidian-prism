@@ -214,6 +214,18 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
     return cfg.mascot !== 'off' && cfg.mascot !== false;
   }
 
+  const REQUIRED_MASCOT_RIG_PARTS = Object.freeze([
+    '01-palettes-and-habitat.js',
+    '02-sprite-atlas.js',
+    '03-pixel-renderer.js',
+    '04-pose-and-physics.js',
+    '05-stage-dom-and-habitat.js',
+    '06-stage-layout-and-stack.js',
+    '07-stage-crabs-and-render.js',
+    '08-stage-theater-and-physics.js',
+    '09-stage-interaction-and-api.js',
+  ]);
+
   function readCompiledMascotAssets(opts = null) {
     const hopPath = path.join(rootDir, 'src', 'runtime', 'mascot-hop-transition.js');
     const winterPath = path.join(rootDir, 'src', 'runtime', 'mascot-winter-decor.js');
@@ -222,13 +234,20 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
     if (!fs.existsSync(mascotPath)) {
       return { sig: '', minRuntime: '', codeHash: '' };
     }
-    const rigFiles = fs.existsSync(rigDir)
-      ? fs
-          .readdirSync(rigDir)
-          .filter((n) => n.endsWith('.js'))
-          .sort()
-          .map((n) => ({ rel: `vendor/clawd-mascot/rig/${n}`, fullPath: path.join(rigDir, n) }))
-      : [];
+    const missingParts = REQUIRED_MASCOT_RIG_PARTS.filter((name) => {
+      try {
+        return !fs.statSync(path.join(rigDir, name)).isFile();
+      } catch {
+        return true;
+      }
+    });
+    if (missingParts.length > 0) {
+      return { sig: '', minRuntime: '', codeHash: '', missingParts };
+    }
+    const rigFiles = REQUIRED_MASCOT_RIG_PARTS.map((n) => ({
+      rel: `vendor/clawd-mascot/rig/${n}`,
+      fullPath: path.join(rigDir, n),
+    }));
     const hasHop = fs.existsSync(hopPath);
     const hasWinter = fs.existsSync(winterPath);
     const rigSig = rigFiles.map((f) => getFileSig(f.fullPath)).join('|');
@@ -317,7 +336,12 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
     if (!shouldEnableMascot(cfg)) {
       return '';
     }
-    const { minRuntime, codeHash } = readCompiledMascotAssets(opts);
+    const compiled = readCompiledMascotAssets(opts);
+    if (compiled.missingParts && compiled.missingParts.length > 0) {
+      const errJson = serializeJsonForEval(`missing_mascot_rig_parts: ${compiled.missingParts.join(', ')}`);
+      return `(() => ({ ok: false, status: 'error', channel: 'mascot', error: ${errJson} }))()`;
+    }
+    const { minRuntime, codeHash } = compiled;
     if (!minRuntime || !codeHash) {
       return '';
     }

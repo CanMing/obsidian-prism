@@ -26,7 +26,6 @@
       });
     }
 
-    let activePopoverAnchor = null;
     function closePopover() {
       if (S.activePopoverAnchor) { try { S.activePopoverAnchor.style?.removeProperty?.('anchor-name'); } catch {} S.activePopoverAnchor = null; }
       if (S.activePopover) { const prev = S.activePopover; S.activePopover = null; runGuarded(() => { try { prev.hidePopover?.(); } catch {} prev.remove(); }); }

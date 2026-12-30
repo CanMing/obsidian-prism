@@ -256,6 +256,20 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
     }
   }
 
+  const REQUIRED_SIDEBAR_MODULES = Object.freeze([
+    '01-assets-and-css.js',
+    '02-helpers.js',
+    '03-ui-i18n-and-models.js',
+    '04-chat-isolation.js',
+    '05-host-rpc-ops.js',
+    '06-slots-and-chat-chrome.js',
+    '07-policy-and-attachments.js',
+    '08-pane-dock.js',
+    '09-modals-and-menus.js',
+    '10-list-renderer.js',
+    '11-home-renderer.js',
+  ]);
+
   function readCompiledSidebarClient(opts = null, targetLang = 'en') {
     const sidebarDir = path.join(rootDir, 'vendor', 'sidebar-studio');
     const sidebarPath = path.join(sidebarDir, 'sidebar-client.js');
@@ -263,12 +277,20 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
       return { minCode: '', codeHash: '' };
     }
     const modDir = path.join(sidebarDir, 'modules');
-    const moduleEntries = fs.existsSync(modDir)
-      ? fs.readdirSync(modDir)
-          .filter((name) => name.endsWith('.js'))
-          .sort()
-          .map((name) => ({ rel: `vendor/sidebar-studio/modules/${name}`, fullPath: path.join(modDir, name) }))
-      : [];
+    const missingParts = REQUIRED_SIDEBAR_MODULES.filter((name) => {
+      try {
+        return !fs.statSync(path.join(modDir, name)).isFile();
+      } catch {
+        return true;
+      }
+    });
+    if (missingParts.length > 0) {
+      return { minCode: '', codeHash: '', missingParts };
+    }
+    const moduleEntries = REQUIRED_SIDEBAR_MODULES.map((name) => ({
+      rel: `vendor/sidebar-studio/modules/${name}`,
+      fullPath: path.join(modDir, name),
+    }));
     const i18nPath = path.join(sidebarDir, 'sidebar-i18n.json');
     const hasI18n = fs.existsSync(i18nPath);
     const sigParts = [...moduleEntries.map((e) => getFileSig(e.fullPath)), getFileSig(sidebarPath), hasI18n ? getFileSig(i18nPath) : '', targetLang];
@@ -334,6 +356,10 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
       codeHash = minCode ? computeHash(minCode) : '';
     } else {
       const compiled = readCompiledSidebarClient(resolvedOpts, targetLang);
+      if (compiled.missingParts && compiled.missingParts.length > 0) {
+        const errJson = serializeJsonForEval(`missing_sidebar_modules: ${compiled.missingParts.join(', ')}`);
+        return `(() => ({ ok: false, status: 'error', channel: 'sidebar', error: ${errJson} }))()`;
+      }
       minCode = compiled.minCode;
       codeHash = compiled.codeHash;
     }
@@ -415,6 +441,7 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
     const cleanupSidebarDom = (preserveRuntimeState = false) => {
       try { window.__agPrismSidebar?.destroy?.({ preserveRuntimeState: Boolean(preserveRuntimeState) }); } catch {}
       try { delete window.__agPrismSidebar; } catch {}
+      try { delete window.__agPrismSidebarParts; delete globalThis.__agPrismSidebarParts; } catch {}
       if (!preserveRuntimeState) { try { delete window.__agPrismSidebarI18n; } catch {} }
       try {
         document.getElementById('ag-prism-sidebar-studio-css')?.remove();

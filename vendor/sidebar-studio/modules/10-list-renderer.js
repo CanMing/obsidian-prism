@@ -160,8 +160,6 @@
       return rowWrap;
     }
 
-    let lastChatListRenderSig = '';
-
     function buildChatListRenderSig(activeCid, q, proj, dayKey) {
       const fmtItem = (it) => {
         const rs = resolveRowState(it);

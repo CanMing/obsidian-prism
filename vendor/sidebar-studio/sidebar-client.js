@@ -15,82 +15,84 @@
   }
 
   function createSidebarStudioV2() {
-    const P = W.__agPrismSidebarParts;
-    if (!P || !P.assets || typeof P.createHelpers !== 'function') {
-      throw new Error('Sidebar Studio modules missing');
-    }
-    const assets = P.assets;
-    const helpers = P.createHelpers(assets);
-    const {
-      DEFAULT_GEMINI_MODELS,
-    } = assets;
-    const { runGuarded } = helpers;
-
-    const S = {
-      destroyed: false,
-      currentCfg: {},
-      currentMeta: null,
-      reqSeq: 1,
-      rpcQueue: Promise.resolve(),
-      snapshot: null,
-      catalogItems: [],
-      codeWorkspacePaths: [],
-      liveGeminiModels: DEFAULT_GEMINI_MODELS.slice(),
-      searchOpen: false,
-      searchQuery: '',
-      searchComposing: false,
-      inlineFolderOpen: false,
-      inlineBoxOpen: false,
-      archivedOpen: false,
-      multiSelectMode: false,
-      draggingCid: null,
-      pendingAttachments: [],
-      composerText: '',
-      sendingFirst: false,
-      lastSyncCatalogSig: '',
-      lastRenderedMode: 'code',
-      lastNavigatedRoute: '',
-      selectedModel: 'Gemini 4 Neon',
-      selectedEffort: 'High',
-      greetingSeed: Math.floor(Math.random() * 100),
-      activePopover: null,
-      activeModal: null,
-      toastTimer: null,
-      canvasFadeTimer: null,
-      composerChipTimer: null,
-      syncTimer: null,
-      probeTimer: null,
-      probeAttempts: 0,
-      cachedStartCascadeStage: null,
-      activePopoverAnchor: null,
-      lastChatListRenderSig: '',
-    };
-
-    const selectedBatchIds = new Set();
-    const MAX_BOUNDED_MAP_ENTRIES = 256;
-    function setBoundedMapEntry(map, key, value) {
-      if (!map || key == null) return;
-      if (map.has(key)) map.delete(key);
-      map.set(key, value);
-      if (map.size > MAX_BOUNDED_MAP_ENTRIES) {
-        const oldestKey = map.keys().next().value;
-        if (oldestKey !== undefined) map.delete(oldestKey);
-      }
-    }
-    const sessionModelOverrides = new Map();
-    const hostCapabilities = { plugins: [], mcps: [], loaded: false, loading: null, lastLoadedAt: 0 };
-    const host = { store: null, psp: null, services: null, lsWrapper: null, origWrapperSend: null, origRawSend: null, patchedWrapper: null, patchedRawLs: null, router: null, windowConfig: null, agentMgr: null, unsubStore: null, unsubRouter: null, navEl: null, nativeListEl: null, parkedNativeNodes: [], modeDockEl: null, modeDockRefs: null, chatPaneEl: null, chatPaneRefs: null, chatHomeEl: null, chatHomeHostEl: null, chatHomeHostPrevPos: null, composerChipEl: null, topbarActsEl: null, pendingFirstAttachments: [], engaged: false, circuitTripped: false, reservedMap: new Map(), deliveredMap: new Map() };
-    const F = Object.create(null);
-
-    const ctx = {
-      W, S, F, SIDEBAR_STUDIO_CLIENT_V2, markOwnedRoot, STYLE_ID, ROOT_ATTR, NO_TR_ATTRS,
-      host, hostCapabilities, selectedBatchIds, sessionModelOverrides,
-      MAX_BOUNDED_MAP_ENTRIES, setBoundedMapEntry,
-      ...assets,
-      ...helpers,
-    };
-
+    let P = null;
+    let sbState = null;
     try {
+      P = W.__agPrismSidebarParts;
+      if (!P || !P.assets || typeof P.createHelpers !== 'function') {
+        throw new Error('Sidebar Studio modules missing');
+      }
+      const assets = P.assets;
+      const helpers = P.createHelpers(assets);
+      const {
+        DEFAULT_GEMINI_MODELS,
+      } = assets;
+      const { runGuarded } = helpers;
+
+      const S = {
+        destroyed: false,
+        currentCfg: {},
+        currentMeta: null,
+        reqSeq: 1,
+        rpcQueue: Promise.resolve(),
+        snapshot: null,
+        catalogItems: [],
+        codeWorkspacePaths: [],
+        liveGeminiModels: DEFAULT_GEMINI_MODELS.slice(),
+        searchOpen: false,
+        searchQuery: '',
+        searchComposing: false,
+        inlineFolderOpen: false,
+        inlineBoxOpen: false,
+        archivedOpen: false,
+        multiSelectMode: false,
+        draggingCid: null,
+        pendingAttachments: [],
+        composerText: '',
+        sendingFirst: false,
+        lastSyncCatalogSig: '',
+        lastRenderedMode: 'code',
+        lastNavigatedRoute: '',
+        selectedModel: 'Gemini 4 Neon',
+        selectedEffort: 'High',
+        greetingSeed: Math.floor(Math.random() * 100),
+        activePopover: null,
+        activeModal: null,
+        toastTimer: null,
+        canvasFadeTimer: null,
+        composerChipTimer: null,
+        syncTimer: null,
+        probeTimer: null,
+        probeAttempts: 0,
+        cachedStartCascadeStage: null,
+        activePopoverAnchor: null,
+        lastChatListRenderSig: '',
+      };
+
+      const selectedBatchIds = new Set();
+      const MAX_BOUNDED_MAP_ENTRIES = 256;
+      function setBoundedMapEntry(map, key, value) {
+        if (!map || key == null) return;
+        if (map.has(key)) map.delete(key);
+        map.set(key, value);
+        if (map.size > MAX_BOUNDED_MAP_ENTRIES) {
+          const oldestKey = map.keys().next().value;
+          if (oldestKey !== undefined) map.delete(oldestKey);
+        }
+      }
+      const sessionModelOverrides = new Map();
+      const hostCapabilities = { plugins: [], mcps: [], loaded: false, loading: null, lastLoadedAt: 0 };
+      const host = { store: null, psp: null, services: null, lsWrapper: null, origWrapperSend: null, origRawSend: null, patchedWrapper: null, patchedRawLs: null, router: null, windowConfig: null, agentMgr: null, unsubStore: null, unsubRouter: null, navEl: null, nativeListEl: null, parkedNativeNodes: [], modeDockEl: null, modeDockRefs: null, chatPaneEl: null, chatPaneRefs: null, chatHomeEl: null, chatHomeHostEl: null, chatHomeHostPrevPos: null, composerChipEl: null, topbarActsEl: null, pendingFirstAttachments: [], engaged: false, circuitTripped: false, reservedMap: new Map(), deliveredMap: new Map() };
+      const F = Object.create(null);
+
+      const ctx = {
+        W, S, F, SIDEBAR_STUDIO_CLIENT_V2, markOwnedRoot, STYLE_ID, ROOT_ATTR, NO_TR_ATTRS,
+        host, hostCapabilities, selectedBatchIds, sessionModelOverrides,
+        MAX_BOUNDED_MAP_ENTRIES, setBoundedMapEntry,
+        ...assets,
+        ...helpers,
+      };
+
       P.registerUiI18nModels(ctx);
       P.registerChatIsolation(ctx);
       P.registerHostRpcOps(ctx);
@@ -100,9 +102,11 @@
       P.registerModalsAndMenus(ctx);
       P.registerListRenderer(ctx);
       P.registerHomeRenderer(ctx);
+      sbState = { S, F, host, hostCapabilities, selectedBatchIds, sessionModelOverrides, runGuarded };
     } finally {
       try { delete W.__agPrismSidebarParts; } catch {}
     }
+    const { S, F, host, hostCapabilities, selectedBatchIds, sessionModelOverrides, runGuarded } = sbState;
 
     const onDocClick = () => F.closePopover();
     const matchChatRunningModelTrigger = (e) => {
@@ -207,9 +211,14 @@
 
     function activateRuntime() {
       if (S.destroyed || S.currentCfg.sidebarStudio !== 'on') return;
-      bindGlobalListeners();
-      F.registerHostOps();
-      F.scheduleDiscovery();
+      try {
+        bindGlobalListeners();
+        F.registerHostOps();
+        F.scheduleDiscovery();
+      } catch (err) {
+        try { deactivateRuntime(); } catch {}
+        throw err;
+      }
     }
 
     function deactivateRuntime() {
@@ -315,8 +324,13 @@
       }
     } catch {}
     if (S.currentCfg.sidebarStudio === 'on') {
-      activateRuntime();
-      void F.callDaemonRpc('get-state', {});
+      try {
+        activateRuntime();
+        void F.callDaemonRpc('get-state', {});
+      } catch (err) {
+        try { destroy(); } catch {}
+        throw err;
+      }
     }
 
     return {

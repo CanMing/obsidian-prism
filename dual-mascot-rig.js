@@ -1,9 +1,11 @@
 (function (root, factory) {
+  const REQUIRED_PART_KEYS = ['base', 'atlas', 'render', 'pose', 'stageDom', 'stageLayout', 'stageRender', 'stageTheater', 'stageInteract'];
   const loadParts = () => {
     const ex = root.__agDualMascotRigParts;
-    if (ex && ex.base && ex.atlas && ex.render && ex.pose && ex.stageDom && ex.stageLayout && ex.stageRender && ex.stageTheater && ex.stageInteract) {
-      delete root.__agDualMascotRigParts;
-      return ex;
+    try {
+      if (ex && REQUIRED_PART_KEYS.every((k) => typeof ex[k] === 'function')) return ex;
+    } finally {
+      if (ex !== undefined) { try { delete root.__agDualMascotRigParts; } catch {} }
     }
     if (typeof require === 'function') {
       return {
@@ -18,7 +20,7 @@
         stageInteract: require('./vendor/clawd-mascot/rig/09-stage-interaction-and-api.js'),
       };
     }
-    return ex || {};
+    throw new Error('Dual mascot rig modules missing');
   };
   const loadBond = typeof require === 'function' ? () => { try { return require('./src/runtime/mascot-bond-core.js'); } catch { return null; } } : null;
   const api = factory(root, loadParts(), loadBond);
@@ -42,16 +44,31 @@
     if (!hostEl) return null;
     const doc = hostEl.ownerDocument, win = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
     const S = { host: hostEl, doc, win, opts: options, G, lb: loadBond };
-    parts.stageDom(S, B, A, R, P);
-    parts.stageLayout(S, B, A, R, P);
-    parts.stageRender(S, B, A, R, P);
-    parts.stageTheater(S, B, A, R, P);
-    parts.stageInteract(S, B, A, R, P);
+    try {
+      parts.stageDom(S, B, A, R, P);
+      parts.stageLayout(S, B, A, R, P);
+      parts.stageRender(S, B, A, R, P);
+      parts.stageTheater(S, B, A, R, P);
+      parts.stageInteract(S, B, A, R, P);
 
-    S.rHP(true); S.iRO(); S.rHP0(false); S.sTh(3800);
-    for (const a of S.mA()) S.bEP(a);
-    if (S.mp) S.ms.forEach((mc) => mc.el && S.bEP(mc));
-    S.iOL(); S.sPI(); S.rAFm(); S.sHb();
+      S.rHP(true); S.iRO(); S.rHP0(false); S.sTh(3800);
+      for (const a of S.mA()) S.bEP(a);
+      if (S.mp) S.ms.forEach((mc) => mc.el && S.bEP(mc));
+      S.iOL(); S.sPI(); S.rAFm(); S.sHb();
+    } catch (err) {
+      S.off = true;
+      try { S.sDA?.(); } catch {}
+      if (S.tId !== null && S.tId !== undefined) { try { clearInterval(S.tId); } catch {} S.tId = null; }
+      for (const id of [S.dRI, S.tRf, S.rRf]) if (id && S.cAF) try { S.cAF(id); } catch {}
+      try { clearTimeout(S.pTm); clearTimeout(S.tTm); S.pTms?.forEach((t) => clearTimeout(t)); S.pTms?.clear(); } catch {}
+      try { S.rMq?.removeEventListener?.('change', S.oRC) ?? S.rMq?.removeListener?.(S.oRC); } catch {}
+      try { S.cln?.forEach((fn) => { try { fn(); } catch {} }); } catch {}
+      const rmNode = (n) => { try { if (S.rmN) S.rmN(n); else n?.remove?.(); } catch {} };
+      const actors = S.ac ? Object.values(S.ac) : [], minis = Array.isArray(S.ms) ? S.ms : [];
+      for (const n of [S.mG, ...actors.map((a) => a?.el), ...minis.map((m) => m?.el), S.fx, S.hEl]) rmNode(n);
+      try { releaseHabitatStyle(doc, S.hTk); } catch {}
+      throw err;
+    }
 
     const stVec = () => [S.pw, S.cp, S.st, S.tr, S.er, S.ym, S.ly, S.mp, S.qe, S.or, S.rm, S.sp, S.lw, S.rw, S.wn];
     return {
