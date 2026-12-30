@@ -3,7 +3,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const cdpMod = require('./cdp');
+let activeCdpMod = require('./cdp');
+const getCdpMod = () => activeCdpMod;
 const {
   serializeJsonForEval,
   applyRuntimeChannelsOnce,
@@ -63,29 +64,30 @@ const formatJsonArgForEval = (v) => {
   return safeJson.length > 4096 ? `JSON.parse(${serializeJsonForEval(safeJson)})` : safeJson;
 };
 
-function updateConfigBatch(entriesObj) {
+function updateConfigBatch(entriesObj, cdpOverride = null) {
+  const curCdp = cdpOverride || getCdpMod();
   if (!entriesObj || typeof entriesObj !== 'object' || Array.isArray(entriesObj)) return false;
   const patch = {};
   let count = 0;
   for (const [k, v] of Object.entries(entriesObj)) {
-    if (cdpMod.validateConfigEntry(k, v)) {
+    if (curCdp.validateConfigEntry(k, v)) {
       patch[k] = v;
       count += 1;
     }
   }
   if (count === 0) return false;
-  const reconciledPatch = typeof cdpMod.reconcileConfigAliases === 'function' ? cdpMod.reconcileConfigAliases(patch) : patch;
-  const current = cdpMod.readConfig();
+  const reconciledPatch = typeof curCdp.reconcileConfigAliases === 'function' ? curCdp.reconcileConfigAliases(patch) : patch;
+  const current = curCdp.readConfig();
   if (Object.prototype.hasOwnProperty.call(reconciledPatch, 'compatSeeded') && reconciledPatch.compatSeeded === true && current?.compatSeeded !== false) {
     return true;
   }
   const next = { ...current, ...reconciledPatch };
-  cdpMod.writeConfig(next);
+  curCdp.writeConfig(next);
   return true;
 }
 
-function updateConfigSetting(key, value) {
-  return updateConfigBatch({ [key]: value });
+function updateConfigSetting(key, value, cdpOverride = null) {
+  return updateConfigBatch({ [key]: value }, cdpOverride);
 }
 
 function isAlive(pid) {
@@ -98,24 +100,26 @@ function isAlive(pid) {
 }
 
 function acquireLock() {
+  const curCdp = getCdpMod();
   try {
     const pid =
-      typeof cdpMod.readPidFromLockFile === 'function'
-        ? cdpMod.readPidFromLockFile(cdpMod.PID_FILE)
-        : parseInt(fs.readFileSync(cdpMod.PID_FILE, 'utf8'), 10);
+      typeof curCdp.readPidFromLockFile === 'function'
+        ? curCdp.readPidFromLockFile(curCdp.PID_FILE)
+        : parseInt(fs.readFileSync(curCdp.PID_FILE, 'utf8'), 10);
     if (pid && pid !== process.pid && isAlive(pid)) {
-      const isDaemon = typeof cdpMod.isExpectedDaemonProcess === 'function' ? cdpMod.isExpectedDaemonProcess(pid) : true;
+      const isDaemon = typeof curCdp.isExpectedDaemonProcess === 'function' ? curCdp.isExpectedDaemonProcess(pid) : true;
       if (isDaemon) {
         console.error(`[!] 守护进程已在运行 (PID ${pid})。如需重启请先运行 remove.js`);
         process.exit(1);
       }
     }
   } catch {}
-  fs.writeFileSync(cdpMod.PID_FILE, String(process.pid));
+  fs.writeFileSync(curCdp.PID_FILE, String(process.pid));
   const release = () => {
+    const latestCdp = getCdpMod();
     try {
-      if (cdpMod.readPidFromLockFile(cdpMod.PID_FILE) === process.pid) {
-        fs.unlinkSync(cdpMod.PID_FILE);
+      if (latestCdp.readPidFromLockFile(latestCdp.PID_FILE) === process.pid) {
+        fs.unlinkSync(latestCdp.PID_FILE);
       }
     } catch {}
   };
@@ -125,8 +129,10 @@ function acquireLock() {
   }
 }
 
-const createFastConfigRefreshBroadcaster = createFastConfigRefreshBroadcasterFactory(cdpMod, PERIODIC_PICKER_CACHE_OPTS);
-const injectOnce = createInjectOnceFactory({ cdpMod, periodicCacheOpts: PERIODIC_PICKER_CACHE_OPTS, log, shortTitle });
+const createFastConfigRefreshBroadcaster = (broadcasterOpts, cdpOverride = null) =>
+  createFastConfigRefreshBroadcasterFactory(cdpOverride || getCdpMod(), PERIODIC_PICKER_CACHE_OPTS)(broadcasterOpts);
+const injectOnce = () =>
+  createInjectOnceFactory({ cdpMod: getCdpMod(), periodicCacheOpts: PERIODIC_PICKER_CACHE_OPTS, log, shortTitle })();
 
 async function watch(opts) {
   const { startWatchLoop } =
@@ -135,7 +141,7 @@ async function watch(opts) {
       : await import('./src/daemon/cli-watch-loop.mjs');
   return startWatchLoop({
     rootDir: __dirname,
-    cdpMod,
+    cdpMod: getCdpMod(),
     logFile: LOG_FILE,
     isWatchFlag: WATCH,
     periodicCacheOpts: PERIODIC_PICKER_CACHE_OPTS,
@@ -147,6 +153,9 @@ async function watch(opts) {
     updateConfigBatch,
     updateConfigSetting,
     createFastConfigRefreshBroadcaster,
+    onCdpReloaded: (freshCdp) => {
+      activeCdpMod = freshCdp;
+    },
     fsImpl: fs,
     processObj: process,
     setIntervalFn: setInterval,

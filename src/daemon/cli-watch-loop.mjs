@@ -160,6 +160,7 @@ export async function startWatchLoop({
   setTimeoutFn = setTimeout,
   clearTimeoutFn = clearTimeout,
   cdpRequire = require,
+  onCdpReloaded = null,
 }) {
   acquireLock();
   try { fsImpl.writeFileSync(logFile, '', { mode: 0o600 }); } catch {}
@@ -195,48 +196,51 @@ export async function startWatchLoop({
       : Promise.resolve(false));
 
   function buildBroadcaster(curCdp) {
-    return createFastConfigRefreshBroadcaster({
-      attached,
-      readConfig: curCdp.readConfig,
-      buildInjectExpression: curCdp.buildInjectExpression,
-      buildConfigRefreshExpression: curCdp.buildConfigRefreshExpression,
-      buildOmniClientExpression: curCdp.buildOmniClientExpression,
-      buildSidebarStudioExpression: curCdp.buildSidebarStudioExpression,
-      shouldEnableHostI18n: curCdp.shouldEnableHostI18n,
-      buildHostI18nExpression: curCdp.buildHostI18nExpression,
-      hostI18nRemoveExpression: curCdp.HOST_I18N_REMOVE_EXPRESSION,
-      getThoughtHooks: () => ({
-        shouldEnable: state.activeShouldEnableThought,
-        buildExpression: state.activeBuildThoughtExpression,
-        removeExpression: state.activeThoughtRemoveExpression,
-      }),
-      getInlineDiffHooks: () => ({
-        buildExpression: state.activeBuildInlineDiffExpression,
-        removeExpression: state.activeInlineDiffRemoveExpression,
-      }),
-      shouldEnablePeriodicPicker: curCdp.shouldEnablePeriodicPicker,
-      buildPeriodicPickerExpression: (cfg) => curCdp.buildPeriodicPickerExpression(cfg, periodicCacheOpts),
-      periodicPickerRemoveExpression: curCdp.PERIODIC_PICKER_REMOVE_EXPRESSION,
-      shouldEnableMascot: curCdp.shouldEnableMascot,
-      buildMascotChannelExpression: (cfg) => curCdp.buildMascotChannelExpression(cfg, periodicCacheOpts),
-      mascotRemoveExpression: curCdp.MASCOT_REMOVE_EXPRESSION,
-      getOmniServerInfo: () => (omniServer ? omniServer.getServerInfo() : null),
-      getSidebarServiceReady: () => Boolean(sidebarService),
-      sidebarBinding: curCdp.SIDEBAR_BINDING,
-      ensureSidebarBinding: (s, e, cfg) => ensureSidebarBinding(curCdp, s, e, cfg),
-      partitionsBinding: curCdp.PARTITIONS_BINDING,
-      ensurePartitionsBinding,
-      getRuntimeChannelCdp: () => state.activeRuntimeCdp,
-      onExpressionsUpdated: (next) => {
-        state.expr = next.expr;
-        state.omniExpr = next.omniExpr;
-        state.sidebarExpr = next.sidebarExpr;
-        state.hostI18nExpr = next.hostI18nExpr;
-        state.thoughtExpr = next.thoughtExpr;
-        state.inlineDiffExpr = next.inlineDiffExpr;
-        state.periodicPickerExpr = next.periodicPickerExpr;
+    return createFastConfigRefreshBroadcaster(
+      {
+        attached,
+        readConfig: curCdp.readConfig,
+        buildInjectExpression: curCdp.buildInjectExpression,
+        buildConfigRefreshExpression: curCdp.buildConfigRefreshExpression,
+        buildOmniClientExpression: curCdp.buildOmniClientExpression,
+        buildSidebarStudioExpression: curCdp.buildSidebarStudioExpression,
+        shouldEnableHostI18n: curCdp.shouldEnableHostI18n,
+        buildHostI18nExpression: curCdp.buildHostI18nExpression,
+        hostI18nRemoveExpression: curCdp.HOST_I18N_REMOVE_EXPRESSION,
+        getThoughtHooks: () => ({
+          shouldEnable: state.activeShouldEnableThought,
+          buildExpression: state.activeBuildThoughtExpression,
+          removeExpression: state.activeThoughtRemoveExpression,
+        }),
+        getInlineDiffHooks: () => ({
+          buildExpression: state.activeBuildInlineDiffExpression,
+          removeExpression: state.activeInlineDiffRemoveExpression,
+        }),
+        shouldEnablePeriodicPicker: curCdp.shouldEnablePeriodicPicker,
+        buildPeriodicPickerExpression: (cfg) => curCdp.buildPeriodicPickerExpression(cfg, periodicCacheOpts),
+        periodicPickerRemoveExpression: curCdp.PERIODIC_PICKER_REMOVE_EXPRESSION,
+        shouldEnableMascot: curCdp.shouldEnableMascot,
+        buildMascotChannelExpression: (cfg) => curCdp.buildMascotChannelExpression(cfg, periodicCacheOpts),
+        mascotRemoveExpression: curCdp.MASCOT_REMOVE_EXPRESSION,
+        getOmniServerInfo: () => (omniServer ? omniServer.getServerInfo() : null),
+        getSidebarServiceReady: () => Boolean(sidebarService),
+        sidebarBinding: curCdp.SIDEBAR_BINDING,
+        ensureSidebarBinding: (s, e, cfg) => ensureSidebarBinding(curCdp, s, e, cfg),
+        partitionsBinding: curCdp.PARTITIONS_BINDING,
+        ensurePartitionsBinding,
+        getRuntimeChannelCdp: () => state.activeRuntimeCdp,
+        onExpressionsUpdated: (next) => {
+          state.expr = next.expr;
+          state.omniExpr = next.omniExpr;
+          state.sidebarExpr = next.sidebarExpr;
+          state.hostI18nExpr = next.hostI18nExpr;
+          state.thoughtExpr = next.thoughtExpr;
+          state.inlineDiffExpr = next.inlineDiffExpr;
+          state.periodicPickerExpr = next.periodicPickerExpr;
+        },
       },
-    });
+      curCdp
+    );
   }
 
   let broadcastFastConfigRefresh = buildBroadcaster(activeCdp);
@@ -391,9 +395,12 @@ export async function startWatchLoop({
           }
         }
         const freshCdp = cdpRequire(cdpSpec);
+        const nextStatePatch = buildWatchExpressions(freshCdp, { omniServer, sidebarService, periodicCacheOpts });
+        const nextBroadcaster = buildBroadcaster(freshCdp);
         activeCdp = freshCdp;
-        Object.assign(state, buildWatchExpressions(freshCdp, { omniServer, sidebarService, periodicCacheOpts }));
-        broadcastFastConfigRefresh = buildBroadcaster(freshCdp);
+        Object.assign(state, nextStatePatch);
+        broadcastFastConfigRefresh = nextBroadcaster;
+        if (typeof onCdpReloaded === 'function') onCdpReloaded(freshCdp);
       } catch (err) {
         log(`[!] 读取文件失败: ${err.message}`);
         return;
