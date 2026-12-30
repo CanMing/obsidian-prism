@@ -1208,3 +1208,112 @@ test('Issue #586 sibling isolation: subagent/Swarm side tabs resolve nested conv
     ctrlBi.destroy();
   }
 });
+
+test('Blind-review [R2-P2-3] & [R2-P2-5]: nested subagent-panel inside side-panel-body isolates sibling cid, throwing findSubagentContainer is caught, and GUID-less route switch drops lastMainSnap speed', async () => {
+  const SUB_NESTED_CID = '99999999-aaaa-4bbb-8ccc-dddddddddddd';
+
+  // 1) [R2-P2-3]: Nested [data-testid="subagent-panel"] inside [data-side-panel-body] with sibling [data-cascade-id] & active side_question strip tab must NOT leak sibling cid
+  {
+    const env = createBtwMockDom({ href: `vscode-file://vscode-app/c/${MAIN_CID}` });
+    env.sqPanel.setAttribute('data-cascade-id', BTW_CID_1);
+    env.addStripTab(`side_question__${BTW_CID_1}`, { active: true });
+
+    const nestedSub = env.doc.createElement('div');
+    nestedSub.setAttribute('data-testid', 'subagent-panel');
+    const nestedSubFooter = env.doc.createElement('div');
+    nestedSubFooter.className = 'agy-composer-footer';
+    nestedSub.appendChild(nestedSubFooter);
+    env.sideBody.appendChild(nestedSub);
+
+    assert.equal(sqCidMod.isSidePanelNode(nestedSubFooter), true);
+    assert.equal(
+      sqCidMod.resolveSideCascadeId(nestedSubFooter, env.win, env.doc),
+      null,
+      'Nested subagent-panel without own cid inside [data-side-panel-body] must NEVER leak sibling side-question cid or strip tab'
+    );
+
+    // Own [data-cascade-id] on nested subagent-panel still resolves accurately
+    nestedSub.setAttribute('data-cascade-id', SUB_NESTED_CID);
+    assert.equal(sqCidMod.resolveSideCascadeId(nestedSubFooter, env.win, env.doc), SUB_NESTED_CID);
+  }
+
+  // 2) [R2-P2-3]: Throwing speedCard.findSubagentContainer must be caught safely by isSideNode inside inline-fallback
+  {
+    const env = createBtwMockDom({ href: `vscode-file://vscode-app/c/${MAIN_CID}` });
+    env.sqPanel.remove();
+    const realSc = env.win.__agCsTelemetrySpeedCard || require(path.join(ROOT, 'vendor', 'pulse-dashboard', 'telemetry-speed-card.js'));
+    env.win.__agCsTelemetrySpeedCard = {
+      ...realSc,
+      findSubagentContainer() {
+        throw new Error('simulated findSubagentContainer throw');
+      },
+    };
+    const mainSnap = makeSnapshot(MAIN_CID, { hitRate: 0.91, tps: 77.5, ttft: 0.5, usedFraction: 0.3, usedTokens: 60000 });
+    env.win.__agPrismMetricsCall = (payloadStr) => {
+      const req = JSON.parse(payloadStr);
+      queueMicrotask(() => env.win.__agPrismMetricsResolve?.(req.id, mainSnap));
+    };
+    const ctrl = inlineMod.createTelemetryController({ window: env.win, document: env.doc });
+    try {
+      ctrl.sync({ telemetryModule: 'on', telemetryMetrics: 'auto,speed,cache,context' });
+      await assert.doesNotReject(() => ctrl.refresh({ immediate: true }));
+      const mainBar = ctrl.getBarForView(env.mainFooter);
+      assert.equal(ctrl.getSnapshotForBar(mainBar)?.speed?.conversationId, MAIN_CID);
+    } finally {
+      ctrl.destroy();
+    }
+  }
+
+  // 3) [R2-P2-5]: Two GUID-less main sessions (cid=null -> cid=null) across route change must NOT inherit previous session speed, while same-route quota refresh keeps speed
+  {
+    const env = createBtwMockDom({ href: 'https://host.local/workspace/session-a' });
+    env.sqPanel.remove();
+    env.mainView.removeAttribute('data-cascade-id');
+    env.win.location.pathname = '/workspace/session-a';
+
+    const quotaGroups = [
+      { id: 'gemini', label: 'Gemini', available: true, windows: { '5h': { remainingFraction: 0.8 }, weekly: { remainingFraction: 0.9 } } },
+    ];
+    let replyMode = 'session-a-full';
+    env.win.__agPrismMetricsCall = (payloadStr) => {
+      const req = JSON.parse(payloadStr);
+      const reply = replyMode === 'session-a-full'
+        ? {
+            connection: 'live',
+            quotaContext: 'local:acct1',
+            groups: quotaGroups,
+            speed: { tps: 133.7, ttftSeconds: 0.42, context: { usedTokens: 64000, maxTokens: 200000, usedFraction: 0.32 } },
+          }
+        : {
+            connection: 'live',
+            quotaContext: 'local:acct1',
+            groups: quotaGroups,
+            speed: null,
+          };
+      queueMicrotask(() => env.win.__agPrismMetricsResolve?.(req.id, reply));
+    };
+
+    const ctrl = inlineMod.createTelemetryController({ window: env.win, document: env.doc });
+    try {
+      ctrl.sync({ telemetryModule: 'on', telemetryMetrics: 'auto,speed,ttft,cache,context' });
+      await ctrl.refresh({ immediate: true });
+      const bar = ctrl.getBarForView(env.mainFooter);
+      assert.equal(ctrl.getSnapshotForBar(bar)?.speed?.tps, 133.7);
+
+      // Same-route cid=null quota-only refresh MUST preserve speed (v234-compat)
+      replyMode = 'quota-only';
+      await ctrl.refresh({ immediate: true, force: true });
+      assert.equal(ctrl.getSnapshotForBar(bar)?.speed?.tps, 133.7, 'Same-route cid=null quota refresh must keep speed');
+
+      // Cross-route switch to a DIFFERENT GUID-less main session (cid=null -> cid=null) must drop previous speed while keeping quota groups
+      env.win.location.href = 'https://host.local/workspace/session-b';
+      env.win.location.pathname = '/workspace/session-b';
+      await ctrl.refresh({ immediate: true, force: true });
+      const snapB = ctrl.getSnapshotForBar(bar);
+      assert.equal(snapB?.speed ?? null, null, 'Switching to another GUID-less main session across route must NOT inherit previous session speed');
+      assert.equal(snapB?.groups?.length, 1, 'Quota groups must remain intact after GUID-less route switch');
+    } finally {
+      ctrl.destroy();
+    }
+  }
+});

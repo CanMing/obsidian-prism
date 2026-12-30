@@ -178,7 +178,7 @@
     const isConnected = (el) => isConn(D, el);
     const emitBridge = (payload) => cTry(() => W?.__agPulseExternalBridge?.(payload));
     const getSkin = () => skinOf(W);
-    const isSideNode = (node) => Boolean(getSideHelper()?.isSidePanelNode?.(node) || getSpeedCard()?.findSubagentContainer?.(node));
+    const isSideNode = (node) => Boolean(cTry(() => getSideHelper()?.isSidePanelNode?.(node)) || cTry(() => getSpeedCard()?.findSubagentContainer?.(node)));
     const parseMetrics = (spec) => getSpeedCard()?.parseMetrics?.(spec) || null;
     const getMainViews = () => getLiveInstances().filter((inst) => !isSideNode(inst.host));
     const isMultiMain = () => getMainViews().length > 1;
@@ -195,7 +195,12 @@
     let homeQuotaTimer = null, homeQuotaIdx = 0, homeQuotaGen = 0, homeQuotaRunning = false, quotaRefreshTimer1 = null, quotaRefreshTimer2 = null, lastQuotaRefreshAt = 0;
     let hasFallbackHost = false, yielded = false, lastExtSig = '', extDetectedAt = 0, lastHealAt = 0, extGlobalHidden = false;
     let docClickOff = null, popstateOff = null, winResizeOff = null, blurEnvOff = null, blurAttrObs = null, seatObserver = null;
-    let lastMainSnap = null, metricsApi = null, metricsResolveHook = null, activeHostEl = null, winBlurred = false, pollSuspended = false;
+    let lastMainSnap = null, lastMainSnapRoute = '', lastMainSnapEp = 0, metricsApi = null, metricsResolveHook = null, activeHostEl = null, winBlurred = false, pollSuspended = false;
+
+    const getCurRoute = () => getSpeedCard()?.routeKey?.(W) || '';
+    const stripSnapSpeed = (snap) => (snap?.speed ? { ...snap, speed: null } : snap);
+    const setLastMainSnap = (snap) => { lastMainSnap = snap; lastMainSnapRoute = snap ? getCurRoute() : ''; lastMainSnapEp = nav.nEp; };
+    const getCurrentMainSnap = () => (!lastMainSnap ? null : lastMainSnapRoute === getCurRoute() && lastMainSnapEp === nav.nEp ? lastMainSnap : stripSnapSpeed(lastMainSnap));
 
     const isOff = () => mode === 'off';
     const barsByAnchor = new Map(), barsByHost = new WeakMap(), extTiersByAnchor = new Map(), localEstCache = new WeakMap();
@@ -401,7 +406,8 @@
       pendingReqs.delete(id);
       const finish = (val) => { req.onSettle?.(); req.resolve(val); };
       const prevCached = cacheMap.get(req.cid || '')?.snap;
-      const getPrevSnap = () => (req.cid && snapByCid.get(req.cid)) || (!req.cid && !req.side ? lastMainSnap : null);
+      const mainRouteChanged = !req.cid && Boolean(lastMainSnapRoute && (lastMainSnapRoute !== getCurRoute() || lastMainSnapEp !== nav.nEp));
+      const getPrevSnap = () => (req.cid && snapByCid.get(req.cid)) || (!req.cid && !req.side ? getCurrentMainSnap() : null);
 
       const storeGlobal = (snap) => {
         let hasSide = false, hasMain = false;
@@ -414,12 +420,12 @@
         }
         if (!req.side && !(hasSide && !hasMain)) {
           if (req.cid && (!bag.lastMainCid || bag.lastMainCid === req.cid || !hasSideMax())) bag.lastMainCid = req.cid;
-          if (!lastMainSnap || ((!active || !isSideNode(active.host)) && (!req.cid || active?.cid === req.cid))) lastMainSnap = snap;
+          if (!lastMainSnap || ((!active || !isSideNode(active.host)) && (!req.cid || active?.cid === req.cid))) setLastMainSnap(snap);
         }
       };
 
       if (!isValidForCid(req.cid, payload, prevCached?.[QUOTA_CTX_KEY] === quotaCtx ? prevCached : null)) {
-        finish(prevCached?.[QUOTA_CTX_KEY] === quotaCtx && isValidForCid(req.cid, prevCached, null) ? prevCached : null);
+        finish(prevCached?.[QUOTA_CTX_KEY] === quotaCtx && isValidForCid(req.cid, prevCached, null) ? (mainRouteChanged ? stripSnapSpeed(prevCached) : prevCached) : null);
         return;
       }
       if (quotaCtx && quotaCtx !== cacheMap[QUOTA_CTX_KEY]) {
@@ -427,7 +433,7 @@
         cacheMap.clear(); cacheMap[QUOTA_CTX_KEY] = quotaCtx; qBox.q = null;
       }
       if (quotaCtx && quotaCtx !== lastMainSnap?.[QUOTA_CTX_KEY]) {
-        snapByCid.clear(); lastMainSnap = null; qBox.q = null;
+        snapByCid.clear(); setLastMainSnap(null); qBox.q = null;
         for (const inst of allInstances()) {
           if (inst.snap && inst.snap[QUOTA_CTX_KEY] !== quotaCtx) applySnapshot(inst, { [QUOTA_CTX_KEY]: quotaCtx, groups: [] });
         }
@@ -436,7 +442,7 @@
       let synced = payload, unchanged = false;
       if (payload?.unchanged === true) {
         if (payload.transport === RENDERER_PROXY) bag.pxMode = true;
-        const rec = cacheMap.get(req.cid || ''), prev = rec?.snap || getPrevSnap();
+        const rec = mainRouteChanged ? null : cacheMap.get(req.cid || ''), prev = rec?.snap || getPrevSnap();
         if (prev && prev[QUOTA_CTX_KEY] === quotaCtx && (!rec || rec.sig === payload.sig)) {
           unchanged = true;
           synced = syncQuotaSnap(prev, false);
@@ -675,12 +681,21 @@
       purgeOrphanBars(); activeHostEl = null;
     }
 
-    const syncNav = (multi = false) => getSpeedCard()?.syncNavPending?.(nav, W, getMainViews(), D, multi) || { uC: false, cU: '', uU: false };
+    const syncNav = (multi = false) => {
+      const prevEp = nav.nEp, prevHr = nav.lHr;
+      const res = getSpeedCard()?.syncNavPending?.(nav, W, getMainViews(), D, multi) || { uC: false, cU: '', uU: false };
+      if ((prevHr && res.uC) || nav.nEp !== prevEp) {
+        if (lastMainSnap) setLastMainSnap(stripSnapSpeed(lastMainSnap));
+        getLastMetrics().delete('');
+        for (const inst of getMainViews()) if (!inst.cid && inst.snap) { inst.snap = stripSnapSpeed(inst.snap); inst.pAt = 0; }
+      }
+      return res;
+    };
     const detectCid = (node, multi = false, inst = null) => resolveHostCidStable(node, W, D, nav, multi, getSideHelper(), inst?.cid || null, Boolean(getOwnSnap(inst)), isSideNode(node));
     const estimateFallbackSnap = (node = null, cid = '') => estimateSnap(W, D, localEstCache, node, cid);
     const getFallbackSnap = (cid, scopeNode) =>
       (cid && snapByCid.get(cid)) ||
-      (!cid && !isSideNode(scopeNode) && lastMainSnap) ||
+      (!cid && !isSideNode(scopeNode) && getCurrentMainSnap()) ||
       (isSideNode(scopeNode) && !cid ? null : estimateFallbackSnap(scopeNode, cid));
 
     function switchInstanceCid(inst, nextCid) {
@@ -698,7 +713,7 @@
     const getLabelsMap = () => { const dict = getSkin()?.FB_I18N; return dict?.[resolveCurrentLang()] || dict?.en || {}; };
     const syncBarLabels = (sr) => getSkin()?.applyFbLabels?.(sr, getLabelsMap());
     const getOwnSnap = (inst) => (inst && inst.snapCid === inst.cid ? inst.snap : null);
-    const findSnapForInstance = (inst) => getOwnSnap(inst) || (inst?.cid ? snapByCid.get(inst.cid) || null : isSideNode(inst?.host) || isMultiMain() ? null : lastMainSnap);
+    const findSnapForInstance = (inst) => getOwnSnap(inst) || (inst?.cid ? snapByCid.get(inst.cid) || null : isSideNode(inst?.host) || isMultiMain() ? null : getCurrentMainSnap());
 
     function applyMetricsVisibility(inst, mSetArg, show5h, showWeek) {
       const host = inst.host, mSet = mSetArg === undefined ? parseMetrics(metricsSpec) : mSetArg;
@@ -742,7 +757,7 @@
         const side = isSideNode(inst.host), active = getActiveInstance();
         if (!side) {
           if (inst.cid) { bag.mainCidByHost.set(inst.host, inst.cid); bag.lastMainCid = inst.cid; }
-          if (!lastMainSnap || !active || active === inst || (isSideNode(active.host) && !isMultiMain())) lastMainSnap = snap;
+          if (!lastMainSnap || !active || active === inst || (isSideNode(active.host) && !isMultiMain())) setLastMainSnap(snap);
         }
       }
       if (isLe && cachedGroups?.length) inst.lG = cachedGroups;
@@ -1071,7 +1086,7 @@
       try { snap = await requestShared('__home_quota', { force: Boolean(opts?.force), quotaRefresh: bypass, [INCLUDE_CONVS_KEY]: false }, null, false); } catch {} finally { if (gen === homeQuotaGen) homeQuotaRunning = false; }
       if (gen !== homeQuotaGen || isOff() || isConv(D, W)) return lastMainSnap;
       if (snap && !isEstSnap(snap) && hasQuotaGroups(snap)) {
-        lastMainSnap = snap; recordLastMetrics(null, snap, false, snap.sig, snap.transport);
+        setLastMainSnap(snap); recordLastMetrics(null, snap, false, snap.sig, snap.transport);
         emitBridge({ event: 'render', data: snap, host: null }); clearHomeQuota(); return snap;
       }
       if (retry && homeQuotaIdx < HOME_QUOTA_DELAYS.length && homeQuotaTimer === null) {
@@ -1245,7 +1260,7 @@
         if (metricsResolveHook && W.__agPrismMetricsResolve === metricsResolveHook) delete W.__agPrismMetricsResolve;
       }
       yielded = false; bag.pxMode = false; lastExtSig = ''; nav.lHr = ''; nav.lUC = '';
-      extDetectedAt = 0; nav.nEp = 0; lastQuotaRefreshAt = 0; lastMainSnap = null; qBox.q = null; bag.lastMainCid = null;
+      extDetectedAt = 0; nav.nEp = 0; lastQuotaRefreshAt = 0; setLastMainSnap(null); qBox.q = null; bag.lastMainCid = null;
       clearNavPending();
     }
 

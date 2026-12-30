@@ -1048,4 +1048,43 @@ test('Blind-review [P1-9] & [P2-5]: cloud sliding-window stepIndices drops evict
     slideCid
   );
   assert.equal(merged.speed, null, 'mergeCarrySnap must refuse inheriting speed lacking speed.conversationId');
+
+  // [R2-P2-4]: sliceStart=20, steps.length=30, slice.generatorMetadatasInSlice idx=[25] must stay local [25] (NOT falsely shifted to [5])
+  const localSliceState = {
+    ...slidingState,
+    generatorMetadata: undefined,
+    trajectorySlice: {
+      startIndex: 20,
+      totalStepsLength: 50,
+      stepsInSlice,
+      generatorMetadatasInSlice: [
+        { stepIndices: [25], chatModel: { responseModel: 'Local-Idx-25', usage: { inputTokens: '500', outputTokens: '80' } } },
+      ],
+    },
+  };
+  agentMgr.peek = (id) => (String(id || '').toLowerCase() === slideCid ? { getState: () => localSliceState } : null);
+  const rLocalSlice = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: slideCid, force: true }), ctx);
+  assert.equal(rLocalSlice.ok, true);
+  assert.deepEqual(
+    Array.from(rLocalSlice.data.trajectory.generatorMetadata.find((g) => g.chatModel?.responseModel === 'Local-Idx-25')?.stepIndices || []),
+    [25],
+    'slice.generatorMetadatasInSlice idx=[25] with sliceStart=20, len=30 must stay local [25], never shifted to [5]'
+  );
+
+  // Explicit protocol marker stepIndicesAreGlobal:true maps [25] -> [5] cleanly when sliceStart=20, len=30
+  const explicitGlobalSlice = {
+    ...localSliceState,
+    trajectorySlice: {
+      ...localSliceState.trajectorySlice,
+      stepIndicesAreGlobal: true,
+    },
+  };
+  agentMgr.peek = (id) => (String(id || '').toLowerCase() === slideCid ? { getState: () => explicitGlobalSlice } : null);
+  const rExplicitGlobal = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: slideCid, force: true }), ctx);
+  assert.equal(rExplicitGlobal.ok, true);
+  assert.deepEqual(
+    Array.from(rExplicitGlobal.data.trajectory.generatorMetadata.find((g) => g.chatModel?.responseModel === 'Local-Idx-25')?.stepIndices || []),
+    [5],
+    'Explicit stepIndicesAreGlobal:true must offset [25] - 20 -> [5]'
+  );
 });

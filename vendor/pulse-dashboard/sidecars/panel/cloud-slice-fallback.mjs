@@ -91,17 +91,24 @@ const buildCloudSliceTrajectory = (cid, lowerCid, params, h) => {
     const gms = [];
     const coveredSteps = new Set();
     const getSliceCm = (gm) => (gm && gm.chatModel) || (gm && gm.metadata && gm.metadata.case === 'chatModel' ? gm.metadata.value : null);
+    const explicitBase = slice && (
+      slice.stepIndicesAreGlobal === true || slice.generatorMetadataIndexBase === 'global'
+        ? 'global'
+        : slice.stepIndicesAreGlobal === false || slice.generatorMetadataIndexBase === 'local'
+          ? 'local'
+          : ''
+    );
     let gmsUseGlobalIndices = false;
     if (sliceStart > 0 && rawGms.length > 0) {
-      if (gmsFromTopLevel) {
+      if (gmsFromTopLevel || explicitBase === 'global') {
         gmsUseGlobalIndices = true;
-      } else {
+      } else if (explicitBase !== 'local') {
         for (let i = 0; i < rawGms.length && !gmsUseGlobalIndices; i += 1) {
           const idxs = rawGms[i] && rawGms[i].stepIndices;
           if (!Array.isArray(idxs)) continue;
           for (let j = 0; j < idxs.length; j += 1) {
             const n = Number(idxs[j]);
-            if (Number.isInteger(n) && (n >= steps.length || n >= sliceStart)) {
+            if (Number.isInteger(n) && n >= steps.length) {
               gmsUseGlobalIndices = true;
               break;
             }

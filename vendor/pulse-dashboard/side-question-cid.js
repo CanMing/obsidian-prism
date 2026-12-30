@@ -12,6 +12,7 @@
 
   const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
   const SIDE_TAB_UUID_RE = /^(?:side[_-]?question|subagent|swarm)__([0-9a-f-]{36})$/i;
+  const SUBAGENT_TAB_UUID_RE = /^(?:subagent|swarm)__([0-9a-f-]{36})$/i;
   const DRAFT_RE = /^draft$/i;
   const REACT_FIBER_KEY_RE = /^__react(?:Fiber|Container)\$/;
 
@@ -30,11 +31,11 @@
   const SIDE_PANEL_PARTS =
     'panel,conversation,tab-conversation,tab-content,tab-composer'.split(',').map((k) => testIdSel(`side-question-${k}`)) +
     ',' +
-    'conversation,content,composer'.split(',').map((k) => testIdSel(`subagent-tab-${k}`)) +
+    'panel,conversation,content,composer,tab-conversation,tab-content,tab-composer'.split(',').map((k) => testIdSel(`subagent-${k}`)) +
     ',' +
-    'conversation,content,composer'.split(',').map((k) => testIdSel(`swarm-tab-${k}`)) +
+    'panel,worker-panel,worker-conversation,worker-content,worker-composer,tab-conversation,tab-content,tab-composer'.split(',').map((k) => testIdSel(`swarm-${k}`)) +
     ',' +
-    `${testIdSel('swarm-panel')},[data-subagent-id],[data-swarm-worker-id],${SIDE_BODY_SEL}`;
+    `[data-subagent-id],[data-swarm-worker-id],${SIDE_BODY_SEL}`;
   const SIDE_CONTAINER_SEL = `${SIDE_PANEL_PARTS},[data-side-panel-focus-scope="true"]`;
   const SIDE_CHROME_SEL = `${SIDE_PANEL_SEL},${SIDE_BODY_SEL},[data-side-panel-focus-scope="true"],${AUX_SPLIT_SEL}`;
   const FLOATING_COMPOSER_SEL = `${testIdSel('aux-pane-floating-composer')},.agy-floating-composer-pill`;
@@ -67,7 +68,12 @@
     }
     return null;
   };
-  const findSideContainer = (node) => closestEl(node, SIDE_CONTAINER_SEL) || findSubagentAncestor(node);
+  const findSideContainer = (node) => {
+    const sideHit = closestEl(node, SIDE_CONTAINER_SEL);
+    const subHit = findSubagentAncestor(node);
+    if (subHit && (!sideHit || sideHit === subHit || sideHit.contains?.(subHit))) return subHit;
+    return sideHit || subHit;
+  };
   const isFloatingMainComposer = (node) => {
     try {
       return !!(node && closestEl(node, FLOATING_COMPOSER_SEL) && !closestEl(node, SIDE_PANEL_PARTS) && !findSubagentAncestor(node));
@@ -231,13 +237,17 @@
     if (!container) return;
 
     const [resolvedDoc, resolvedWin] = resolveDocAndWin(node, win, doc);
-    const bodyEl = closestEl(container, SIDE_BODY_SEL) || container;
-    const sidePanelEl = closestEl(node, SIDE_PANEL_SEL);
+    const isSubagentScope = isSubagentContainer(container);
+    const outerBodyEl = closestEl(container, SIDE_BODY_SEL);
+    const bodyEl = isSubagentScope ? container : outerBodyEl || container;
+    const rawSidePanelEl = closestEl(node, SIDE_PANEL_SEL);
+    const sidePanelEl = rawSidePanelEl && (rawSidePanelEl === bodyEl || bodyEl.contains?.(rawSidePanelEl)) ? rawSidePanelEl : null;
     const ancestorCidEl = closestEl(node, CASCADE_ATTR_SEL);
-    const tabContentEl = closestEl(
+    const rawTabContentEl = closestEl(
       node,
       `${SIDE_PANEL_SEL},${testIdSel('side-question-tab-content')},${testIdSel('subagent-tab-content')},${testIdSel('swarm-tab-content')}`
     );
+    const tabContentEl = rawTabContentEl && (rawTabContentEl === bodyEl || bodyEl.contains?.(rawTabContentEl)) ? rawTabContentEl : null;
 
     const isOutsideBodyConvView = (el) => {
       const cv = closestEl(el, CONV_VIEW_SEL);
@@ -301,7 +311,7 @@
 
     // Fallback 1: Active tab in visible side-panel strip
     const strips = queryAll(closestEl(container, AUX_SPLIT_SEL) || resolvedDoc, '[data-side-panel-strip]').filter(isElementVisible);
-    const activeStrip = strips.find((el) => bodyEl.parentElement?.contains?.(el)) || strips[0];
+    const activeStrip = strips.find((el) => (outerBodyEl || bodyEl).parentElement?.contains?.(el)) || strips[0];
     if (activeStrip) {
       const pickTabId = (selector, skipTransparent) => {
         for (const el of queryAll(activeStrip, selector)) {
@@ -318,7 +328,7 @@
         trimStr(getAttr(activeStrip, 'data-active-tab-id')) ||
         pickTabId('.bg-secondary', true) ||
         '';
-      const stripCid = asValidGuid(rawTabId.match(SIDE_TAB_UUID_RE)?.[1]);
+      const stripCid = asValidGuid(rawTabId.match(isSubagentScope ? SUBAGENT_TAB_UUID_RE : SIDE_TAB_UUID_RE)?.[1]);
       if (stripCid) return stripCid;
     }
 
@@ -351,14 +361,14 @@
       const tabType = `${content?.type || activeTab?.type || ''}`;
       const tabIdStr = trimStr(activeTab?.id || activeTab?.tabId || activeTabId);
 
-      if (sqView || tabType === 'sideQuestionView' || /^side[_-]?question__/i.test(tabIdStr)) {
+      if (!isSubagentScope && (sqView || tabType === 'sideQuestionView' || /^side[_-]?question__/i.test(tabIdStr))) {
         const sqCidRaw = trimStr(sqView?.cascadeId);
         const hit = !DRAFT_RE.test(sqCidRaw) && (asValidGuid(sqCidRaw) || asValidGuid(tabIdStr.match(SIDE_TAB_UUID_RE)?.[1]));
         if (hit) return hit;
         if (DRAFT_RE.test(sqCidRaw) || /^side[_-]?question__draft$/i.test(tabIdStr)) return null;
       }
       if (
-        /subagent|swarm/i.test(`${tabType} ${tabIdStr} ${getAttr(container, 'data-testid')}`) ||
+        /subagent|swarm|worker/i.test(`${tabType} ${tabIdStr}`) ||
         Boolean(content?.subagentView || content?.swarmView || content?.workerView)
       ) {
         return asValidGuid(
@@ -368,10 +378,12 @@
             content?.cascadeId ||
             activeTab?.subagentId ||
             activeTab?.cascadeId ||
-            tabIdStr.match(SIDE_TAB_UUID_RE)?.[1]
+            tabIdStr.match(SUBAGENT_TAB_UUID_RE)?.[1]
         );
       }
     }
+
+    if (isSubagentScope) return null;
 
     const legacySqCid = trimStr(
       mainCid &&

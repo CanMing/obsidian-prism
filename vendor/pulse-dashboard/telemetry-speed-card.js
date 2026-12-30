@@ -482,6 +482,7 @@
 
   function syncNavPending(nav, win, liveInstances, doc, isMultiPane) {
     const curHref = routeKey(win);
+    const hadHref = Boolean(nav.lHr);
     const urlChanged = curHref !== nav.lHr;
     const curUrlCid = extractUrlCid(win) || '';
     const urlCidUpdated = Boolean(curUrlCid && curUrlCid !== nav.lUC);
@@ -517,7 +518,7 @@
       nav.pNA = Date.now();
       nav.lUC = curUrlCid;
     } else if (urlChanged && !curUrlCid) {
-      if (nav.pNC || nav.lUC) {
+      if (hadHref || nav.pNC || nav.lUC) {
         nav.nEp += 1;
         clearNavPend(nav);
       }
