@@ -11,8 +11,12 @@ function listSelfFingerprintFiles(rootDir) {
     'src/utils/fs-safe.cjs',
     'src/utils/ui-runtime-assembler.cjs',
     'src/utils/ripple-core-assembler.cjs',
+    'src/utils/custom-css-io.cjs',
+    'src/utils/sync-manifest.cjs',
     'src/config/schema.cjs',
+    'src/config/dlc-trust-roots.cjs',
     'src/compat/third-party-compat.cjs',
+    'src/compat/host-selectors.cjs',
   ];
   for (const rel of fixedSrc) {
     files.push({ rel, fullPath: path.join(rootDir, ...rel.split('/')), optional: true });

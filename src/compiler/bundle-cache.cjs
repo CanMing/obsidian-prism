@@ -538,6 +538,7 @@ function createBundleCache({
           const bootCfgJson = buildBootCfgJson(codeHash);
           const expr = _warmBaseCache.basePrefix + bootCfgJson + _warmBaseCache.baseSuffix;
           const configHash = io.computeBundleConfigHash(config, getUiSlice());
+          const fastConfigKey = io.computeBundleFastConfigKey(config);
           stats.diskBaseHits += 1;
           stats.lastOutcome = 'warm-base-hit';
           stats.lastCachePath = cachePath;
@@ -553,6 +554,7 @@ function createBundleCache({
             },
             newEntry: {
               configHash,
+              ...(fastConfigKey ? { fastConfigKey } : {}),
               codeHash,
               bootCfgJson,
               exprSha256: null,

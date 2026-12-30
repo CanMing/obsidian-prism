@@ -40,15 +40,16 @@ let cachedSig = '';
 let cachedApi = null;
 
 function compileRippleCoreApi(rootDir = DEFAULT_ROOT) {
+  const resolvedRoot = path.resolve(rootDir);
   const allFiles = ['ripple-core.js', ...RIPPLE_CORE_PARTS];
-  const sig = allFiles
+  const sig = `${resolvedRoot}|${allFiles
     .map((rel) => {
-      const st = fs.statSync(path.join(rootDir, ...rel.split('/')));
-      return `${Math.trunc(st.mtimeMs)}:${st.size}`;
+      const st = fs.statSync(path.join(resolvedRoot, ...rel.split('/')));
+      return `${st.mtimeMs}:${st.size}`;
     })
-    .join('|');
+    .join('|')}`;
   if (cachedApi && cachedSig === sig) return cachedApi;
-  const assembled = assembleRippleCoreSource(rootDir);
+  const assembled = assembleRippleCoreSource(resolvedRoot);
   const mod = { exports: {} };
   const loader = vm.runInThisContext(`(function (module) {\n${assembled}\n})`, { filename: 'ripple-core.js' });
   loader(mod);

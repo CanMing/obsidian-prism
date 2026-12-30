@@ -51,15 +51,16 @@ let cachedSig = '';
 let cachedFactory = null;
 
 function compileUiRuntimeFactory(rootDir = DEFAULT_ROOT) {
+  const resolvedRoot = path.resolve(rootDir);
   const allFiles = ['ui-runtime.js', ...UI_CORE_PARTS];
-  const sig = allFiles
+  const sig = `${resolvedRoot}|${allFiles
     .map((rel) => {
-      const st = fs.statSync(path.join(rootDir, rel));
-      return `${Math.trunc(st.mtimeMs)}:${st.size}`;
+      const st = fs.statSync(path.join(resolvedRoot, rel));
+      return `${st.mtimeMs}:${st.size}`;
     })
-    .join('|');
+    .join('|')}`;
   if (cachedFactory && cachedSig === sig) return cachedFactory;
-  const assembled = assembleUiRuntimeSource(rootDir);
+  const assembled = assembleUiRuntimeSource(resolvedRoot);
   const mod = { exports: {} };
   const loader = vm.runInThisContext(`(function (module) {\n${assembled}\n})`, { filename: 'ui-runtime.js' });
   loader(mod);

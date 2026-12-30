@@ -238,7 +238,7 @@ function createCh1Compiler({
         const wrapperMin = minifySingleSource(rawSource);
         return `globalThis.__agCodexEffortSliderDisableAutoBoot=!0;if(typeof window!=="undefined")window.__agCodexEffortSliderDisableAutoBoot=!0;\n${upstreamMin}\n${wrapperMin}`;
       }
-    } else if (normName === 'src/runtime/third-party-guard.js' || normName === 'ui-runtime.js') {
+    } else if (normName === 'src/runtime/third-party-guard.js' || normName === 'ui-runtime.js' || normName === 'ripple-core.js') {
       prepped = preprocessPartToUnits(normName, prepped, rootDir)[0].src;
     }
     const singleOpts = CH1_NO_MEMBER_PROP_POOL_PARTS.has(normName) ? { allowMemberProps: false } : null;

@@ -30,7 +30,7 @@ const { listSelfFingerprintFiles, collectFilesStatTuples, matchesCachedStatTuple
 
 function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
   let _cdpSelfHashCache = { sig: '', hash: '' };
-  let _selfFilesDirCache = { compilerMtime: -1, channelsMtime: -1, files: null, pathSet: null, bundleFiles: null };
+  let _selfFilesDirCache = { compilerMtime: -1, channelsMtime: -1, files: null, bundleFiles: null };
   const _selfStatMemo = new Map();
   let _statEpochDepth = 0;
   let _bundleCacheRootCache = {
@@ -56,30 +56,28 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
       return _selfFilesDirCache.files;
     }
     const files = listSelfFingerprintFiles(rootDir);
-    const pathSet = new Set(files.map((f) => f.fullPath));
     if (!_statEpochDepth) _selfStatMemo.clear();
-    _selfFilesDirCache = { compilerMtime: cMtime, channelsMtime: chMtime, files, pathSet, bundleFiles: null };
+    _selfFilesDirCache = { compilerMtime: cMtime, channelsMtime: chMtime, files, bundleFiles: null };
     return files;
   }
 
   function statFileWithSelfMemo(fullPath, bypassMemo = false) {
-    const isSelf = Boolean(_selfFilesDirCache.pathSet && _selfFilesDirCache.pathSet.has(fullPath));
-    if (!bypassMemo && (_statEpochDepth > 0 || isSelf)) {
+    if (!bypassMemo && _statEpochDepth > 0) {
       const hit = _selfStatMemo.get(fullPath);
-      if (hit && (_statEpochDepth > 0 || Date.now() - hit.at <= 200)) {
+      if (hit) {
         if (hit.err) throw hit.err;
         return hit.stat;
       }
     }
     try {
       const stat = fs.statSync(fullPath);
-      if (_statEpochDepth > 0 || isSelf) {
-        _selfStatMemo.set(fullPath, { at: Date.now(), stat, err: null });
+      if (_statEpochDepth > 0) {
+        _selfStatMemo.set(fullPath, { stat, err: null });
       }
       return stat;
     } catch (err) {
-      if (_statEpochDepth > 0 || isSelf) {
-        _selfStatMemo.set(fullPath, { at: Date.now(), stat: null, err });
+      if (_statEpochDepth > 0) {
+        _selfStatMemo.set(fullPath, { stat: null, err });
       }
       throw err;
     }
@@ -121,6 +119,8 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     const files = [
       ...selfFiles,
       ...getCh1CssFiles(rootDir),
+      // host-bridge.js 直接内联进 Channel 1 basePrefix，纳入源指纹防止磁盘缓存与 _warmBaseCache 锁死旧桥接
+      { rel: 'src/runtime/host-bridge.js', fullPath: path.join(rootDir, 'src', 'runtime', 'host-bridge.js'), optional: true },
       // i18n-locales.js 活跃语言迷你切片会打入 Channel 1 bootCfg.__uiSlice，纳入源哈希确保缓存强一致
       { rel: 'i18n-locales.js', fullPath: path.join(rootDir, 'i18n-locales.js'), optional: true },
       { rel: 'src/runtime/i18n-tr-locale.js', fullPath: path.join(rootDir, 'src', 'runtime', 'i18n-tr-locale.js'), optional: true },
@@ -263,9 +263,11 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
         : typeof templates.normalizeLangIdNode === 'function'
           ? templates.normalizeLangIdNode(rawLang)
           : String(rawLang || 'en');
+    const pmAuto = typeof templates.resolvePerfModeAutoTag === 'function' ? templates.resolvePerfModeAutoTag(config) : 0;
     const effective = {
       ...(config && typeof config === 'object' ? config : {}),
       __resolvedLang: resolvedLang,
+      __pmAuto: pmAuto,
       binding: SETTING_BINDING,
       codeHash: '',
       __fromFile: true,
