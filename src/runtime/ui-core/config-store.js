@@ -336,27 +336,28 @@ const readNatI18n = () => {
     const s = trS(x);
     if (s && !N_EN.test(s)) return s;
   }
-  if (dNow() - natT < 5e3) return natV;
-  natT = dNow();
-  natV =
-    safe(() => {
-      const r = byId('root');
-      const hb = hostBr();
-      const c = hb?.getFiber
-        ? hb.getFiber(r, '__reactContainer$')
-        : r && r[O.keys(r).find((x) => x.startsWith('__reactContainer$'))];
-      const q = [c].filter(Boolean);
-      for (let i = 0; q.length && i < 120; i++) {
-        const f = q.shift();
-        const v = f?.memoizedProps?.value;
-        const z = v?.enabled === true && isA(v.supportedLocales) && trS(v.locale);
-        if (z) return z;
-        if (f?.child) q.push(f.child);
-        if (f?.sibling) q.push(f.sibling);
-      }
-      return '';
-    }) || '';
-  return natV;
+  if (dNow() - natT >= 5e3) {
+    natT = dNow();
+    natV =
+      safe(() => {
+        const r = byId('root');
+        const hb = hostBr();
+        const c = hb?.getFiber
+          ? hb.getFiber(r, '__reactContainer$')
+          : r && r[O.keys(r).find((x) => x.startsWith('__reactContainer$'))];
+        const q = [c].filter(Boolean);
+        for (let i = 0; q.length && i < 120; i++) {
+          const f = q.shift();
+          const v = f?.memoizedProps?.value;
+          const z = v?.enabled === true && isA(v.supportedLocales) && trS(v.locale);
+          if (z) return z;
+          if (f?.child) q.push(f.child);
+          if (f?.sibling) q.push(f.sibling);
+        }
+        return '';
+      }) || '';
+  }
+  return natV && !(cfg.hostLocalization === 'on' && N_EN.test(natV)) ? natV : '';
 };
 const getLang = () => {
   let raw = '';
