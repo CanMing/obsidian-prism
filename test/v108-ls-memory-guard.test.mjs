@@ -1700,8 +1700,15 @@ test('Adversarial review regressions: stop/auto-exit Map.size flush, v2.34 searc
     assert.equal(CJK_RE.test(errDump), false, `EN restore HOST_BUSY must not leak Chinese: ${errDump}`);
 
     // Three-platform installer --purge-data alignment for obsidian-prism-storage-guard-state.json
+    const installPluginPurgeSrc = [
+      'tools/install-plugin.cjs',
+      'src/platform/install-plugin/uninstall-flow.cjs',
+      'src/platform/install-manifest.cjs',
+    ]
+      .map((rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8'))
+      .join('\n');
     for (const [label, txt] of [
-      ['tools/install-plugin.cjs', fs.readFileSync(path.join(ROOT, 'tools/install-plugin.cjs'), 'utf8')],
+      ['tools/install-plugin.cjs + uninstall-flow.cjs', installPluginPurgeSrc],
       ['installer/setup/*.cs', readSetupCs()],
       ['installer/macos/Setup/main.swift', fs.readFileSync(path.join(ROOT, 'installer/macos/Setup/main.swift'), 'utf8')],
     ]) {
