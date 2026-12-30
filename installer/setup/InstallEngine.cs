@@ -63,11 +63,23 @@ namespace AgyClaudeStyle.Installer
                 try
                 {
                     File.Copy(chosen, tmpPath, true);
+                    CdpHelper.ClearReadOnlyAndHiddenAttributes(tmpPath);
+                    if (File.Exists(backupPath) && !IsReparsePoint(backupPath))
+                    {
+                        CdpHelper.ClearReadOnlyAndHiddenAttributes(backupPath);
+                    }
                     CdpHelper.AtomicReplaceFile(tmpPath, backupPath);
                 }
                 finally
                 {
-                    try { if (File.Exists(tmpPath) && !IsReparsePoint(tmpPath)) File.Delete(tmpPath); }
+                    try
+                    {
+                        if (File.Exists(tmpPath) && !IsReparsePoint(tmpPath))
+                        {
+                            CdpHelper.ClearReadOnlyAndHiddenAttributes(tmpPath);
+                            File.Delete(tmpPath);
+                        }
+                    }
                     catch (Exception cleanupEx) { DiagnosticLog.SwallowExpected("install.backup-config-tmp-cleanup", cleanupEx); }
                 }
             }

@@ -177,7 +177,7 @@ namespace AgyClaudeStyle.Installer
                     string overrideParent = Path.GetDirectoryName(overrideFile);
                     if (!string.IsNullOrEmpty(overrideParent) && Directory.Exists(overrideParent))
                     {
-                        AssertNoReparsePointChain(overrideParent, usageCacheStopRoot);
+                        AssertNoReparsePointChain(overrideParent, ResolveInstallChainStopRoot(overrideParent));
                         SafeDeleteFileNoReparsePoint(overrideFile);
                         SafeDeleteFileNoReparsePoint(overrideFile + ".wal.jsonl");
                     }

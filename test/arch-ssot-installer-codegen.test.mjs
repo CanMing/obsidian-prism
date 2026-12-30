@@ -519,6 +519,7 @@ test('Windows DiagnosticLog.SwallowExpected records bounded ring entries, stays 
         '    string homeDouble = home.Replace("\\\\", "\\\\\\\\");',
         '    string rawMsg = "Paths " + home.ToLowerInvariant() + "\\\\secret\\\\a.json " + homeSlash + "/b.json " + homeDouble + "\\\\\\\\c.json " +',
         '      "url=https://alice:topsecret@example.com/cb?token=tok123&sig=sig456#t=boot789 " +',
+        '      "git=https://ghp_passwordlessToken777@github.com/org/repo.git " +',
         '      "auth=Bearer secretBearer9999 key=sk-proj-secret1234567890\\r\\nFORGED_LINE";',
         '    DiagnosticLog.SwallowExpected("red\\r\\ntag", new InvalidOperationException(rawMsg));',
         '    var entries = DiagnosticLog.GetRecentEntries();',
@@ -558,11 +559,12 @@ test('Windows DiagnosticLog.SwallowExpected records bounded ring entries, stays 
     assert.equal(combined.toLowerCase().includes(realHome.toLowerCase()), false, 'DiagnosticLog must redact UserProfile in all path encodings');
     assert.equal(combined.includes(realHome.replace(/\\/g, '/')), false, 'DiagnosticLog must redact forward-slash UserProfile');
     assert.equal(combined.includes(realHome.replace(/\\/g, '\\\\')), false, 'DiagnosticLog must redact JSON-escaped UserProfile');
-    for (const secret of ['topsecret', 'tok123', 'sig456', 'boot789', 'secretBearer9999', 'sk-proj-secret1234567890']) {
+    for (const secret of ['topsecret', 'ghp_passwordlessToken777', 'tok123', 'sig456', 'boot789', 'secretBearer9999', 'sk-proj-secret1234567890']) {
       assert.equal(combined.includes(secret), false, `DiagnosticLog must redact secret: ${secret}`);
     }
     assert.match(redactRun.stdout, /ENTRY=.*<USER_HOME>\\secret\\a\.json <USER_HOME>\/b\.json <USER_HOME>\\\\c\.json/);
     assert.match(redactRun.stdout, /https:\/\/<REDACTED>@example\.com\/cb\?token=<REDACTED>&sig=<REDACTED>#<REDACTED>/);
+    assert.match(redactRun.stdout, /git=https:\/\/<REDACTED>@github\.com\/org\/repo\.git/);
     assert.match(redactRun.stdout, /Bearer <REDACTED>/);
     assert.match(redactRun.stdout, /HAS_NEWLINE=False/);
     assert.equal(redactRun.stderr.trim().split(/\r?\n/).length, 1, 'PRISM_DEBUG_INSTALLER stderr output must be single-line');

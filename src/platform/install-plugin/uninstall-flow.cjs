@@ -77,6 +77,7 @@ async function detachLiveCdpPages(targetDir, cdpPort) {
 function purgeHostAndSidecarData({ hostConfigDir, opts, purgedPaths }) {
   if (hostConfigDir) {
     try {
+      assertNoSymbolicLinkInChain(hostConfigDir, null, "host config directory");
       assertNotSymbolicLink(hostConfigDir, "host config directory");
       // PURGE_DATA_FILES (includes obsidian-prism-storage-guard-state.json)
       for (const name of im.PURGE_DATA_FILES) {
@@ -95,7 +96,7 @@ function purgeHostAndSidecarData({ hostConfigDir, opts, purgedPaths }) {
       const geminiRoot = path.dirname(path.resolve(hostConfigDir));
       const sidecarPluginDir = path.join(geminiRoot, "antigravity", "sidecar_data", "obsidian-prism");
       if (sidecarPluginDir && !isProtectedUserDataPath(sidecarPluginDir) && fs.existsSync(sidecarPluginDir)) {
-        assertNoSymbolicLinkInChain(sidecarPluginDir, geminiRoot, "sidecar_data/obsidian-prism directory");
+        assertNoSymbolicLinkInChain(sidecarPluginDir, null, "sidecar_data/obsidian-prism directory");
         const sidecarStat = assertNotSymbolicLink(sidecarPluginDir, "sidecar_data/obsidian-prism directory");
         if (sidecarStat && sidecarStat.isDirectory()) {
           for (const name of ["obsidian-prism-wallpaper.json", "obsidian-prism-we-props.json", ".bundle-cache.json"]) {
@@ -174,6 +175,7 @@ async function uninstallPlugin(opts = {}) {
   const legacyDir = getLegacyTempPluginDir(targetDir);
   if (legacyDir && !isProtectedUserDataPath(legacyDir)) {
     try {
+      assertNoSymbolicLinkInChain(legacyDir, null, "legacy plugin directory");
       const legStat = assertNotSymbolicLink(legacyDir, "legacy plugin directory");
       if (legStat && legStat.isDirectory()) {
         await stopExistingDaemonInDir(legacyDir, opts.daemonStopOpts);
@@ -238,6 +240,8 @@ async function uninstallPlugin(opts = {}) {
   if (!purgeData && hostConfigDir) {
     const targetCfg = path.join(targetDir, "config.json");
     try {
+      assertNoSymbolicLinkInChain(targetDir, null, "target directory");
+      assertNoSymbolicLinkInChain(hostConfigDir, null, "host config directory");
       const cfgStat = assertNotSymbolicLink(targetCfg, "config.json");
       if (cfgStat && cfgStat.isFile()) {
         const rawCfg = fs.readFileSync(targetCfg, "utf8");
@@ -254,13 +258,17 @@ async function uninstallPlugin(opts = {}) {
 
   syncHostPluginRegistry(hostConfigDir, false);
 
-  if (fs.existsSync(targetDir) && assertNotSymbolicLink(targetDir, "target directory")) {
-    if (!purgeData && repoSync.hasUserOwnedAssetsInDir(targetDir)) repoSync.removeManagedFilesKeepingUserAssets(targetDir);
-    else fs.rmSync(targetDir, { recursive: true, force: true });
+  if (fs.existsSync(targetDir)) {
+    assertNoSymbolicLinkInChain(targetDir, null, "target directory");
+    if (assertNotSymbolicLink(targetDir, "target directory")) {
+      if (!purgeData && repoSync.hasUserOwnedAssetsInDir(targetDir)) repoSync.removeManagedFilesKeepingUserAssets(targetDir);
+      else fs.rmSync(targetDir, { recursive: true, force: true });
+    }
   }
   let cleanedLegacyPluginDir = false;
   if (legacyDir && !isProtectedUserDataPath(legacyDir)) {
     try {
+      assertNoSymbolicLinkInChain(legacyDir, null, "legacy plugin directory");
       const legStat = assertNotSymbolicLink(legacyDir, "legacy plugin directory");
       if (legStat && legStat.isDirectory()) {
         fs.rmSync(legacyDir, { recursive: true, force: true });

@@ -190,6 +190,17 @@ namespace AgyClaudeStyle.Installer
             return false;
         }
 
+        private static bool IsValidGeminiRootDir(string dirPath)
+        {
+            if (string.IsNullOrEmpty(dirPath)) return false;
+            try
+            {
+                string norm = NormalizeDirPath(dirPath);
+                return string.Equals(Path.GetFileName(norm), ".gemini", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
         private static bool IsAllowedTelemetryOverrideDir(string candidate, string geminiRoot, out string matchedRoot)
         {
             matchedRoot = null;
@@ -223,7 +234,7 @@ namespace AgyClaudeStyle.Installer
                 if (string.IsNullOrEmpty(b)) return;
                 try { allowedRoots.Add(NormalizeDirPath(b)); } catch { }
             };
-            if (!string.IsNullOrEmpty(geminiRoot)) addBase(geminiRoot);
+            if (IsValidGeminiRootDir(geminiRoot)) addBase(geminiRoot);
             string userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (string.IsNullOrEmpty(userHome)) userHome = Environment.GetEnvironmentVariable("USERPROFILE");
             if (!string.IsNullOrEmpty(userHome)) addBase(Path.Combine(userHome, ".gemini"));
@@ -275,7 +286,7 @@ namespace AgyClaudeStyle.Installer
                 if (string.IsNullOrEmpty(b)) return;
                 try { allowedRoots.Add(NormalizeDirPath(b)); } catch { }
             };
-            if (!string.IsNullOrEmpty(geminiRoot)) addBase(geminiRoot);
+            if (IsValidGeminiRootDir(geminiRoot)) addBase(geminiRoot);
             string userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (string.IsNullOrEmpty(userHome)) userHome = Environment.GetEnvironmentVariable("USERPROFILE");
             if (!string.IsNullOrEmpty(userHome)) addBase(Path.Combine(userHome, ".gemini"));
@@ -332,7 +343,7 @@ namespace AgyClaudeStyle.Installer
                 try { allowedRoots.Add(NormalizeDirPath(b)); } catch { }
             };
             if (!string.IsNullOrEmpty(hostCfgDir)) addBase(hostCfgDir);
-            if (!string.IsNullOrEmpty(geminiRoot)) addBase(geminiRoot);
+            if (IsValidGeminiRootDir(geminiRoot)) addBase(geminiRoot);
             string userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (string.IsNullOrEmpty(userHome)) userHome = Environment.GetEnvironmentVariable("USERPROFILE");
             if (!string.IsNullOrEmpty(userHome)) addBase(Path.Combine(userHome, ".gemini"));

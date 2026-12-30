@@ -275,7 +275,9 @@ function resolveSafeUsageCacheOverridePath(hostConfigDir, explicitPath = null) {
   }
   if (isProtectedUserDataPath(resolved)) return null;
   const parentDir = path.dirname(resolved);
-  const geminiRoot = hostConfigDir ? path.dirname(path.resolve(hostConfigDir)) : null;
+  const rawGeminiRoot = hostConfigDir ? path.dirname(path.resolve(hostConfigDir)) : null;
+  const geminiRoot =
+    rawGeminiRoot && path.basename(rawGeminiRoot).toLowerCase() === ".gemini" ? rawGeminiRoot : null;
   const allowedRoots = [
     hostConfigDir ? path.resolve(hostConfigDir) : null,
     geminiRoot,
@@ -291,25 +293,11 @@ function resolveSafeUsageCacheOverridePath(hostConfigDir, explicitPath = null) {
     return parentNorm.startsWith(prefix);
   });
   if (!matchedRoot) return null;
-  let cur = parentDir;
-  const stopNorm = norm(matchedRoot);
-  let reachedStop = false;
-  for (let depth = 0; depth < 64; depth++) {
-    try {
-      const st = fs.lstatSync(cur);
-      if (st.isSymbolicLink()) return null;
-    } catch (err) {
-      if (err && err.code !== "ENOENT") return null;
-    }
-    if (norm(cur) === stopNorm) {
-      reachedStop = true;
-      break;
-    }
-    const up = path.dirname(cur);
-    if (!up || up === cur) break;
-    cur = up;
+  try {
+    assertNoSymbolicLinkInChain(parentDir, null, "usage cache directory");
+  } catch {
+    return null;
   }
-  if (!reachedStop) return null;
   return resolved;
 }
 
@@ -480,6 +468,7 @@ function syncHostPluginRegistry(configDir, enable) {
   if (!configDir) return false;
   const hostConfigPath = path.join(configDir, "config.json");
   try {
+    assertNoSymbolicLinkInChain(configDir, null, "host config directory");
     assertNotSymbolicLink(configDir, "host config directory");
     assertNotSymbolicLink(hostConfigPath, "host config.json");
     if (enable) {

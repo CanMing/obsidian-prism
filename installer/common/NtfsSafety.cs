@@ -454,7 +454,19 @@ namespace AgyClaudeStyle
                 ? rootNorm.TrimEnd('\\', '/') + Path.DirectorySeparatorChar
                 : null;
 
-            while (!string.IsNullOrEmpty(cur))
+            if (!string.IsNullOrEmpty(rootNorm) &&
+                !string.Equals(cur, rootNorm, StringComparison.OrdinalIgnoreCase) &&
+                !cur.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(InstallerI18n.TrFormat(
+                    "目标路径不在受信任的根目录边界内，已拒绝操作: {0}",
+                    "Target path is outside trusted root boundary; operation refused: {0}",
+                    cur
+                ));
+            }
+
+            bool reachedStop = string.IsNullOrEmpty(rootNorm);
+            for (int step = 0; step < 64 && !string.IsNullOrEmpty(cur); step++)
             {
                 uint tag;
                 if (IsUnsafeReparsePoint(cur, out tag) &&
@@ -467,17 +479,11 @@ namespace AgyClaudeStyle
                         cur
                     ));
                 }
-                if (!string.IsNullOrEmpty(rootNorm))
+                if (!string.IsNullOrEmpty(rootNorm) &&
+                    string.Equals(cur, rootNorm, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (string.Equals(cur, rootNorm, StringComparison.OrdinalIgnoreCase))
-                    {
-                        break;
-                    }
-                    if (!string.IsNullOrEmpty(rootPrefix) &&
-                        !cur.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
-                    {
-                        break;
-                    }
+                    reachedStop = true;
+                    break;
                 }
                 string parent = Path.GetDirectoryName(cur);
                 if (string.IsNullOrEmpty(parent) || string.Equals(parent, cur, StringComparison.OrdinalIgnoreCase))
@@ -485,6 +491,14 @@ namespace AgyClaudeStyle
                     break;
                 }
                 cur = NormalizeChainPath(parent);
+            }
+            if (!reachedStop)
+            {
+                throw new InvalidOperationException(InstallerI18n.TrFormat(
+                    "目录祖先链深度超限或未抵达安全根目录，已拒绝操作: {0}",
+                    "Directory ancestor chain exceeded depth or failed to reach stop root; operation refused: {0}",
+                    dirPath
+                ));
             }
         }
 

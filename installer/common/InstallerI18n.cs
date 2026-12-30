@@ -137,7 +137,7 @@ namespace AgyClaudeStyle
         private static int _count = 0;
 
         private static readonly Regex UrlUserInfoRegex = new Regex(
-            @"(https?|wss?|plugin)://[^\s/@""'<>]+:[^\s/@""'<>]+@",
+            @"(https?|wss?|plugin)://[^\s/@""'<>]+@",
             RegexOptions.IgnoreCase | RegexOptions.Compiled
         );
 
