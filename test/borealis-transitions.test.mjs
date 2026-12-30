@@ -4,17 +4,18 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
+import { readBorealisSource } from './helpers/read-borealis-sources.mjs';
 const BOREALIS_SRC_DIR = process.env.PRISM_BOREALIS_SRC_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../prism-borealis-console/prism-dlc');
 const HAS_BOREALIS_SRC = existsSync(path.join(BOREALIS_SRC_DIR, 'borealis-client.js'));
 if (process.env.PRISM_BOREALIS_SRC_DIR) {
   assert.ok(HAS_BOREALIS_SRC, 'PRISM_BOREALIS_SRC_DIR must point to the Borealis prism-dlc sources');
 }
 const bUrl = (rel) => path.join(BOREALIS_SRC_DIR, ...rel.split('/'));
+const readB = (rel) => readBorealisSource(BOREALIS_SRC_DIR, rel);
 import { runInNewContext } from 'node:vm';
 
 function load(name, window) {
-  const file = bUrl('borealis-' + name + '.js');
-  runInNewContext(readFileSync(file, 'utf8'), { window, document: window.document });
+  runInNewContext(readB('borealis-' + name + '.js'), { window, document: window.document });
   return window.__agPrismBorealisModules;
 }
 
@@ -343,7 +344,7 @@ test('Pending route scans wait through sidebar drag, navigation, and a theme rev
       createIconKitController: () => ({ sync: (_polarity, scope) => scopes.push(scope) }),
     },
   };
-  const source = readFileSync(bUrl('borealis-client.js'), 'utf8');
+  const source = readB('borealis-client.js');
   runInNewContext(source, { window: win, Date: class extends Date { static now() { return clock; } } });
   const api = win.__agPrismThemePack;
   api.init({ themeOverride: 'dark' });
@@ -669,7 +670,7 @@ test('Closed Home panels keep quota data live without measuring or rebuilding th
 });
 
 test('Borealis win-blur pauses animations without animation:none or hiding ambient host', { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, () => {
-  const readCss = (name) => readFileSync(bUrl(`borealis-styles-${name}.css`), 'utf8');
+  const readCss = (name) => readB(`borealis-styles-${name}.css`);
   for (const name of ['host-native', 'living', 'workspace', 'islands', 'prism-addons']) {
     const css = readCss(name);
     for (const block of css.match(/[^}]*win-blur="1"[^}]*\{[^}]*\}/g) || []) {
@@ -685,13 +686,13 @@ test('Borealis win-blur pauses animations without animation:none or hiding ambie
 });
 
 test('Borealis 2.42.0 Settings h2 icon recovery, Helium/no-4 model recognition, and Home CSS disabled toggle', { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, () => {
-  const iconKitSrc = readFileSync(bUrl('borealis-icon-kit.js'), 'utf8');
+  const iconKitSrc = readB('borealis-icon-kit.js');
   assert.match(iconKitSrc, /projects\?\|workspaces\?/i, 'underH2 must scope exclusion to Projects/Workspaces headings');
   assert.match(iconKitSrc, /import:\s*'download'/, 'icon-kit must map 2.42.0 Import entry to download glyph');
 
-  const pickerSrc = readFileSync(bUrl('borealis-model-picker.js'), 'utf8');
-  const fiberSrc = readFileSync(bUrl('borealis-model-fiber.js'), 'utf8');
-  const popoversSrc = readFileSync(bUrl('borealis-home-popovers.js'), 'utf8');
+  const pickerSrc = readB('borealis-model-picker.js');
+  const fiberSrc = readB('borealis-model-fiber.js');
+  const popoversSrc = readB('borealis-home-popovers.js');
   assert.match(pickerSrc, /Gemini\\s\+\(\?:4\\s\+\)\?/, 'model-picker must support 2.42.0 stripped-4 Gemini names');
   assert.match(fiberSrc, /helium/i, 'model-fiber must recognize Gemini Helium');
   assert.match(popoversSrc, /helium/i, 'home-popovers quota matcher must recognize Gemini Helium');
@@ -741,7 +742,7 @@ test('Phase 2 Blink invalidation purge & 4-sheet on-demand CSS split', { skip: !
     'home', 'islands', 'prism-addons', 'motion', 'living',
   ];
   for (const name of cssFiles) {
-    const css = readFileSync(bUrl(`borealis-styles-${name}.css`), 'utf8');
+    const css = readB(`borealis-styles-${name}.css`);
     assert.equal(css.includes('ag-th-sw'), false, `${name}.css must not reintroduce ag-th-sw`);
     assert.equal(
       /\[data-ag-borealis-sidebar-collapsed="1"\]|\[data-ag-cs-sidebar-collapsed="1"\]/.test(css),
@@ -754,7 +755,7 @@ test('Phase 2 Blink invalidation purge & 4-sheet on-demand CSS split', { skip: !
       `${name}.css must not put >:first-child under root win-blur`,
     );
   }
-  const sbCss = readFileSync(bUrl('borealis-styles-sidebar.css'), 'utf8');
+  const sbCss = readB('borealis-styles-sidebar.css');
   assert.equal(
     /&\[data-ag-borealis-home-active="1"\]:not\(#_\)\{--sh:/.test(sbCss),
     false,
@@ -815,8 +816,8 @@ test('Phase 2 Blink invalidation purge & 4-sheet on-demand CSS split', { skip: !
 });
 
 test('Phase 2 sidebar spinner unstick: stale data-ag-cs-row-running never locks thinking without spinner', { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, () => {
-  const iconsSrc = readFileSync(bUrl('borealis-icons-status.js'), 'utf8');
-  const clientSrc = readFileSync(bUrl('borealis-client.js'), 'utf8');
+  const iconsSrc = readB('borealis-icons-status.js');
+  const clientSrc = readB('borealis-client.js');
   const rtSrc = readUiRuntimeSource();
   assert.match(iconsSrc, /else if\s*\(\s*lDirty\s*\)/, 'lObs must flush syncStatuses even on pure child removal');
   assert.equal(/if\s*\(\s*g1\(row,\s*ROW_RUN\)\s*\|\|\s*!!spEl\s*\)/.test(iconsSrc), false, 'stale ROW_RUN alone must not lock thinking');
@@ -825,13 +826,13 @@ test('Phase 2 sidebar spinner unstick: stale data-ag-cs-row-running never locks 
 });
 
 test('Phase 3 regression locks: set-style excludes hidden QS popover, swarm pill is-boot, local vt-freeze, deferred titlebar, and Home title flip', { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, () => {
-  const routerSrc = readFileSync(bUrl('borealis-bus-router.js'), 'utf8');
-  const wsCss = readFileSync(bUrl('borealis-styles-workspace.css'), 'utf8');
-  const sbCss = readFileSync(bUrl('borealis-styles-sidebar.css'), 'utf8');
+  const routerSrc = readB('borealis-bus-router.js');
+  const wsCss = readB('borealis-styles-workspace.css');
+  const sbCss = readB('borealis-styles-sidebar.css');
   const ttSrc = readFileSync(new URL('../src/runtime/theme-toggle.js', import.meta.url), 'utf8');
   const rtSrc = readUiRuntimeSource();
-  const livingSrc = readFileSync(bUrl('borealis-home-living.js'), 'utf8');
-  const homeCss = readFileSync(bUrl('borealis-styles-home.css'), 'utf8');
+  const livingSrc = readB('borealis-home-living.js');
+  const homeCss = readB('borealis-styles-home.css');
 
   assert.match(routerSrc, /:not\(#ag-br-qs-popover/, 'SET_LIVE_SEL must exclude always-mounted hidden #ag-br-qs-popover');
   assert.match(wsCss, /\.ag-br-swarm-pill\{[^}]*&\.is-boot\{animation:ag-br-swarm-in/, 'ag-br-swarm-in must only run on .is-boot');
@@ -1034,9 +1035,9 @@ test('Ambient stage dynamically unbinds/rebinds listeners across tiers and attac
 });
 
 test('Motion tier subtle aligns to standard across home-popovers and workspace-fx, and session-masthead re-observes un-exempted turns', { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, () => {
-  const popSrc = readFileSync(bUrl('borealis-home-popovers.js'), 'utf8');
-  const fxSrc = readFileSync(bUrl('borealis-workspace-fx.js'), 'utf8');
-  const clientSrc = readFileSync(bUrl('borealis-client.js'), 'utf8');
+  const popSrc = readB('borealis-home-popovers.js');
+  const fxSrc = readB('borealis-workspace-fx.js');
+  const clientSrc = readB('borealis-client.js');
   const hweSrc = readFileSync(new URL('../host-workbench-enhancer.js', import.meta.url), 'utf8');
   const sugSrc = readFileSync(new URL('../vendor/prompt-suggester/suggester-client.js', import.meta.url), 'utf8');
   const peSrc = readFileSync(new URL('../vendor/prompt-enhancer/prompt-enhancer-panel.js', import.meta.url), 'utf8');
@@ -1388,7 +1389,7 @@ test('R3 locks: theme-toggle Borealis VT freeze/resume/aRv ownership, pop-style 
   mh.destroy();
 
   // 5) icons-status sLc caches RAIL_HDR querySelectorAll & supports scrollLight sync
-  const isSrc = readFileSync(bUrl('borealis-icons-status.js'), 'utf8');
+  const isSrc = readB('borealis-icons-status.js');
   assert.match(isSrc, /if\(k===lcK&&sb===lcSb&&tm===lcTm\)/);
   assert.match(isSrc, /if\(\(ovO\|\|sbL\)&&!chg&&!lDirty&&!pDirty/);
 
@@ -1418,7 +1419,7 @@ test('R3 locks: theme-toggle Borealis VT freeze/resume/aRv ownership, pop-style 
 });
 
 test('Ambient stage pairs OAuth-style on-demand 2D capsule field with 100% opaque Pixel tonal dual-hill fluid', { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, () => {
-  const livCss = readFileSync(bUrl('borealis-styles-living.css'), 'utf8');
+  const livCss = readB('borealis-styles-living.css');
   assert.equal(/ag-br-ambient-dots-layer|ag-br-ambient-glow-layer|ag-br-ambient-glow-dots/.test(livCss), false, 'legacy static dot/glow layers must be removed');
   assert.match(livCss, /\.ag-br-ambient-dots-canvas\{[^}]*z-index:1;width:100%;height:100%;display:block;pointer-events:none/, 'on-demand 2D capsule canvas must sit at z-index:1 under solid hills');
   assert.equal(/ag-br-lv-wave-back|ag-br-lv-wave-front/.test(livCss), false, 'linear 200% sliding wave keyframes must be removed');
@@ -1520,7 +1521,7 @@ test('Ambient stage pairs OAuth-style on-demand 2D capsule field with 100% opaqu
   assert.ok(idleY >= 56 && idleY <= 74, `idle back Pixel hill must stay low-lying (~38px from bottom of 104), got avgY=${idleY}`);
 
   // Flush initial far-field static draw (must paint batched far dots and immediately park at 0fps)
-  const ambSrc = readFileSync(bUrl('borealis-ambient-stage.js'), 'utf8');
+  const ambSrc = readB('borealis-ambient-stage.js');
   assert.equal(/DOT_SLEEP_MS|DOT_FPS_MS|\brLag\b|DOT_TAU_RING/.test(ambSrc), false, 'must remove legacy throttle, sleep wipe, and ring lag');
   assert.match(ambSrc, /DOT_R_FAR = 360/);
   assert.match(ambSrc, /DOT_PARALLAX = 0\.25/);
@@ -1708,7 +1709,7 @@ test('Completion badges read real per-turn generatorModel from Fiber steps, neve
       userProfile: { getCachedStore: () => ({ getState: () => ({ userStatus: { cascadeModelConfigData: { clientModelConfigs: catalog } } }) }) },
     },
   };
-  runInNewContext(readFileSync(bUrl('borealis-conversation-fx.js'), 'utf8'), { window: win, globalThis: win, document: doc, Map, Set, WeakMap, WeakSet, Array, Object, String, Boolean, Number, Math, RegExp, Date, JSON });
+  runInNewContext(readB('borealis-conversation-fx.js'), { window: win, globalThis: win, document: doc, Map, Set, WeakMap, WeakSet, Array, Object, String, Boolean, Number, Math, RegExp, Date, JSON });
   const ctrl = win.__agPrismBorealisModules.createConversationFxController(doc);
   ctrl.sync('dark', false);
   assert.equal([...timers.values()].filter(t => t.ms === 260).length, 1, 'one cleanup for all badges mounted in the same sync');
@@ -1743,8 +1744,8 @@ test('Completion badges read real per-turn generatorModel from Fiber steps, neve
 });
 
 test('Home .agy-home and sidebar [data-bh-cl] forbid contain:layout/paint/strict/content to prevent fixed-overlay drift', { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, () => {
-  const homeCss = readFileSync(bUrl('borealis-styles-home.css'), 'utf8');
-  const sbCss = readFileSync(bUrl('borealis-styles-sidebar.css'), 'utf8');
+  const homeCss = readB('borealis-styles-home.css');
+  const sbCss = readB('borealis-styles-sidebar.css');
   const homeRules = [...homeCss.matchAll(/&\s*\.agy-home\{[^}]*\}/g)].map((m) => m[0]);
   const sbRules = [...sbCss.matchAll(/\[data-bh-cl\]\{[^}]*\}/g)].map((m) => m[0]);
   assert.ok(homeRules.some((r) => r.includes('contain:style')), '.agy-home must use contain:style');
@@ -1770,7 +1771,7 @@ test('Borealis HOT_HOST_MAP anchors use React-immune data-bh-* attributes with z
     assert.equal(/\.bh-[a-z0-9-]+/i.test(cleanJs), false, `${file} must not reference legacy .bh-* class selectors`);
     assert.equal(/classList(?:\s*\?\.)?\s*\.\s*(?:add|remove|toggle|contains)(?:\s*\?\.)?\s*\(\s*['"]bh-/i.test(cleanJs), false, `${file} must not mutate/read legacy bh-* classes`);
   }
-  const brSrc = readFileSync(bUrl('borealis-bus-router.js'), 'utf8');
+  const brSrc = readB('borealis-bus-router.js');
   const brClean = brSrc.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
   assert.equal(/classList(?:\s*\?\.)?\s*\.\s*add(?:\s*\?\.)?\s*\(/i.test(brClean), false, 'borealis-bus-router.js must never inject bh-* classes via classList.add');
 
