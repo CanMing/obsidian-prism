@@ -1553,6 +1553,13 @@ if (ak.length !== bk.length) return false;
 for (var i = 0; i < ak.length; i++) if (a[ak[i]] !== b[ak[i]]) return false;
 return true;
 }
+function _mergeLatestEffMem(w, m1, m2, dirtySet) {
+var s = resolveStorage(w), hasLs = false;
+if (s) { try { hasLs = Boolean(s.getItem(EFFORT_MEMORY_KEY)); } catch {} }
+var latest = _loadEffMem(w);
+latest.models.forEach((v, k) => { if (hasLs || !dirtySet?.has(k)) m1.set(k, v); });
+latest.orch.forEach((v, k) => { if (hasLs || !dirtySet?.has("orch:" + k)) m2.set(k, v); });
+}
 function _flushCfgEffMem(w, m1, m2, cfgRef) {
 if (!cfgRef) return;
 cfgRef.p = false;
@@ -1613,25 +1620,28 @@ if (!doc?.body) return { stop: () => {}, rescan: () => {}, setRememberEffort: ()
 if (!memOnly) installStyles(doc);
 var rememberEffort = memOnly ? true : opts.rememberEffort !== false;
 var _loadedMem = rememberEffort ? _loadEffMem(win, opts.effortMemoryMap) : { models: new Map(), orch: new Map() };
-var _effMap = _loadedMem.models, _orchEffMap = _loadedMem.orch, _lastHostEff = new Map();
+var _effMap = _loadedMem.models, _orchEffMap = _loadedMem.orch, _lastHostEff = new Map(), _dirtyEff = new Set();
 var _cfgMemRef = { j: JSON.stringify(_toFlatEffMem(_effMap, _orchEffMap)), h: Boolean(_readLiveCfgEffMem(win)), p: false };
 var _curEffMap = () => (rememberEffort ? _effMap : null);
 var _isPanelOpen = () => Boolean(findAntigravityPanel(doc) || doc?.documentElement?.getAttribute?.("data-ag-pp-open") === "1");
 var _flushEffMem = () => {
-var hbFlushed = false;
-try { hbFlushed = Boolean((win?.__agPeriodicHostBridge || globalThis?.__agPeriodicHostBridge)?.flushPendingEffortMemory?.(win, doc)); } catch {}
-if (hbFlushed) {
-var synced = _loadEffMem(win);
-synced.models.forEach((v, k) => _effMap.set(k, v));
-synced.orch.forEach((v, k) => _orchEffMap.set(k, v));
-}
-if (_cfgMemRef.p) _flushCfgEffMem(win, _effMap, _orchEffMap, _cfgMemRef);
+try { (win?.__agPeriodicHostBridge || globalThis?.__agPeriodicHostBridge)?.flushPendingEffortMemory?.(win, doc); } catch {}
+_mergeLatestEffMem(win, _effMap, _orchEffMap, _dirtyEff);
+if (_cfgMemRef.p) { _flushCfgEffMem(win, _effMap, _orchEffMap, _cfgMemRef); _dirtyEff.clear(); }
 };
-var _recEff = (m, b, e) => { if (!rememberEffort || !b || !e || !_EFF_V[e] || m.get(b) === e) return; m.delete(b); m.set(b, e); _saveEffMem(win, _effMap, _orchEffMap, _cfgMemRef, _isPanelOpen()); };
+var _recEff = (m, b, e) => {
+if (!rememberEffort || !b || !e || !_EFF_V[e]) return;
+_mergeLatestEffMem(win, _effMap, _orchEffMap, _dirtyEff);
+if (m.get(b) === e) return;
+m.delete(b); m.set(b, e);
+var defer = _isPanelOpen();
+if (defer) _dirtyEff.add((m === _orchEffMap ? "orch:" : "") + b); else _dirtyEff.clear();
+_saveEffMem(win, _effMap, _orchEffMap, _cfgMemRef, defer);
+};
 var _syncHostEff = (isO, b, e, m) => {
 if (!rememberEffort || !b || !e || !_EFF_V[e]) return;
 var sk = (isO ? "orch:" : "") + b;
-if (!_lastHostEff.has(sk)) { _lastHostEff.set(sk, e); if (!m.has(b)) _recEff(m, b, e); return; }
+if (!_lastHostEff.has(sk)) { _mergeLatestEffMem(win, _effMap, _orchEffMap, _dirtyEff); _lastHostEff.set(sk, e); if (!m.has(b)) _recEff(m, b, e); return; }
 if (_lastHostEff.get(sk) !== e) { _lastHostEff.set(sk, e); _recEff(m, b, e); }
 };
 var lk = null, qM = typeof queueMicrotask === "function" ? queueMicrotask : (fn) => Promise.resolve().then(fn);
@@ -2435,6 +2445,7 @@ if ((didMount || !wasOt) && activeSection && panel.getAttribute(_A_OT) === "true
       } else {
         _effMap.clear();
         _orchEffMap.clear();
+        _dirtyEff.clear();
         _cfgMemRef.j = "{}";
       }
       scan();

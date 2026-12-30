@@ -1418,3 +1418,82 @@ test('Blind-review [P1-10] & [P2-4]: live __agPrism effortMemoryMap overrides ba
   obsPanel.stop();
   env.bus.dispose(env.doc, env.win);
 });
+
+test('Blind-review [R2-P1-1]: Effort Slider and Periodic Picker cross-module writes merge latest effortMemoryMap without clobbering other models', () => {
+  const env = createV238Env();
+  const neonLow = { label: 'Gemini 4 Neon (Low)', value: 1530, modelId: 'gemini-4-neon-low' };
+  const neonMed = { label: 'Gemini 4 Neon (Medium)', value: 1531, modelId: 'gemini-4-neon-medium' };
+  const neonHigh = { label: 'Gemini 4 Neon (High)', value: 1532, modelId: 'gemini-4-neon-high' };
+  const carbonLow = { label: 'Gemini 4 Carbon (Low)', value: 1540, modelId: 'gemini-4-carbon-low' };
+  const carbonXHigh = { label: 'Gemini 4 Carbon (Extra High)', value: 1545, modelId: 'gemini-4-carbon-xhigh' };
+  const effortIndex = new Map([
+    ['gemini-4-neon', new Map([['low', neonLow], ['medium', neonMed], ['high', neonHigh]])],
+    ['gemini-4-carbon', new Map([['low', carbonLow], ['xhigh', carbonXHigh]])],
+  ]);
+  const ctxVal = {
+    effortIndex,
+    modelOptions: [neonLow, neonMed, neonHigh, carbonLow, carbonXHigh],
+    selectedModel: neonMed,
+    setSelectedModel(opt) { ctxVal.selectedModel = opt; },
+    groups: [],
+  };
+  const trig = env.makeEl('button', { attrs: { 'data-testid': 'model-selector-trigger' } });
+  trig.textContent = neonMed.label;
+  trig['__reactFiber$1'] = { memoizedProps: { value: ctxVal }, return: null };
+  env.body.appendChild(trig);
+
+  const liveCfg = { effortMemoryMap: { 'Gemini 4 Neon': 'medium' } };
+  const savedPatches = [];
+  env.win.__agPrism = {
+    getState: () => ({ cfg: liveCfg }),
+    saveSettingsBatch(patch) {
+      savedPatches.push(patch);
+      if (patch?.effortMemoryMap) liveCfg.effortMemoryMap = { ...patch.effortMemoryMap };
+    },
+  };
+  env.win.__agPeriodicHostBridge = hostBridge;
+
+  // 1) Initialize Effort Slider observer (loads Neon=medium)
+  const obs = upstreamLib.installEffortMemoryGuard({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+    rememberEffort: true,
+    effortMemoryMap: {},
+  });
+  assert.equal(obs.getMemory().models['Gemini 4 Neon'], 'medium');
+
+  // 2) Periodic Picker writes Carbon=xhigh directly via hostBridge while Effort Slider stays mounted
+  assert.equal(hostBridge.writeSharedEffortMemory(env.win, env.doc, 'Gemini 4 Carbon (High)', 'xhigh', false), true);
+  assert.equal(liveCfg.effortMemoryMap['Gemini 4 Carbon'], 'xhigh');
+
+  // 3) Host switches Neon from Medium -> High via Effort Slider (_syncHostEff -> _recEff)
+  ctxVal.selectedModel = neonHigh;
+  trig.textContent = neonHigh.label;
+  obs.rescan();
+
+  const storedAfterNeon = JSON.parse(env.win.localStorage.getItem('ag.prism.effortMemory.v1') || '{}');
+  assert.equal(storedAfterNeon.models?.['Gemini 4 Neon'], 'high', 'Effort Slider must persist edited model B (Neon=high)');
+  assert.equal(storedAfterNeon.models?.['Gemini 4 Carbon'], 'xhigh', 'Effort Slider write must NEVER clobber Periodic Picker model A (Carbon=xhigh) in localStorage');
+  assert.equal(liveCfg.effortMemoryMap['Gemini 4 Neon'], 'high', 'saveSettingsBatch must persist Neon=high');
+  assert.equal(liveCfg.effortMemoryMap['Gemini 4 Carbon'], 'xhigh', 'saveSettingsBatch must preserve Periodic Picker Carbon=xhigh');
+
+  // 4) First sight of Carbon in _syncHostEff with host label Low must NOT overwrite Periodic Picker Carbon=xhigh
+  ctxVal.selectedModel = carbonLow;
+  trig.textContent = carbonLow.label;
+  obs.rescan();
+  assert.equal(liveCfg.effortMemoryMap['Gemini 4 Carbon'], 'xhigh', 'First-seen _syncHostEff must merge latest memory before seeding default');
+
+  // 5) Reverse deferred flush: Periodic Picker defers Carbon=ultra while open, Effort Slider edits Neon=low, then Periodic Picker flushes -> BOTH survive
+  env.doc.documentElement.setAttribute('data-ag-pp-open', '1');
+  assert.equal(hostBridge.writeSharedEffortMemory(env.win, env.doc, 'Gemini 4 Carbon (High)', 'ultra', false), true);
+  ctxVal.selectedModel = neonLow;
+  trig.textContent = neonLow.label;
+  obs.rescan();
+  hostBridge.setOpenTooltipSuppression(env.doc, false);
+  assert.equal(liveCfg.effortMemoryMap['Gemini 4 Carbon'], 'ultra', 'Deferred hostBridge flush must persist Carbon=ultra');
+  assert.equal(liveCfg.effortMemoryMap['Gemini 4 Neon'], 'low', 'Deferred hostBridge flush must preserve Effort Slider Neon=low');
+
+  obs.stop();
+  env.bus.dispose(env.doc, env.win);
+});
