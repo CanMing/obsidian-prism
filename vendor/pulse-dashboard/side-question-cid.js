@@ -24,6 +24,9 @@
   const TAB_ATTR = 'data-tab-id';
   const STORE_CACHE_KEY = '__agPrismSqStoreRef';
 
+  const SUBAGENT_TESTID_RE = /^(?:subagent-|swarm-(?:tab-|worker-|panel$))/i;
+  const SUBAGENT_CONTAINER_SEL =
+    '[data-testid^="subagent-"],[data-testid^="swarm-tab-"],[data-testid^="swarm-worker-"],[data-testid="swarm-panel"],[data-subagent-id],[data-swarm-worker-id]';
   const SIDE_PANEL_PARTS =
     'panel,conversation,tab-conversation,tab-content,tab-composer'.split(',').map((k) => testIdSel(`side-question-${k}`)) +
     ',' +
@@ -31,8 +34,9 @@
     ',' +
     'conversation,content,composer'.split(',').map((k) => testIdSel(`swarm-tab-${k}`)) +
     ',' +
-    SIDE_BODY_SEL;
+    `${testIdSel('swarm-panel')},[data-subagent-id],[data-swarm-worker-id],${SIDE_BODY_SEL}`;
   const SIDE_CONTAINER_SEL = `${SIDE_PANEL_PARTS},[data-side-panel-focus-scope="true"]`;
+  const SIDE_CHROME_SEL = `${SIDE_PANEL_SEL},${SIDE_BODY_SEL},[data-side-panel-focus-scope="true"],${AUX_SPLIT_SEL}`;
   const FLOATING_COMPOSER_SEL = `${testIdSel('aux-pane-floating-composer')},.agy-floating-composer-pill`;
   const CASCADE_ATTR_SEL = `[${CASCADE_ATTR}]`;
 
@@ -50,16 +54,30 @@
     !!(el?.classList?.contains?.(className) || ` ${el?.className || ''} `.includes(` ${className} `));
   const getSpeedCard = (win) => win?.__agCsTelemetrySpeedCard || globalScope?.__agCsTelemetrySpeedCard || speedCardDep;
 
+  const isSubagentContainer = (el) => {
+    if (!el) return false;
+    const tid = getAttr(el, 'data-testid');
+    return Boolean((tid && SUBAGENT_TESTID_RE.test(tid)) || el.hasAttribute?.('data-subagent-id') || el.hasAttribute?.('data-swarm-worker-id'));
+  };
+  const findSubagentAncestor = (node) => {
+    const direct = closestEl(node, SUBAGENT_CONTAINER_SEL);
+    if (isSubagentContainer(direct)) return direct;
+    for (let cur = node, depth = 0; cur && depth < 128; cur = cur.parentElement, depth += 1) {
+      if (isSubagentContainer(cur)) return cur;
+    }
+    return null;
+  };
+  const findSideContainer = (node) => closestEl(node, SIDE_CONTAINER_SEL) || findSubagentAncestor(node);
   const isFloatingMainComposer = (node) => {
     try {
-      return !!(node && closestEl(node, FLOATING_COMPOSER_SEL) && !closestEl(node, SIDE_PANEL_PARTS));
+      return !!(node && closestEl(node, FLOATING_COMPOSER_SEL) && !closestEl(node, SIDE_PANEL_PARTS) && !findSubagentAncestor(node));
     } catch {
       return false;
     }
   };
   const isSidePanelNode = (node) => {
     try {
-      return !!node && !isFloatingMainComposer(node) && !!closestEl(node, SIDE_CONTAINER_SEL);
+      return !!node && !isFloatingMainComposer(node) && !!findSideContainer(node);
     } catch {
       return false;
     }
@@ -159,7 +177,7 @@
     return store || null;
   };
 
-  const resolveMainCascadeId = (node, win, doc, injectedState, paneSelector = '[data-tiling-pane]') => {
+  const resolveMainCascadeIdInternal = (node, win, doc, injectedState, paneSelector = '[data-tiling-pane]') => {
     const [resolvedDoc, resolvedWin] = resolveDocAndWin(node, win, doc);
     if (!resolvedDoc && !resolvedWin) return null;
 
@@ -209,7 +227,7 @@
 
   const resolveSideCascadeIdInternal = (node, win, doc) => {
     if (!node || isFloatingMainComposer(node)) return;
-    const container = closestEl(node, SIDE_CONTAINER_SEL);
+    const container = findSideContainer(node);
     if (!container) return;
 
     const [resolvedDoc, resolvedWin] = resolveDocAndWin(node, win, doc);
@@ -234,42 +252,52 @@
     const scopedDomHit =
       directAncestorHit ||
       ((tabContentEl || sidePanelEl || bodyEl) &&
-        queryAll(tabContentEl || sidePanelEl || bodyEl, CASCADE_ATTR_SEL).map(readSideDomCid).find(Boolean));
+        queryAll(tabContentEl || sidePanelEl || bodyEl, CASCADE_ATTR_SEL).map(readSideDomCid).find(Boolean)) ||
+      asValidGuid(getAttr(container, 'data-subagent-id') || getAttr(container, 'data-swarm-worker-id'));
     if (scopedDomHit) return scopedDomHit;
 
-    // Walk bounded React Fiber ancestors inside the side-panel boundary
+    // Walk bounded React Fiber ancestors inside the side-panel / subagent boundary
     let cachedMainCid;
-    const startFiber = getReactFiber(sidePanelEl) || getReactFiber(tabContentEl) || getReactFiber(container);
-    for (let fiber = startFiber, step = 0; fiber && step < 48; fiber = fiber.return, step += 1) {
-      const domNode = fiber.stateNode?.nodeType === 1 ? fiber.stateNode : null;
-      if (domNode && (domNode.matches?.(AUX_SPLIT_SEL) || (domNode !== bodyEl && !bodyEl.contains?.(domNode)))) {
-        break;
-      }
-      const foundStore = findStoreOnFiber(fiber);
-      if (foundStore) cacheStoreRef(resolvedWin, foundStore);
-
-      for (const props of [fiber.memoizedProps, fiber.pendingProps]) {
-        const sqView =
-          props?.sideQuestionView ||
-          props?.content?.sideQuestionView ||
-          props?.subagentView ||
-          props?.content?.subagentView ||
-          props?.swarmView ||
-          props?.content?.swarmView ||
-          props?.workerView ||
-          props?.content?.workerView;
-        const explicitCid = asValidGuid(sqView?.cascadeId || props?.subagentId || props?.childConversationId);
-        if (explicitCid) return explicitCid;
-
-        const propCid = asValidGuid(props?.cascadeId);
-        if (propCid) {
-          cachedMainCid ??= resolveMainCascadeId(container, resolvedWin, resolvedDoc, null, `[data-tiling-pane],${AUX_SPLIT_SEL}`) || '';
-          const parentCid = asValidGuid(props?.parentCascadeId || props?.parentConversationId) || cachedMainCid;
-          if (parentCid && parentCid.toLowerCase() !== propCid.toLowerCase()) return propCid;
+    const seenFibers = new WeakSet();
+    const fiberSeeds = [node, node?.parentElement, sidePanelEl, tabContentEl, container];
+    for (const seedEl of fiberSeeds) {
+      if (!seedEl || (seedEl !== bodyEl && !bodyEl.contains?.(seedEl))) continue;
+      for (let fiber = getReactFiber(seedEl), step = 0; fiber && step < 48; fiber = fiber.return, step += 1) {
+        if (seenFibers.has(fiber)) break;
+        seenFibers.add(fiber);
+        const domNode = fiber.stateNode?.nodeType === 1 ? fiber.stateNode : null;
+        if (domNode && (domNode.matches?.(AUX_SPLIT_SEL) || (domNode !== bodyEl && !bodyEl.contains?.(domNode)))) {
+          break;
         }
+        const foundStore = findStoreOnFiber(fiber);
+        if (foundStore) cacheStoreRef(resolvedWin, foundStore);
+
+        for (const props of [fiber.memoizedProps, fiber.pendingProps]) {
+          const sqView =
+            props?.sideQuestionView ||
+            props?.content?.sideQuestionView ||
+            props?.subagentView ||
+            props?.content?.subagentView ||
+            props?.swarmView ||
+            props?.content?.swarmView ||
+            props?.workerView ||
+            props?.content?.workerView;
+          const explicitCid = asValidGuid(sqView?.cascadeId || props?.subagentId || props?.childConversationId);
+          if (explicitCid) return explicitCid;
+
+          const propCid = asValidGuid(props?.cascadeId);
+          if (propCid) {
+            cachedMainCid ??= resolveMainCascadeIdInternal(container, resolvedWin, resolvedDoc, null, `[data-tiling-pane],${AUX_SPLIT_SEL}`) || '';
+            const parentCid = asValidGuid(props?.parentCascadeId || props?.parentConversationId) || cachedMainCid;
+            if (parentCid && parentCid.toLowerCase() !== propCid.toLowerCase()) return propCid;
+          }
+        }
+        if (domNode === bodyEl) break;
       }
-      if (domNode === bodyEl) break;
     }
+
+    // Standalone subagent/Swarm containers rendered outside side-panel chrome must never read unrelated side-panel strips or Redux sidePanelV2 state
+    if (!sidePanelEl && !closestEl(container, SIDE_CHROME_SEL)) return null;
 
     // Fallback 1: Active tab in visible side-panel strip
     const strips = queryAll(closestEl(container, AUX_SPLIT_SEL) || resolvedDoc, '[data-side-panel-strip]').filter(isElementVisible);
@@ -299,7 +327,7 @@
     if (!reduxState || typeof reduxState !== 'object') return;
 
     const sidePanelSlice = reduxState.sidePanelV2 || reduxState.sidePanel;
-    const mainCid = resolveMainCascadeId(container, resolvedWin, resolvedDoc, reduxState, `[data-tiling-pane],${AUX_SPLIT_SEL}`);
+    const mainCid = resolveMainCascadeIdInternal(container, resolvedWin, resolvedDoc, reduxState, `[data-tiling-pane],${AUX_SPLIT_SEL}`);
     if (sidePanelSlice) {
       const panes = sidePanelSlice.conversationPanes || {};
       const openPanes = Object.values(panes).filter((pane) => pane?.tabs?.length && pane.isOpen !== false);
@@ -365,6 +393,12 @@
         return null;
       }
     },
-    resolveMainCascadeId,
+    resolveMainCascadeId: (node, win, doc, injectedState, paneSelector) => {
+      try {
+        return resolveMainCascadeIdInternal(node, win, doc, injectedState, paneSelector) || null;
+      } catch {
+        return null;
+      }
+    },
   };
 });

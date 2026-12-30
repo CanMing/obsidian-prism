@@ -178,7 +178,7 @@
     const isConnected = (el) => isConn(D, el);
     const emitBridge = (payload) => cTry(() => W?.__agPulseExternalBridge?.(payload));
     const getSkin = () => skinOf(W);
-    const isSideNode = (node) => Boolean(getSideHelper()?.isSidePanelNode?.(node));
+    const isSideNode = (node) => Boolean(getSideHelper()?.isSidePanelNode?.(node) || getSpeedCard()?.findSubagentContainer?.(node));
     const parseMetrics = (spec) => getSpeedCard()?.parseMetrics?.(spec) || null;
     const getMainViews = () => getLiveInstances().filter((inst) => !isSideNode(inst.host));
     const isMultiMain = () => getMainViews().length > 1;
@@ -401,7 +401,7 @@
       pendingReqs.delete(id);
       const finish = (val) => { req.onSettle?.(); req.resolve(val); };
       const prevCached = cacheMap.get(req.cid || '')?.snap;
-      const getPrevSnap = () => (req.cid && snapByCid.get(req.cid)) || (!req.cid ? lastMainSnap : null);
+      const getPrevSnap = () => (req.cid && snapByCid.get(req.cid)) || (!req.cid && !req.side ? lastMainSnap : null);
 
       const storeGlobal = (snap) => {
         let hasSide = false, hasMain = false;
@@ -724,7 +724,7 @@
         if (updateLabels) syncBarLabels(inst.sr);
         const snap = findSnapForInstance(inst);
         if (snap) applySnapshot(inst, snap); else applyMetricsVisibility(inst);
-        if (emitEvent) emitBridge({ event: 'render', data: snap || lastMainSnap, host: inst.host });
+        if (emitEvent) emitBridge({ event: 'render', data: snap || (!isSideNode(inst.host) ? lastMainSnap : null), host: inst.host });
       }
     }
 

@@ -1051,12 +1051,12 @@ test('Issue #586 sibling isolation: subagent/Swarm side tabs resolve nested conv
     'Standalone swarm-worker-panel without own cid must NOT fall back to browser URL parent MAIN_CID'
   );
 
-  // With Fiber subagentId / childConversationId: resolves child UUID cleanly
+  // With Fiber subagentId / childConversationId: resolves child UUID cleanly on subagent path (stopBoundary !== null)
   swarmHost.__reactFiber$sub = {
     memoizedProps: { subagentId: SUB_CID },
     return: { stateNode: envSub.mainView, memoizedProps: { cascadeId: MAIN_CID }, return: null },
   };
-  assert.equal(speedCardMod.readReactCid(swarmHost), SUB_CID);
+  assert.equal(speedCardMod.readReactCid(swarmHost, swarmView), SUB_CID);
   assert.equal(
     speedCardMod.resolveHostCid(swarmHost, envSub.win, envSub.doc, navObj, false, sqCidMod),
     SUB_CID,
@@ -1108,5 +1108,103 @@ test('Issue #586 sibling isolation: subagent/Swarm side tabs resolve nested conv
     );
   } finally {
     ctrl.destroy();
+  }
+
+  // 6) [P1-8] & [P2-5]: deep standalone subagent/Swarm containers (>12 levels), bidirectional isolation, main-session anti-hijack, resolveMainCascadeId try/catch, and getPrevSnap !req.side guard
+  const envDeep = createBtwMockDom({ href: `vscode-file://vscode-app/c/${MAIN_CID}` });
+  envDeep.addStripTab(`side_question__${BTW_CID_1}`, { active: true });
+  const standaloneContainers = [
+    { attr: 'data-testid', val: 'subagent-worker-card' },
+    { attr: 'data-testid', val: 'swarm-panel' },
+    { attr: 'data-testid', val: 'swarm-worker-card' },
+    { attr: 'data-subagent-id', val: 'worker-alpha' },
+    { attr: 'data-swarm-worker-id', val: 'swarm-beta' },
+  ];
+  for (const spec of standaloneContainers) {
+    const outer = envDeep.doc.createElement('div');
+    outer.setAttribute(spec.attr, spec.val);
+    let cur = outer;
+    for (let d = 0; d < 16; d += 1) {
+      const wrap = envDeep.doc.createElement('div');
+      cur.appendChild(wrap);
+      cur = wrap;
+    }
+    const leaf = envDeep.doc.createElement('div');
+    cur.appendChild(leaf);
+    envDeep.doc.body.appendChild(outer);
+    assert.equal(sqCidMod.isSidePanelNode(leaf), true, `${spec.attr}=${spec.val} at depth 16 must be recognized by isSidePanelNode`);
+    assert.equal(speedCardMod.findSubagentContainer(leaf), outer, `${spec.attr}=${spec.val} at depth 16 must not escape 12-level cap`);
+    assert.equal(
+      speedCardMod.resolveHostCid(leaf, envDeep.win, envDeep.doc, navObj, false, sqCidMod),
+      null,
+      `Standalone ${spec.attr}=${spec.val} outside side-panel chrome must NOT inherit unrelated strip tab or URL MAIN_CID`
+    );
+    outer.remove();
+  }
+
+  // Main-session readReactCid (stopBoundary === null) must NEVER be hijacked by ancestor subagentId/childConversationId
+  const mainLeaf = envDeep.doc.createElement('div');
+  mainLeaf.__reactFiber$main = {
+    memoizedProps: { subagentId: SUB_CID, childConversationId: SWARM_CID },
+    return: { memoizedProps: { cascadeId: MAIN_CID }, return: null },
+  };
+  assert.equal(speedCardMod.readReactCid(mainLeaf), MAIN_CID, 'Main-session readReactCid must ignore subagentId/childConversationId and resolve MAIN_CID');
+  const mainLeafOnlySub = envDeep.doc.createElement('div');
+  mainLeafOnlySub.__reactFiber$main = { memoizedProps: { subagentId: SUB_CID }, return: null };
+  assert.equal(speedCardMod.readReactCid(mainLeafOnlySub), null, 'Main-session readReactCid without cascadeId must return null, never subagentId');
+
+  // resolveMainCascadeId safely returns null on throwing DOM/win inputs ([P2-5])
+  const throwingNode = {
+    get ownerDocument() {
+      throw new Error('detached dom');
+    },
+  };
+  assert.equal(sqCidMod.resolveMainCascadeId(throwingNode, null, null), null, 'resolveMainCascadeId must catch exceptions and return null');
+
+  // Standalone [data-testid="swarm-panel"] must neither borrow lastMainSnap nor overwrite bag.lastMainCid/lastMainSnap, and unchanged:true for side cid=null must not borrow lastMainSnap
+  const envBi = createBtwMockDom({ href: `vscode-file://vscode-app/c/${MAIN_CID}` });
+  envBi.sqPanel.remove();
+  const swarmPanel = envBi.doc.createElement('div');
+  swarmPanel.setAttribute('data-testid', 'swarm-panel');
+  swarmPanel.setAttribute('data-cascade-id', SWARM_CID);
+  const swarmFooter = envBi.doc.createElement('div');
+  swarmFooter.className = 'agy-composer-footer';
+  swarmPanel.appendChild(swarmFooter);
+  envBi.doc.body.appendChild(swarmPanel);
+
+  const swarmUnresolved = envBi.doc.createElement('div');
+  swarmUnresolved.setAttribute('data-testid', 'subagent-panel');
+  const swarmUnresFooter = envBi.doc.createElement('div');
+  swarmUnresFooter.className = 'agy-composer-footer';
+  swarmUnresolved.appendChild(swarmUnresFooter);
+  envBi.doc.body.appendChild(swarmUnresolved);
+
+  const swarmSnap = makeSnapshot(SWARM_CID, { hitRate: 0.44, tps: 52.3, ttft: 1.9, usedFraction: 0.12, usedTokens: 24000 });
+  const mainSnapBi = makeSnapshot(MAIN_CID, { hitRate: 0.95, tps: 190.2, ttft: 0.4, usedFraction: 0.35, usedTokens: 70000 });
+  envBi.win.__agPrismMetricsCall = (payloadStr) => {
+    const req = JSON.parse(payloadStr);
+    const cid = req?.input?.conversationId ?? null;
+    if (cid === MAIN_CID) queueMicrotask(() => envBi.win.__agPrismMetricsResolve?.(req.id, mainSnapBi));
+    else if (cid === SWARM_CID) queueMicrotask(() => envBi.win.__agPrismMetricsResolve?.(req.id, swarmSnap));
+    else queueMicrotask(() => envBi.win.__agPrismMetricsResolve?.(req.id, { unchanged: true, quotaContext: mainSnapBi.quotaContext, sig: '' }));
+  };
+
+  const ctrlBi = inlineMod.createTelemetryController({ window: envBi.win, document: envBi.doc });
+  try {
+    ctrlBi.sync({ telemetryModule: 'on', telemetryMetrics: 'auto,speed,cache,context' });
+    await ctrlBi.refresh({ immediate: true });
+    const mainBarBi = ctrlBi.getBarForView(envBi.mainFooter);
+    const swarmBarBi = ctrlBi.getBarForView(swarmFooter);
+    const unresBarBi = ctrlBi.getBarForView(swarmUnresFooter);
+    assert.equal(ctrlBi.getSnapshotForBar(mainBarBi)?.speed?.conversationId, MAIN_CID);
+    assert.equal(ctrlBi.getSnapshotForBar(swarmBarBi)?.speed?.conversationId, SWARM_CID);
+    assert.equal(envBi.win.__agPrismTelemetryStateBag?.lastMainCid, MAIN_CID, 'Standalone swarm-panel must NEVER overwrite bag.lastMainCid');
+    assert.notEqual(
+      ctrlBi.getSnapshotForBar(unresBarBi)?.speed?.conversationId,
+      MAIN_CID,
+      'Side/subagent unchanged:true reply with cid=null must NOT borrow lastMainSnap via getPrevSnap'
+    );
+  } finally {
+    ctrlBi.destroy();
   }
 });

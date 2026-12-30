@@ -911,3 +911,141 @@ test('Issue #587: Remote Control composer remount, cid=null / sessionError / loc
     ctl.destroy();
   }
 });
+
+test('Blind-review [P1-9] & [P2-5]: cloud sliding-window stepIndices drops evicted <sliceStart history, tags unchanged _remoteHint, and mergeCarrySnap blocks unattributed speed', async () => {
+  const slideCid = '77777777-8888-4999-aaaa-bbbbbbbbbbbb';
+  const createdAt = { seconds: 1766640000n, nanos: 0 };
+  const viewableAt = { seconds: 1766640001n, nanos: 0 };
+  const finishedAt = { seconds: 1766640002n, nanos: 0 };
+
+  // Repro: totalSteps=100, startIndex=70, rawSteps.length=30; top-level st.generatorMetadata contains evicted stepIndices:[5]
+  // while rawSteps[5] (global step 75) carries the real current Gemini model in metadata.modelUsage.
+  const stepsInSlice = Array.from({ length: 30 }, (_, idx) => (
+    idx === 5
+      ? {
+          type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+          metadata: {
+            createdAt,
+            viewableAt,
+            finishedGeneratingAt: finishedAt,
+            modelInfo: { modelName: 'Step-75-RealModel', displayName: 'Step-75-RealModel', apiProvider: 24 },
+            modelUsage: { inputTokens: '1200', outputTokens: '340', apiProvider: 24 },
+          },
+        }
+      : { type: 'CORTEX_STEP_TYPE_USER_INPUT', metadata: { createdAt } }
+  ));
+
+  const slidingState = {
+    cascadeId: slideCid,
+    isRemote: true,
+    status: 3,
+    trajectorySlice: {
+      startIndex: 70,
+      totalStepsLength: 100,
+      stepsInSlice,
+    },
+    generatorMetadata: [
+      {
+        stepIndices: [5],
+        chatModel: {
+          modelDisplayName: 'OLD-EVICTED-STEP-5-MODEL',
+          responseModel: 'OLD-EVICTED-STEP-5-MODEL',
+          usage: { inputTokens: '999999', outputTokens: '88888', apiProvider: 'API_PROVIDER_ANTHROPIC' },
+        },
+      },
+      {
+        stepIndices: [72],
+        chatModel: {
+          modelDisplayName: 'Step-72-InWindow',
+          responseModel: 'Step-72-InWindow',
+          usage: { inputTokens: '400', outputTokens: '100', apiProvider: 'API_PROVIDER_GOOGLE_GEMINI' },
+        },
+      },
+    ],
+  };
+
+  const agentMgr = {
+    peek: (id) => (String(id || '').toLowerCase() === slideCid ? { getState: () => slidingState } : null),
+    getAgentStates: () => new Map(),
+  };
+  const ls = {
+    async getUserStatus() { return { userStatus: {} }; },
+    async getCascadeTrajectory() { throw new Error('conversation not found in local language server'); },
+  };
+  const root = { '__reactContainer$slide': { child: { memoizedProps: { value: ls }, sibling: { memoizedProps: { value: agentMgr } } } } };
+  const ctx = vm.createContext({
+    document: { getElementById: () => root, querySelectorAll: () => [] },
+    WeakRef: globalThis.WeakRef,
+    Date, WeakMap, Map, Set, Object, Array, Number, String, Boolean, JSON, Promise, Math,
+  });
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+
+  const r1 = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: slideCid }), ctx);
+  assert.equal(r1.ok, true, r1.error);
+  assert.equal(r1.data.cloudSliceFallback, true);
+  assert.equal(r1._remoteHint, true, 'Initial remote slice result must carry _remoteHint');
+  const gms = r1.data.trajectory.generatorMetadata;
+  assert.equal(
+    gms.some((g) => g.chatModel?.responseModel === 'OLD-EVICTED-STEP-5-MODEL' || g.chatModel?.usage?.inputTokens === '999999'),
+    false,
+    'Evicted historical stepIndices:[5] (< sliceStart 70) must be dropped, never mapped to local index 5'
+  );
+  const gmStep72 = gms.find((g) => g.chatModel?.responseModel === 'Step-72-InWindow');
+  assert.deepEqual(Array.from(gmStep72?.stepIndices || []), [2], 'Global step 72 in slice starting at 70 must map to local index 2');
+  const gmStep75 = gms.find((g) => g.chatModel?.responseModel === 'Step-75-RealModel');
+  assert.deepEqual(Array.from(gmStep75?.stepIndices || []), [5], 'Local index 5 (global step 75) must remain uncovered by evicted step 5 and project real modelUsage');
+
+  // Slice-level generatorMetadatasInSlice mixing evicted global [5] and in-window global [74] must drop [5] and map [74] -> [4]
+  const sliceGlobalState = {
+    ...slidingState,
+    generatorMetadata: undefined,
+    trajectorySlice: {
+      startIndex: 70,
+      totalStepsLength: 100,
+      stepsInSlice,
+      generatorMetadatasInSlice: [
+        { stepIndices: [5], chatModel: { responseModel: 'OLD-EVICTED', usage: { inputTokens: '777777', outputTokens: '1' } } },
+        { stepIndices: [74], chatModel: { responseModel: 'Step-74-Global', usage: { inputTokens: '300', outputTokens: '50' } } },
+      ],
+    },
+  };
+  agentMgr.peek = (id) => (String(id || '').toLowerCase() === slideCid ? { getState: () => sliceGlobalState } : null);
+  const rGlobalSlice = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: slideCid, force: true }), ctx);
+  assert.equal(rGlobalSlice.ok, true);
+  assert.equal(rGlobalSlice.data.trajectory.generatorMetadata.some((g) => g.chatModel?.responseModel === 'OLD-EVICTED'), false);
+  assert.deepEqual(
+    Array.from(rGlobalSlice.data.trajectory.generatorMetadata.find((g) => g.chatModel?.responseModel === 'Step-74-Global')?.stepIndices || []),
+    [4]
+  );
+
+  // [P2-5]: unchanged:true branch on remote slice must still attach _remoteHint:true
+  const rUnchanged = await vm.runInContext(
+    buildRendererRpcExpression('GetCascadeTrajectory', {
+      cascadeId: slideCid,
+      lastStepSig: rGlobalSlice.data.lastStepSig,
+      lastStepCount: rGlobalSlice.data.numTotalSteps,
+    }),
+    ctx
+  );
+  assert.equal(rUnchanged.ok, true);
+  assert.equal(rUnchanged.data.unchanged, true);
+  assert.equal(rUnchanged._remoteHint, true, 'unchanged:true branch must still tag _remoteHint on remote slice');
+
+  // [P2-5]: mergeCarrySnap must NOT inherit previous speed when prevSnap.speed lacks conversationId
+  const speedCardMod = require('../vendor/pulse-dashboard/telemetry-speed-card.js');
+  const prevNoCid = {
+    connection: 'live',
+    quotaContext: 'local:acct1',
+    groups: [],
+    speed: { tps: 140.5, context: { usedTokens: 50000 } },
+  };
+  const merged = speedCardMod.mergeCarrySnap(
+    { connection: 'live', quotaContext: 'local:acct1', groups: [], speed: null },
+    prevNoCid,
+    'local:acct1',
+    { q: null },
+    slideCid
+  );
+  assert.equal(merged.speed, null, 'mergeCarrySnap must refuse inheriting speed lacking speed.conversationId');
+});

@@ -68,7 +68,15 @@ const buildCloudSliceTrajectory = (cid, lowerCid, params, h) => {
     if (!st || typeof st !== 'object') return null;
     const slice = st.trajectorySlice && typeof st.trajectorySlice === 'object' ? st.trajectorySlice : null;
     const rawSteps = Array.isArray(slice && slice.stepsInSlice) ? slice.stepsInSlice : Array.isArray(slice && slice.steps) ? slice.steps : Array.isArray(st.steps) ? st.steps : [];
-    const rawGms = Array.isArray(slice && slice.generatorMetadatasInSlice) ? slice.generatorMetadatasInSlice : Array.isArray(slice && slice.generatorMetadata) ? slice.generatorMetadata : Array.isArray(st.generatorMetadata) ? st.generatorMetadata : [];
+    const hasSliceGms = Array.isArray(slice && slice.generatorMetadatasInSlice) || Array.isArray(slice && slice.generatorMetadata);
+    const rawGms = Array.isArray(slice && slice.generatorMetadatasInSlice)
+      ? slice.generatorMetadatasInSlice
+      : Array.isArray(slice && slice.generatorMetadata)
+        ? slice.generatorMetadata
+        : Array.isArray(st.generatorMetadata)
+          ? st.generatorMetadata
+          : [];
+    const gmsFromTopLevel = !hasSliceGms && Array.isArray(st.generatorMetadata);
     const cwu = projectContextWindowUsage(st.contextWindowUsage || (slice && slice.contextWindowUsage));
     if (!rawSteps.length && !rawGms.length && !cwu) return null;
     const totalSteps = numVal(slice && slice.totalStepsLength) ?? rawSteps.length;
@@ -83,12 +91,40 @@ const buildCloudSliceTrajectory = (cid, lowerCid, params, h) => {
     const gms = [];
     const coveredSteps = new Set();
     const getSliceCm = (gm) => (gm && gm.chatModel) || (gm && gm.metadata && gm.metadata.case === 'chatModel' ? gm.metadata.value : null);
+    let gmsUseGlobalIndices = false;
+    if (sliceStart > 0 && rawGms.length > 0) {
+      if (gmsFromTopLevel) {
+        gmsUseGlobalIndices = true;
+      } else {
+        for (let i = 0; i < rawGms.length && !gmsUseGlobalIndices; i += 1) {
+          const idxs = rawGms[i] && rawGms[i].stepIndices;
+          if (!Array.isArray(idxs)) continue;
+          for (let j = 0; j < idxs.length; j += 1) {
+            const n = Number(idxs[j]);
+            if (Number.isInteger(n) && (n >= steps.length || n >= sliceStart)) {
+              gmsUseGlobalIndices = true;
+              break;
+            }
+          }
+        }
+      }
+    }
     for (let i = 0; i < rawGms.length; i += 1) {
       const g = rawGms[i], cm = getSliceCm(g);
       if (!cm || !cm.usage) continue;
       const rawIdx = Array.isArray(g.stepIndices) ? g.stepIndices.map(Number).filter((n) => Number.isInteger(n) && n >= 0) : [];
-      const mappedIdx = rawIdx.map((n) => (sliceStart > 0 && n >= sliceStart ? n - sliceStart : n)).filter((n) => n >= 0 && n < steps.length);
-      const si = mappedIdx.length ? mappedIdx : rawIdx.filter((n) => n < steps.length);
+      let si;
+      if (gmsUseGlobalIndices) {
+        if (rawIdx.length > 0) {
+          si = rawIdx.filter((n) => n >= sliceStart && n < sliceStart + steps.length).map((n) => n - sliceStart);
+          if (!si.length) continue;
+        } else {
+          si = [];
+        }
+      } else {
+        si = rawIdx.filter((n) => n >= 0 && n < steps.length);
+        if (rawIdx.length > 0 && !si.length) continue;
+      }
       for (let k = 0; k < si.length; k += 1) coveredSteps.add(si[k]);
       const u = cm.usage, provStr = resolveCloudProv(u, cm.modelInfo);
       gms.push(mapGm({ ...cm, usage: { ...u, apiProvider: provStr || u.apiProvider } }, si, 0));
@@ -147,8 +183,14 @@ const buildCloudSliceTrajectory = (cid, lowerCid, params, h) => {
     const lRaw = rawSteps.length > 0 ? rawSteps[rawSteps.length - 1] : null, lM = (lRaw && lRaw.metadata) || {};
     const lGm = gms.length > 0 ? gms[gms.length - 1] : null, lU = lGm && lGm.chatModel && lGm.chatModel.usage;
     const lastStepSig = ['cloud', rawStatus ?? '', totalSteps, rawSteps.length, gms.length, tsSec(lM.completedAt) + ':' + tsSec(lM.startedAt) + ':' + tsSec(lM.createdAt), lU ? (lU.inputTokens || '') + ':' + (lU.outputTokens || '') : '', cwu ? cwu.estimatedTokensUsed + ':' + (cwu.maxContextTokens ?? '') + ':' + (cwu.estimatedAfterCompaction ? 1 : 0) : '', compactedAtStepIndices ? compactedAtStepIndices.length + ':' + compactedAtStepIndices[compactedAtStepIndices.length - 1] : ''].join('|');
+    const tagRemote = (res) => {
+      if (isRemoteSliceState(st)) {
+        try { Object.defineProperty(res, '_remoteHint', { value: true, enumerable: false, configurable: true }); } catch {}
+      }
+      return res;
+    };
     if (params.force !== true && typeof params.lastStepSig === 'string' && params.lastStepSig && params.lastStepSig === lastStepSig && (params.lastStepCount === totalSteps || params.lastStepCount === rawSteps.length)) {
-      return { ok: true, data: { unchanged: true, status: rawStatus, numTotalSteps: totalSteps, numTotalGeneratorMetadata: gms.length, lastStepSig, cloudSliceFallback: true, ...(cwu ? { contextWindowUsage: cwu } : {}), ...(compactedAtStepIndices ? { compactedAtStepIndices } : {}) } };
+      return tagRemote({ ok: true, data: { unchanged: true, status: rawStatus, numTotalSteps: totalSteps, numTotalGeneratorMetadata: gms.length, lastStepSig, cloudSliceFallback: true, ...(cwu ? { contextWindowUsage: cwu } : {}), ...(compactedAtStepIndices ? { compactedAtStepIndices } : {}) } });
     }
     const dataObj = {
       status: rawStatus,
@@ -161,10 +203,7 @@ const buildCloudSliceTrajectory = (cid, lowerCid, params, h) => {
       trajectory: { cascadeId: st.cascadeId || cid, steps, generatorMetadata: gms },
     };
     const outRes = steps.length >= 256 || gms.length >= 128 ? { ok: true, packed: JSON.stringify(dataObj) } : { ok: true, data: dataObj };
-    if (isRemoteSliceState(st)) {
-      try { Object.defineProperty(outRes, '_remoteHint', { value: true, enumerable: false, configurable: true }); } catch {}
-    }
-    return outRes;
+    return tagRemote(outRes);
   } catch {
     return null;
   }

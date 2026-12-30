@@ -48,6 +48,8 @@
   const REMOTE_TITLE_RE = /\[(?:SSH|WSL|Dev Container|Tunnel|Codespaces)(?::|\]|\s)/i;
   const URL_CID_RE = /\/c\/([0-9a-f-]{36})/i;
   const SUBAGENT_TESTID_RE = /^(?:subagent-|swarm-(?:tab-|worker-|panel$))/i;
+  const SUBAGENT_CONTAINER_SEL =
+    '[data-testid^="subagent-"],[data-testid^="swarm-tab-"],[data-testid^="swarm-worker-"],[data-testid="swarm-panel"],[data-subagent-id],[data-swarm-worker-id]';
   const CLAUDE_QUOTA_RE = /claude|anthropic|sonnet|opus|haiku|gpt|openai|\bo[134]\b|(?:^|[-_\s])3p(?:$|[-_\s])|third[-_\s]?party/i;
   const GEMINI_QUOTA_RE = /gemini|google|neon|carbon|hydrogen|argon|helium|orchestrator|wtu|pro|flash/i;
 
@@ -400,7 +402,9 @@
             if (domNode && domNode !== stopBoundary && !stopBoundary.contains?.(domNode)) break;
           }
           const props = fiber.memoizedProps || fiber.pendingProps;
-          const candidate = props?.subagentId || props?.childConversationId || props?.cascadeId || props?.conversationId || props?.activeConversationId;
+          const candidate = stopBoundary
+            ? props?.subagentId || props?.childConversationId || props?.cascadeId || props?.conversationId || props?.activeConversationId
+            : props?.cascadeId || props?.conversationId || props?.activeConversationId;
           if (typeof candidate === 'string' && GUID_RE.test(candidate)) return candidate;
         }
       }
@@ -595,7 +599,7 @@
   function mergeCarrySnap(snap, prevSnap, quotaContext, quotaBox, cid) {
     const sameContext = prevSnap?.quotaContext === quotaContext;
     const prevSpeed = sameContext && !snap.speed && prevSnap?.speed;
-    const keepSpeed = Boolean(prevSpeed && (!prevSpeed.conversationId || prevSpeed.conversationId === cid));
+    const keepSpeed = Boolean(prevSpeed && prevSpeed.conversationId && prevSpeed.conversationId === cid);
     const keepConvs = Boolean(sameContext && !snap.conversations?.length && prevSnap?.conversations?.length);
     const merged = keepSpeed || keepConvs
       ? {
@@ -607,12 +611,17 @@
     return syncQuotaGroups(merged, quotaBox, true);
   }
 
+  function isSubagentContainer(el) {
+    if (!el) return false;
+    const tid = getAttr(el, 'data-testid');
+    return Boolean((tid && SUBAGENT_TESTID_RE.test(tid)) || el.hasAttribute?.('data-subagent-id') || el.hasAttribute?.('data-swarm-worker-id'));
+  }
+
   function findSubagentContainer(node) {
-    for (let cur = node, depth = 0; cur && depth < 12; cur = cur.parentElement, depth++) {
-      const tid = getAttr(cur, 'data-testid');
-      if ((tid && SUBAGENT_TESTID_RE.test(tid)) || cur.hasAttribute?.('data-subagent-id') || cur.hasAttribute?.('data-swarm-worker-id')) {
-        return cur;
-      }
+    const direct = node?.closest?.(SUBAGENT_CONTAINER_SEL);
+    if (isSubagentContainer(direct)) return direct;
+    for (let cur = node, depth = 0; cur && depth < 128; cur = cur.parentElement, depth++) {
+      if (isSubagentContainer(cur)) return cur;
     }
     return null;
   }
@@ -650,7 +659,7 @@
     LOCALES_TABLE, normalizeLang, localeIndex, warnLevel, getLabels, resolveChipTargetCard,
     ensureSpeedCardRows, syncSpeedCard, parseMetrics, routeKey, extractUrlCid, isLocalEst,
     tsMs, isValidSnap, syncQuotaGroups, readReactCid, readCtxState, isCompactDrop,
-    readInputText, hasBusyButton, isRemoteHost, clearNavPend, syncNavPending, resolveHostCid,
+    readInputText, hasBusyButton, isRemoteHost, clearNavPend, syncNavPending, findSubagentContainer, resolveHostCid,
     buildEstSnap, recordLastMetrics, mergeCarrySnap,
   };
 });
