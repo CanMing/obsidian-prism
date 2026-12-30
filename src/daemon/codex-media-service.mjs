@@ -76,6 +76,20 @@ function splitCleanPathSegments(p) {
   return { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, segPairs, segs };
 }
 
+const SCRATCH_DENIED_BASENAMES = new Set(['settings.json', 'settings.local.json', 'config.toml']);
+
+function isAllowedGeminiWorkspaceSubdir(segs, segPairs, geminiIdx) {
+  const s1 = segs[geminiIdx + 1];
+  const s2 = segs[geminiIdx + 2];
+  if (s1 !== 'antigravity') return false;
+  if (s2 === 'worktrees' || s2 === 'workspace') return true;
+  if (s2 !== 'scratch' || geminiIdx + 3 >= segs.length) return false;
+  for (let k = geminiIdx + 3; k < segs.length; k += 1) {
+    if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.')) return false;
+  }
+  return !SCRATCH_DENIED_BASENAMES.has(segs[segs.length - 1]);
+}
+
 function hasAuthorizedGeminiAntigravityRoot(realPath, matchedRoot) {
   if (!matchedRoot || typeof matchedRoot !== 'object') return false;
   const { hasEmptyCleanSeg, segPairs, segs } = splitCleanPathSegments(realPath);
@@ -91,7 +105,7 @@ function hasAuthorizedGeminiAntigravityRoot(realPath, matchedRoot) {
     const s1 = segs[i + 1];
     const s2 = segs[i + 2];
     const okBrain = matchedRoot.kind === 'brain' && s1 === 'antigravity' && s2 === 'brain';
-    const okWorkspace = matchedRoot.kind === 'workspace' && s1 === 'antigravity' && (s2 === 'worktrees' || s2 === 'workspace');
+    const okWorkspace = matchedRoot.kind === 'workspace' && isAllowedGeminiWorkspaceSubdir(segs, segPairs, i);
     if (!okBrain && !okWorkspace) return false;
   }
   return foundGemini;
@@ -145,7 +159,7 @@ export function isAuthorizedGeminiPathAllowed(realPath, matchedRoot) {
       const s1 = segs[i + 1];
       const s2 = segs[i + 2];
       const okBrain = matchedRoot.kind === 'brain' && s1 === 'antigravity' && s2 === 'brain';
-      const okWorkspace = matchedRoot.kind === 'workspace' && s1 === 'antigravity' && (s2 === 'worktrees' || s2 === 'workspace');
+      const okWorkspace = matchedRoot.kind === 'workspace' && isAllowedGeminiWorkspaceSubdir(segs, segPairs, i);
       if (!okBrain && !okWorkspace) return false;
       continue;
     }

@@ -107,6 +107,20 @@
       'Arquivo na nuvem ou remoto não está armazenado no disco local',
       'Облачный или удалённый файл отсутствует на локальном диске',
     ],
+    omniRevealBlocked: [
+      '该路径受安全策略保护，无法直接访问',
+      '該路徑受安全策略保護，無法直接存取',
+      'Access to this path is blocked by security policy',
+      'セキュリティポリシーによりこのパスへのアクセスはブロックされています',
+      '보안 정책에 따라 이 경로에 대한 접근이 차단되었습니다',
+      'El acceso a esta ruta está bloqueado por la política de seguridad',
+      'L’accès à ce chemin est bloqué par la politique de sécurité',
+      'Der Zugriff auf diesen Pfad ist durch die Sicherheitsrichtlinie gesperrt',
+      'Bu yola erişim güvenlik politikası tarafından engellendi',
+      'Quyền truy cập vào đường dẫn này bị chặn bởi chính sách bảo mật',
+      'O acesso a este caminho foi bloqueado pela política de segurança',
+      'Доступ к этому пути заблокирован политикой безопасности',
+    ],
     omniRevealNotFound: [
       '找不到该本机文件或文件夹，可能已被移动或删除',
       '找不到該本機檔案或資料夾，可能已被移動或刪除',
@@ -878,7 +892,12 @@
       }
       const s = getStrings();
       const isRemoteErr = res?.code === 'REMOTE_PATH' || (!res?.code && isLikelyRemoteRevealTarget(normPath, cleanRawUri));
-      showOmniToast(isRemoteErr ? s.omniRevealRemoteUnsupported : s.omniRevealNotFound);
+      const isBlockedErr =
+        res?.blocked === true ||
+        res?.code === 'BLOCKED_SENSITIVE' ||
+        res?.code === 'BLOCKED_UNC' ||
+        res?.code === 'SYMLINK_BLOCKED';
+      showOmniToast(isRemoteErr ? s.omniRevealRemoteUnsupported : isBlockedErr ? s.omniRevealBlocked : s.omniRevealNotFound);
       return false;
     }
 

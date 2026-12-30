@@ -1048,3 +1048,158 @@ test('cancelled preview releases the descriptor before asynchronous open/stat ha
     assert.equal(handle.fd, -1);
   }
 });
+
+test('Issue #613: Omni path security permits clean ~/.gemini/antigravity/scratch/<subpath> while blocking bare root, hidden/credential/db/traversal/trailing-dot/UNC/junction escapes', async (t) => {
+  const { resolveSafeFileRealPath } = await import('../vendor/omni-viewer/omni-path-security.mjs');
+  const rootTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-omni-scratch-613-'));
+  const cleanupLinks = [];
+  const revealed = [];
+  const openedExternal = [];
+  const server = new OmniServer({
+    execHooks: {
+      revealInFolder: async (p) => { revealed.push(p); },
+      openExternal: async (target, meta) => { openedExternal.push({ target, meta }); },
+    },
+  });
+  t.after(async () => {
+    await server.stop().catch(() => {});
+    for (const lnk of cleanupLinks) {
+      try { fs.rmSync(lnk, { recursive: true, force: true }); } catch {}
+    }
+    fs.rmSync(rootTmp, { recursive: true, force: true });
+  });
+
+  const home = path.join(rootTmp, 'home');
+  const scratchRoot = path.join(home, '.gemini', 'antigravity', 'scratch');
+  const projDir = path.join(scratchRoot, 'demo-app');
+  const convDir = path.join(home, '.gemini', 'antigravity', 'conversations');
+  const hiddenDir = path.join(projDir, '.hidden');
+  const logsDir = path.join(projDir, '.system_generated', 'logs');
+  for (const d of [projDir, convDir, hiddenDir, logsDir]) fs.mkdirSync(d, { recursive: true });
+
+  const appJs = path.join(projDir, 'app.js');
+  const indexHtml = path.join(projDir, 'index.html');
+  const envFile = path.join(projDir, '.env');
+  const secretDot = path.join(projDir, '.secret');
+  const hiddenFile = path.join(hiddenDir, 'leak.txt');
+  const credsJson = path.join(projDir, 'credentials.json');
+  const cfgJson = path.join(projDir, 'config.json');
+  const settingsJson = path.join(projDir, 'settings.json');
+  const dbFile = path.join(projDir, 'store.db');
+  const convDb = path.join(convDir, 'host.db');
+  const convNote = path.join(convDir, 'meta.txt');
+  const sysLog = path.join(logsDir, 'run.log');
+  for (const [fp, txt] of [
+    [appJs, 'console.log("ok");\n'],
+    [indexHtml, '<!doctype html><h1>Scratch</h1>\n'],
+    [envFile, 'SECRET=1\n'],
+    [secretDot, 'TOPSECRET\n'],
+    [hiddenFile, 'HIDDEN\n'],
+    [credsJson, '{"token":"x"}\n'],
+    [cfgJson, '{"palette":"obsidian"}\n'],
+    [settingsJson, '{"apiKey":"x"}\n'],
+    [dbFile, 'SQLite format 3\0'],
+    [convDb, 'SQLite format 3\0'],
+    [convNote, 'CONV_META\n'],
+    [sysLog, 'LOG\n'],
+  ]) {
+    fs.writeFileSync(fp, txt, 'utf8');
+  }
+
+  // 1) Pure policy allowlist: clean scratch/<subpath> allowed (POSIX & Windows separators)
+  for (const allowed of [
+    appJs,
+    indexHtml,
+    projDir,
+    '/home/alice/.gemini/antigravity/scratch/demo-app/src/app.js',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-app\\index.html',
+  ]) {
+    assert.equal(isSensitiveFilePath(allowed), false, `Expected allowed scratch subpath: ${allowed}`);
+  }
+
+  // 2) Pure policy denylist: bare scratch root, hidden files/dirs, credentials, db, traversal, conversations, trailing dot/space
+  for (const blocked of [
+    scratchRoot,
+    `${scratchRoot}${path.sep}`,
+    '/home/alice/.gemini/antigravity/scratch',
+    envFile,
+    secretDot,
+    hiddenFile,
+    path.join(scratchRoot, '.env'),
+    path.join(scratchRoot, '.secret'),
+    path.join(projDir, '.git', 'HEAD'),
+    credsJson,
+    cfgJson,
+    settingsJson,
+    path.join(projDir, 'settings.local.json'),
+    path.join(projDir, 'config.toml'),
+    dbFile,
+    convDb,
+    convNote,
+    sysLog,
+    path.join(home, '.gemini', 'config.json'),
+    `${projDir}${path.sep}..${path.sep}..${path.sep}conversations${path.sep}host.db`,
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch.\\demo-app\\app.js',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch \\demo-app\\app.js',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-app.\\app.js',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-app\\app.js.',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-app\\app.js ',
+  ]) {
+    assert.equal(isSensitiveFilePath(blocked), true, `Expected blocked scratch/sensitive path: ${blocked}`);
+  }
+
+  // 3) Live RPC resolvePath, revealInFolder, openExternal, and resolveSafeFileRealPath for legitimate scratch files
+  const resolvedApp = await server.handleRpcAction('resolvePath', { path: appJs });
+  assert.equal(resolvedApp.ok, true);
+  assert.equal(resolvedApp.exists, true);
+  assert.equal(resolvedApp.isSensitive, false);
+
+  const revealApp = await server.handleRpcAction('revealInFolder', { path: appJs });
+  assert.equal(revealApp.ok, true);
+  assert.equal(revealed.at(-1), path.resolve(appJs));
+
+  const openHtml = await server.handleRpcAction('openExternal', { target: indexHtml });
+  assert.equal(openHtml.ok, true);
+  assert.equal(openedExternal.at(-1)?.meta?.kind, 'file');
+
+  // Executable .js inside scratch must remain blocked by openExternal exec denylist
+  const openJs = await server.handleRpcAction('openExternal', { target: appJs });
+  assert.equal(openJs.ok, false);
+  assert.equal(openJs.blocked, true);
+
+  // 4) Live RPC must reject bare scratch root, hidden/credential/traversal/UNC paths
+  for (const blockedPath of [scratchRoot, envFile, secretDot, hiddenFile, credsJson, cfgJson, settingsJson, dbFile, convDb, sysLog]) {
+    const rp = await server.handleRpcAction('resolvePath', { path: blockedPath });
+    assert.equal(rp.exists, false, `resolvePath must mask existence of ${blockedPath}`);
+    assert.equal(rp.isSensitive, true, `resolvePath must flag isSensitive=true for ${blockedPath}`);
+    const rv = await server.handleRpcAction('revealInFolder', { path: blockedPath });
+    assert.equal(rv.ok, false, `revealInFolder must block ${blockedPath}`);
+    assert.equal(rv.code, 'BLOCKED_SENSITIVE', `revealInFolder code must be BLOCKED_SENSITIVE for ${blockedPath}`);
+    await assert.rejects(() => resolveSafeFileRealPath(blockedPath), (err) => err?.statusCode === 403);
+  }
+
+  const travReveal = await server.handleRpcAction('revealInFolder', {
+    path: `${projDir}${path.sep}..${path.sep}..${path.sep}conversations${path.sep}host.db`,
+  });
+  assert.equal(travReveal.ok, false);
+  assert.equal(travReveal.code, 'INVALID_PATH');
+
+  const uncReveal = await server.handleRpcAction('revealInFolder', {
+    path: '\\\\evil-host\\share\\.gemini\\antigravity\\scratch\\demo-app\\app.js',
+  });
+  assert.equal(uncReveal.ok, false);
+  assert.equal(uncReveal.code, 'BLOCKED_UNC');
+
+  // 5) Ancestor directory junction inside scratch escaping to sensitive conversations/ dir must be blocked after realpath
+  const jumpLink = path.join(projDir, 'jump-conv');
+  fs.symlinkSync(convDir, jumpLink, process.platform === 'win32' ? 'junction' : 'dir');
+  cleanupLinks.push(jumpLink);
+  const escapedNote = path.join(jumpLink, 'meta.txt');
+  const escapedResolve = await server.handleRpcAction('resolvePath', { path: escapedNote });
+  assert.equal(escapedResolve.exists, false);
+  assert.equal(escapedResolve.isSensitive, true);
+  const escapedReveal = await server.handleRpcAction('revealInFolder', { path: escapedNote });
+  assert.equal(escapedReveal.ok, false);
+  assert.equal(escapedReveal.code, 'BLOCKED_SENSITIVE');
+  await assert.rejects(() => resolveSafeFileRealPath(escapedNote), (err) => err?.statusCode === 403);
+});

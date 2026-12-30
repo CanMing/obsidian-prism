@@ -170,6 +170,7 @@ const SENSITIVE_SYS_SUFFIXES = Array.isArray(SENSITIVE_PATH_RULES.sysSuffixes)
   : [];
 
 const ARCHIVE_TOPLEVEL_SCRIPT_EXTS = new Set(['.mjs', '.js', '.cmd', '.sh', '.md']);
+const SCRATCH_DENIED_BASENAMES = new Set(['settings.json', 'settings.local.json', 'config.toml']);
 const BLOCKED_GEMINI_PLUGIN_SEGMENTS = new Set([
   'dlc',
   'wallpapers',
@@ -233,7 +234,15 @@ function isBlockedGeminiPluginSubpath(segs, geminiIdx) {
   return false;
 }
 
-function isAllowedGeminiSubpath(segs, geminiIdx) {
+function hasCleanNonHiddenTail(segs, segPairs, startIdx) {
+  if (startIdx >= segs.length) return false;
+  for (let k = startIdx; k < segs.length; k += 1) {
+    if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.')) return false;
+  }
+  return true;
+}
+
+function isAllowedGeminiSubpath(segs, geminiIdx, segPairs) {
   if (geminiIdx + 3 >= segs.length) return false;
   const s1 = segs[geminiIdx + 1];
   const s2 = segs[geminiIdx + 2];
@@ -242,6 +251,9 @@ function isAllowedGeminiSubpath(segs, geminiIdx) {
   }
   if (s1 === 'config' && (s2 === 'skills' || s2 === 'rules')) return true;
   if (s1 === 'antigravity' && (s2 === 'worktrees' || s2 === 'workspace' || s2 === 'brain')) return true;
+  if (s1 === 'antigravity' && s2 === 'scratch') {
+    return hasCleanNonHiddenTail(segs, segPairs, geminiIdx + 3) && !SCRATCH_DENIED_BASENAMES.has(segs[segs.length - 1]);
+  }
   if (s1 === 'antigravity' && s2 === 'conversations_archive' && segs.length === geminiIdx + 4) {
     const leaf = String(segs[geminiIdx + 3] || '').replace(/[. ]+$/, '');
     const ext = path.posix.extname(leaf);
@@ -371,7 +383,7 @@ export function isSensitiveFilePath(filePath) {
       for (let k = i + 1; k < segPairs.length; k += 1) {
         if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean) return true;
       }
-      if (!isAllowedGeminiSubpath(segs, i)) {
+      if (!isAllowedGeminiSubpath(segs, i, segPairs)) {
         return true;
       }
       continue;
