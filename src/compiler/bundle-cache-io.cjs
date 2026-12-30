@@ -8,6 +8,7 @@ const { IS_WIN, isSymlinkPathSync } = require('../utils/fs-safe.cjs');
 const { STYLE_ID, LEGACY_STYLE_ID, SETTING_BINDING } = require('../config/schema.cjs');
 const { RUNTIME_PARTS, getCh1CssFiles } = require('./part-preprocess.cjs');
 const { UI_CORE_PARTS } = require('../utils/ui-runtime-assembler.cjs');
+const { RIPPLE_CORE_PARTS } = require('../utils/ripple-core-assembler.cjs');
 const {
   BUNDLE_CACHE_SCHEMA_VERSION,
   BUNDLE_CACHE_FILENAME,
@@ -137,6 +138,14 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
         });
       } else if (partName === 'ui-runtime.js') {
         for (const coreRel of UI_CORE_PARTS) {
+          files.push({
+            rel: coreRel,
+            fullPath: path.join(rootDir, ...coreRel.split('/')),
+            optional: true,
+          });
+        }
+      } else if (partName === 'ripple-core.js') {
+        for (const coreRel of RIPPLE_CORE_PARTS) {
           files.push({
             rel: coreRel,
             fullPath: path.join(rootDir, ...coreRel.split('/')),

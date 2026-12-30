@@ -31,7 +31,9 @@ function checkBalancedDelimiters(src) {
 }
 
 function extractGlslTemplates(relPath) {
-  const src = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+  const src = relPath === 'ripple-core.js'
+    ? require(path.join(ROOT, 'src', 'utils', 'ripple-core-assembler.cjs')).assembleRippleCoreSource(ROOT)
+    : fs.readFileSync(path.join(ROOT, relPath), 'utf8');
   const out = [];
   const re = /`(\s*#version\s+300\s+es\b[\s\S]*?)`/g;
   let m;

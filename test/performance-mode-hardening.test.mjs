@@ -675,7 +675,7 @@ test('Bug 3: performance/eco blocks CPU 2D fallback on WebGL2 failure or context
   {
     const hostSrc = fs.readFileSync(path.join(ROOT, 'home-ripple-host.js'), 'utf8');
     const workerSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'ripple-worker.js'), 'utf8');
-    const coreSrc = fs.readFileSync(path.join(ROOT, 'ripple-core.js'), 'utf8');
+    const coreSrc = require(path.join(ROOT, 'src', 'utils', 'ripple-core-assembler.cjs')).assembleRippleCoreSource(ROOT);
     const clock = makeClock(1000);
     const counters = { createImageData: 0, putImageData: 0, fillRect: 0, fillText: 0, clearRect: 0, fill: 0, stroke: 0 };
     const doc = { hidden: false };
@@ -793,7 +793,7 @@ test('Bug 3: performance/eco blocks CPU 2D fallback on WebGL2 failure or context
   {
     const auraSrc = fs.readFileSync(path.join(ROOT, 'conv-aura.js'), 'utf8');
     const workerSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'ripple-worker.js'), 'utf8');
-    const coreSrc = fs.readFileSync(path.join(ROOT, 'ripple-core.js'), 'utf8');
+    const coreSrc = require(path.join(ROOT, 'src', 'utils', 'ripple-core-assembler.cjs')).assembleRippleCoreSource(ROOT);
     const clock = makeClock(1000);
     const counters = { createImageData: 0, putImageData: 0, fillRect: 0, fillText: 0, clearRect: 0, fill: 0, stroke: 0 };
     const doc = { hidden: false, hasFocus: () => true };

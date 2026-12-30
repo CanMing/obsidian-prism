@@ -10,6 +10,7 @@ function listSelfFingerprintFiles(rootDir) {
   const fixedSrc = [
     'src/utils/fs-safe.cjs',
     'src/utils/ui-runtime-assembler.cjs',
+    'src/utils/ripple-core-assembler.cjs',
     'src/config/schema.cjs',
     'src/compat/third-party-compat.cjs',
   ];

@@ -14,6 +14,7 @@ const { minifyGlsl } = require('./glsl-minifier.cjs');
 const { JS_KEYWORDS, tokenizeJs } = require('./js-tokenizer.cjs');
 const { buildGuardProvidersTable } = require('../compat/third-party-compat.cjs');
 const { assembleUiRuntimeSource } = require('../utils/ui-runtime-assembler.cjs');
+const { assembleRippleCoreSource } = require('../utils/ripple-core-assembler.cjs');
 const {
   serializeTokens,
   decodeSimpleJsString,
@@ -429,6 +430,10 @@ function preprocessPartToUnits(partName, rawSource, rootDir = path.resolve(__dir
   }
   if (partName === 'ui-runtime.js') {
     const assembled = assembleUiRuntimeSource(rootDir, glslCleaned, { stripExportHints: true });
+    return [{ key: partName, src: assembled, prefix: '' }];
+  }
+  if (partName === 'ripple-core.js') {
+    const assembled = assembleRippleCoreSource(rootDir, glslCleaned);
     return [{ key: partName, src: assembled, prefix: '' }];
   }
   return [{ key: partName, src: glslCleaned, prefix: '' }];

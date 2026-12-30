@@ -781,3 +781,31 @@ test('Wave 2 P1/P2 regression: ui-core/*.js & ui-runtime-assembler.cjs invalidat
   fs.rmSync(path.join(snap.pluginDir, 'vendor', 'sidebar-studio', 'modules'), { recursive: true, force: true });
   assert.equal(hasSafeV2SidebarClientFile(fakeOrch), false, 'Missing modules/ directory for modular sidebar-client.js must fail closed');
 });
+
+test('Wave 3C regression: editing ripple-core/*.js or ripple-core-assembler.cjs invalidates Ch1 disk cache', async (t) => {
+  const snap = await createIsolatedPluginSnapshot('prism-w3-ripplecore-cache-');
+  t.after(snap.cleanup);
+  const cacheDir = path.join(snap.rootTmp, '.bundle-cache');
+  const ch1ShardPath = path.join(cacheDir, 'ch1.json');
+  const readShardHash = () => JSON.parse(fs.readFileSync(ch1ShardPath, 'utf8')).sourceHash;
+
+  const cdpCold = loadFreshCdp(snap.cdpPath);
+  const beforeExpr = cdpCold.buildInjectExpression(cdpCold.DEFAULT_CONFIG, { cachePath: cacheDir });
+  const beforeHash = readShardHash();
+
+  const partPath = path.join(snap.pluginDir, 'src', 'runtime', 'ripple-core', 'constants-and-noise.js');
+  fs.appendFileSync(partPath, "\nconst __w3RippleProbeMarker = 'w3_ripple_core_probe_v1';\n", 'utf8');
+  const cdpAfterPartEdit = loadFreshCdp(snap.cdpPath);
+  const afterPartExpr = cdpAfterPartEdit.buildInjectExpression(cdpAfterPartEdit.DEFAULT_CONFIG, { cachePath: cacheDir });
+  const afterPartHash = readShardHash();
+  assert.equal(cdpAfterPartEdit.getBundleCacheStats().diskHits, 0, 'Editing ripple-core/*.js must miss stale Ch1 disk cache');
+  assert.notEqual(afterPartHash, beforeHash, 'Editing ripple-core/*.js must change Ch1 sourceHash');
+  assert.notEqual(afterPartExpr, beforeExpr, 'Recompiled Ch1 must reflect ripple-core/*.js edit');
+
+  const asmPath = path.join(snap.pluginDir, 'src', 'utils', 'ripple-core-assembler.cjs');
+  fs.appendFileSync(asmPath, '\n// w3-ripple-assembler-probe\n', 'utf8');
+  const cdpAfterAsmEdit = loadFreshCdp(snap.cdpPath);
+  cdpAfterAsmEdit.buildInjectExpression(cdpAfterAsmEdit.DEFAULT_CONFIG, { cachePath: cacheDir });
+  assert.equal(cdpAfterAsmEdit.getBundleCacheStats().diskHits, 0, 'Editing ripple-core-assembler.cjs must miss stale Ch1 disk cache');
+  assert.notEqual(readShardHash(), afterPartHash, 'Editing ripple-core-assembler.cjs must change Ch1 sourceHash');
+});

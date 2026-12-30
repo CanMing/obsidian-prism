@@ -57,7 +57,12 @@ test('Repo-wide WebGL2 redline: strictly 0 preserveDrawingBuffer:true and explic
     'vendor/periodic-picker/keyboard-3d-gl.js',
   ];
   for (const rel of runtimeFiles) {
-    const src = rel === 'vendor/periodic-picker/keyboard-3d-gl.js' ? readPeriodicSource('keyboard-3d-gl.js') : fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const src =
+      rel === 'vendor/periodic-picker/keyboard-3d-gl.js'
+        ? readPeriodicSource('keyboard-3d-gl.js')
+        : rel === 'ripple-core.js'
+          ? require(path.join(ROOT, 'src', 'utils', 'ripple-core-assembler.cjs')).assembleRippleCoreSource(ROOT)
+          : fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.equal(/preserveDrawingBuffer\s*:\s*true/.test(src), false, `${rel} must NEVER enable preserveDrawingBuffer: true`);
     assert.ok(/preserveDrawingBuffer\s*:\s*false/.test(src), `${rel} must explicitly specify preserveDrawingBuffer: false`);
     const inlineMatches = [...src.matchAll(/getContext(?:\?\.)?\(\s*['"]webgl2['"]\s*,\s*\{[^}]{0,400}\}/g)];

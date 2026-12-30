@@ -56,6 +56,7 @@ const PRISM_CACHE_SOURCE_PATHS = Array.from(
     path.join(REPO_ROOT, 'prism-rim-canvas.js'),
     path.join(REPO_ROOT, 'vial-core.js'),
     path.join(REPO_ROOT, 'ripple-core.js'),
+    ...require('../src/utils/ripple-core-assembler.cjs').RIPPLE_CORE_PARTS.map((r) => path.join(REPO_ROOT, ...r.split('/'))),
     path.join(REPO_ROOT, 'motion-engine.js'),
     path.join(REPO_ROOT, 'animated-icons.js'),
     path.join(REPO_ROOT, 'model-glyph-crystal.js'),
@@ -811,6 +812,11 @@ function createWorkbenchServer(options = {}) {
       return;
     }
 
+    if (pathname === '/shared/ripple-core.js') {
+      res.writeHead(200, { 'Content-Type': MIME_TYPES['.js'], 'Cache-Control': 'no-store' });
+      res.end(require('../src/utils/ripple-core-assembler.cjs').assembleRippleCoreSource(REPO_ROOT));
+      return;
+    }
     if (pathname === '/shared/dual-mascot-rig.js') {
       const rigDir = path.join(REPO_ROOT, 'vendor', 'clawd-mascot', 'rig');
       const rigParts = fs.existsSync(rigDir) ? fs.readdirSync(rigDir).filter((n) => n.endsWith('.js')).sort().map((n) => path.join(rigDir, n)) : [];
