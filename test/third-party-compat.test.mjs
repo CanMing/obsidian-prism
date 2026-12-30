@@ -951,11 +951,12 @@ test('Audit A1-A5 & B1-B3: teardown bridge preservation, executionContextCreated
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(syncIsoCalls, 1, 'SessionRegistry must still pause isolated host-i18n for legacy hostLocalization=off when compatSeeded!==true');
 
-  // [A3] Ch13 budget <= 147456 even with telemetrySpeedCard=true, markNoTranslate, inline-fallback HOST_ATTRS & foreign overlay marking
+  // [A3] Ch13 budget <= CHANNEL_REGISTRY telemetry.maxBytes even with telemetrySpeedCard=true, markNoTranslate, inline-fallback HOST_ATTRS & foreign overlay marking
   const { createTelemetryChannelBuilders } = require(path.join(ROOT_DIR, 'src', 'channels', 'builders-telemetry.cjs'));
+  const ch13Budget = require(path.join(ROOT_DIR, 'cdp.js')).findChannel('telemetry').budgetBytes;
   const telemetryBuilders = createTelemetryChannelBuilders({ rootDir: ROOT_DIR, readConfig: () => ({}) });
   const ch13SpeedExpr = telemetryBuilders.buildTelemetryChannelExpression({ telemetryModule: 'auto', telemetrySpeedCard: true });
-  assert.ok(Buffer.byteLength(ch13SpeedExpr, 'utf8') <= 147456, `Ch13 telemetrySpeedCard=true must stay <= 147456 B, got ${Buffer.byteLength(ch13SpeedExpr, 'utf8')}`);
+  assert.ok(Buffer.byteLength(ch13SpeedExpr, 'utf8') <= ch13Budget, `Ch13 telemetrySpeedCard=true must stay <= ${ch13Budget} B, got ${Buffer.byteLength(ch13SpeedExpr, 'utf8')}`);
   const capsuleSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'pulse-dashboard', 'capsule-skin.js'), 'utf8');
   assert.equal(/\bfunction\s+(?:fx|qW|cS|hP)\b/.test(capsuleSrc), false, 'capsule-skin.js must avoid ADR-008 short names');
 

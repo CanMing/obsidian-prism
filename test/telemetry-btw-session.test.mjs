@@ -622,7 +622,8 @@ test('Ch13 telemetry bundle compiles with 0 require(), mounts __agCsSideQuestion
   const built = builders.buildTelemetryChannelExpression({ telemetryModule: 'auto' }, { noDiskCache: true });
   const expr = typeof built === 'string' ? built : built.expression || built.expr;
   assert.equal(typeof expr, 'string');
-  assert.ok(Buffer.byteLength(expr, 'utf8') <= 144 * 1024, 'Ch13 must stay <= 144 KB');
+  const ch13MaxBytes = require(path.join(ROOT, 'cdp.js')).findChannel('telemetry').budgetBytes;
+  assert.ok(Buffer.byteLength(expr, 'utf8') <= ch13MaxBytes, `Ch13 must stay <= ${ch13MaxBytes} B`);
   assert.equal(/\brequire\s*\(/.test(expr), false, 'Ch13 compiled bundle must contain 0 require()');
   new vm.Script(expr, { filename: 'ch13-btw-check.js' });
 
