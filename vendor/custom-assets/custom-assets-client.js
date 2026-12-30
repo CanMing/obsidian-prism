@@ -121,16 +121,32 @@
     return '';
   }
 
+  function detectCustomCssFontVars(customCssInput) {
+    if (customCssInput === true) {
+      return { hasUiVar: true, hasChatVar: true, hasCodeVar: true };
+    }
+    if (typeof customCssInput !== 'string' || !customCssInput) {
+      return { hasUiVar: false, hasChatVar: false, hasCodeVar: false };
+    }
+    const clean = customCssInput.replace(/\/\*[\s\S]*?\*\//g, '');
+    return {
+      hasUiVar: /--ag-prism-ui-font\s*:/i.test(clean),
+      hasChatVar: /--ag-prism-chat-font\s*:/i.test(clean),
+      hasCodeVar: /--ag-prism-code-font\s*:/i.test(clean),
+    };
+  }
+
   // Build lightweight, icon-safe global UI font CSS (minimal selector cost; never sets .xterm font-family)
-  function buildGlobalFontBridgeCss(cfg, hasActiveUserCss) {
+  function buildGlobalFontBridgeCss(cfg, customCssInput) {
     const conf = cfg && typeof cfg === 'object' ? cfg : {};
     const uiStack = resolveUiFontStack(conf.uiFont, conf.uiFontCustom);
     const chatStack = resolveChatStackForExtraTargets(conf);
     const terminalStack = resolveTerminalFontStack(conf);
+    const fontVars = detectCustomCssFontVars(customCssInput);
     const rules = [];
 
-    // 1) Global UI font layer (also activates variable hooks when custom.css defines --ag-prism-*-font)
-    if (uiStack || hasActiveUserCss) {
+    // 1) Global UI font layer (activates only when uiFont != default or custom.css declares --ag-prism-ui-font)
+    if (uiStack || fontVars.hasUiVar) {
       const uiExpr = uiStack ? `var(--ag-prism-ui-font, ${uiStack})` : 'var(--ag-prism-ui-font)';
       const uiTargets = `html[data-ag-cs-style] body,html[data-ag-cs-style] .agy-shell,html[data-ag-cs-style] [data-testid="sidebar-split"],html[data-ag-cs-style] [data-testid="main-content-body"],html[data-ag-cs-style] [data-testid="overview-panel-host"],html[data-ag-cs-style] [role="dialog"],html[data-ag-cs-style] [role="menu"],html[data-ag-cs-style] [role="listbox"],html[data-ag-cs-style] [data-radix-popper-content-wrapper],html[data-ag-cs-style] [data-base-ui-portal],html[data-ag-cs-style] .ag-cs-ctx-menu,html[data-ag-cs-style] .ag-cs-ctx-toast`;
       const resolvedFont = 'var(--ag-prism-ui-font-resolved) !important';
@@ -149,19 +165,24 @@
           rules.push(`html[data-ag-cs-style] :is(code,pre,kbd,samp,.font-mono,.code-block,.xterm,.monaco-editor,.katex){font-weight:400;}`);
         }
       }
-      if (!chatStack) {
-        const chatFont = uiStack
-          ? 'var(--ag-prism-chat-font,var(--ag-prism-ui-font-resolved)) !important'
-          : `var(--ag-prism-chat-font,${defaultFont})`;
-        rules.push(
-          `html[data-ag-cs-style] :is([data-testid="conversation-view"],[data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"],[data-testid="artifact-view"],[data-testid="side-question-panel"],[data-testid="subagent-tab-conversation"],.ag-prism-thought-body,.ag-prism-thought-overlay,[data-testid="agent-input-box"] :is([data-lexical-editor="true"],[contenteditable="true"],textarea,input)){--font-sans:var(--ag-prism-chat-font,var(--ag-prism-ui-font-resolved));font-family:${chatFont};}`,
-          `html[data-ag-cs-style] :is([data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"],[data-testid="artifact-view"],[data-testid="side-question-panel"],[data-testid="subagent-tab-conversation"],.ag-prism-thought-body) :is(p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dt,dd,a,strong,em){font-family:${chatFont};}`
-        );
-      }
 
       // 2) Explicit icon-font immunity (codicon / octicon never turned into tofu boxes)
       rules.push(`html:root[data-ag-cs-style] :is(.codicon,[class*="codicon-"]){font-family:codicon !important;}`);
       rules.push(`html:root[data-ag-cs-style] .octicon{font-family:octicons !important;}`);
+    }
+
+    // 2b) Conversation prose font layer (activates when uiFont != default or custom.css declares --ag-prism-chat-font)
+    if (!chatStack && (uiStack || fontVars.hasChatVar)) {
+      const chatVarExpr = uiStack
+        ? 'var(--ag-prism-chat-font,var(--ag-prism-ui-font-resolved))'
+        : 'var(--ag-prism-chat-font,var(--font-sans))';
+      const chatFont = uiStack
+        ? 'var(--ag-prism-chat-font,var(--ag-prism-ui-font-resolved)) !important'
+        : 'var(--ag-prism-chat-font,var(--font-sans))';
+      rules.push(
+        `html[data-ag-cs-style] :is([data-testid="conversation-view"],[data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"],[data-testid="artifact-view"],[data-testid="side-question-panel"],[data-testid="subagent-tab-conversation"],.ag-prism-thought-body,.ag-prism-thought-overlay,[data-testid="agent-input-box"] :is([data-lexical-editor="true"],[contenteditable="true"],textarea,input)){--font-sans:${chatVarExpr};font-family:${chatFont};}`,
+        `html[data-ag-cs-style] :is([data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"],[data-testid="artifact-view"],[data-testid="side-question-panel"],[data-testid="subagent-tab-conversation"],.ag-prism-thought-body) :is(p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dt,dd,a,strong,em){font-family:${chatFont};}`
+      );
     }
 
     // 3) Cover extra prose surfaces (side-question & subagent panels) when chatFont is active
@@ -176,8 +197,8 @@
     }
 
     // 4) Strict monospace code & inline-diff protection (never touches .xterm / .xterm-rows font-family)
-    if (uiStack || chatStack || hasActiveUserCss) {
-      if (hasActiveUserCss) {
+    if (uiStack || chatStack || fontVars.hasCodeVar) {
+      if (fontVars.hasCodeVar) {
         rules.push(
           `html:root[data-ag-cs-style]:not([data-ag-cs-code-font="custom"]){--ag-cs-mono-stack:var(--ag-prism-code-font,var(--editor-font-family,'Google Sans Code','Cascadia Code',Consolas,ui-monospace,monospace)) !important;}`
         );
@@ -310,7 +331,7 @@
       } catch {}
     }
 
-    const uiCss = buildGlobalFontBridgeCss(lastCfg, Boolean(activeUserCss));
+    const uiCss = buildGlobalFontBridgeCss(lastCfg, activeUserCss);
     upsertManagedStyle(doc, UI_FONT_STYLE_ID, uiCss, false);
     // Pin user custom.css as the absolute last style element in <head> for highest cascade priority
     upsertManagedStyle(doc, USER_CSS_STYLE_ID, activeUserCss, true);
