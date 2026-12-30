@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { readSidebarClientSource } from './helpers/read-bundle-sources.mjs';
 import vm from 'node:vm';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const UI_RUNTIME_FILE = path.join(ROOT, 'ui-runtime.js');
@@ -236,7 +237,7 @@ function makeMiniNode(tagName = 'DIV') {
 }
 
 function bootUiRuntimeFixture({ initialConfig, htmlThemeId = null, mountHomePanelModule = true } = {}) {
-  const uiSrc = fs.readFileSync(UI_RUNTIME_FILE, 'utf8');
+  const uiSrc = readUiRuntimeSource();
   const html = makeMiniNode('HTML');
   const head = makeMiniNode('HEAD');
   const body = makeMiniNode('BODY');

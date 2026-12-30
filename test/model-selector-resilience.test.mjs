@@ -6,6 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -782,7 +783,7 @@ test('Scenario 5 (多触发器分屏 + 自定义模型 + 双 Observer 防互激 
   assert.equal(env.localStorage._getCount - getsBefore, 2);
 
   // 4) ui-runtime OWN_PLUGIN_SELECTOR & 模型选择器展开保留桌宠交接动画校验
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiSrc = readUiRuntimeSource();
   assert.ok(uiSrc.includes('.ces-ag-section, .ces-set, #ag-codex-effort-slider-styles'));
   assert.equal(uiSrc.includes("document.querySelector?.('[data-testid=\"model-selector-panel\"]')"), false);
 

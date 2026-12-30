@@ -12,6 +12,7 @@ import { resolveVerifiedDevRepoFromMeta } from '../src/daemon/repo-update-coordi
 import { getDlcState, getThemeManifest } from '../src/dlc/dlc-manager.mjs';
 import { createWorkbenchServer } from '../workbench/server.cjs';
 import { createSettingsMiniDom } from './helpers/mini-dom.mjs';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const cdp = require('../cdp.js');
@@ -767,7 +768,7 @@ test('Borealis theme fuses Prism Ch1 effects, sidebar-motion, orch-crystal-panel
 
   let caretEnabledProbe = null;
   let caretSyncCalls = 0;
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiSrc = readUiRuntimeSource();
   const runCaretProbe = (themeId) => {
     caretEnabledProbe = null;
     caretSyncCalls = 0;
@@ -1108,7 +1109,7 @@ test('Round 13 Phase A: userProfile contract, borealis-client Dirty-Zone Router,
 
 test('Main-tree Borealis gates retain Ch1 effects and project waiting state', () => {
   // 3) V3-02 live Borealis gating for hostIcons & thinking sparks + V3-03 Ch17 waiting passthrough markers
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiSrc = readUiRuntimeSource();
   const probeEffects = (themeId) => {
     const { doc, makeEl } = createSettingsMiniDom();
     if (themeId) doc.documentElement.setAttribute('data-ag-theme-id', themeId);
@@ -1324,7 +1325,7 @@ test('Wave 1.1 Clean Boot: Ch1 skips 201KB style.css on external theme with 0-re
 
   // 4) ui-runtime guards syncCrab / syncTitleBarOv / syncSnowEnh under external theme (live vm behavior)
   {
-    const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+    const uiSrc = readUiRuntimeSource();
     const { doc: gDoc, makeEl: gEl } = createSettingsMiniDom();
     gDoc.documentElement.setAttribute('data-ag-theme-id', 'borealis');
     const conv = gEl('div', gDoc);
@@ -3767,7 +3768,7 @@ test('Borealis keeps Prism mascot channels disabled', () => {
   assert.ok(cdp.buildMascotChannelExpression(clsCfg, { noDiskCache: true }).length > 0);
   assert.equal(cdp.shouldEnableMascotBond(clsCfg), true);
   assert.ok(cdp.buildMascotBondChannelExpression(clsCfg, { noDiskCache: true }).length > 0);
-  const uiRtSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiRtSrc = readUiRuntimeSource();
   const mountMascotForTheme = (themeId) => {
     const { doc: mDoc, makeEl: mEl } = createSettingsMiniDom();
     if (themeId === 'borealis') mDoc.documentElement.setAttribute('data-ag-theme-id', 'borealis');

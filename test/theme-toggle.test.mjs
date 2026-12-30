@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createSettingsMiniDom, assertCssHygiene } from './helpers/mini-dom.mjs';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -189,7 +190,7 @@ test('2. titlebar-overlay SSOT normalizes hex/rgb/fallback colors, respects cust
 test('3. style.css removes blue dot pseudo-element and aligns #ag-prism-theme-toggle, while dock-shell hosts ag-prism-dock-trigger CSS', () => {
   const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   const shellSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-shell.js'), 'utf8');
-  const uiRuntimeSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiRuntimeSrc = readUiRuntimeSource();
 
   assertCssHygiene(styleCss, 'style.css');
   assert.equal(styleCss.includes('[data-override]:not([data-override="auto"])::after'), false, 'style.css must remove the misleading blue dot pseudo-element');

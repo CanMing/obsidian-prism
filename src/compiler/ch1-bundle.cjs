@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { getFileSig, sha256Text, computeHash, serializeJsonForEval } = require('../utils/fs-safe.cjs');
+const { UI_CORE_PARTS } = require('../utils/ui-runtime-assembler.cjs');
 const { flattenNestedCss, minifyCss, packCssJsExpr } = require('./css-pack.cjs');
 const { PACK_DEFLATE_B91_DEC, packDeflateBase91Expr } = require('./pack-deflate-b91.cjs');
 const { tokenizeJs } = require('./js-tokenizer.cjs');
@@ -121,6 +122,8 @@ function createCh1Compiler({
       } else if (partName === 'src/runtime/third-party-guard.js') {
         const compatPath = path.join(rootDir, 'src', 'compat', 'third-party-compat.cjs');
         if (fs.existsSync(compatPath)) sig += '|' + getFileSig(compatPath);
+      } else if (partName === 'ui-runtime.js') {
+        for (const corePart of UI_CORE_PARTS) sig += '|' + getFileSig(path.join(rootDir, corePart));
       }
       sigParts.push(`${partName}:${sig}`);
       partMeta.push({ partName, fullPath, sig });
@@ -226,7 +229,7 @@ function createCh1Compiler({
         const wrapperMin = minifySingleSource(rawSource);
         return `globalThis.__agCodexEffortSliderDisableAutoBoot=!0;if(typeof window!=="undefined")window.__agCodexEffortSliderDisableAutoBoot=!0;\n${upstreamMin}\n${wrapperMin}`;
       }
-    } else if (normName === 'src/runtime/third-party-guard.js') {
+    } else if (normName === 'src/runtime/third-party-guard.js' || normName === 'ui-runtime.js') {
       prepped = preprocessPartToUnits(normName, prepped, rootDir)[0].src;
     }
     const singleOpts = CH1_NO_MEMBER_PROP_POOL_PARTS.has(normName) ? { allowMemberProps: false } : null;

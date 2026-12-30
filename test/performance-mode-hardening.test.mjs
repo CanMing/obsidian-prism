@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { readCommonCs } from './helpers/read-cs-sources.mjs';
 import { readMascotRigSource } from './helpers/read-bundle-sources.mjs';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -460,7 +461,7 @@ test('Bug 1: 60Hz VSync (16.5ms) never beats down to 30fps in performance mode w
 
 // ── Bug 2: 热切 performanceMode 立刻触发 optics / ripple / aura / rim 重同步 + CdpClient.cs 无 domBus 兜底 ──
 test('Bug 2: hot-switching performanceMode immediately syncs ripple/aura/rim/optics without restart and CdpClient.cs has no-domBus fallback', () => {
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiSrc = readUiRuntimeSource();
   const domBusSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'dom-bus.js'), 'utf8');
   const i18nCoreSrc = fs.readFileSync(path.join(ROOT, 'i18n-core.js'), 'utf8');
   const clock = makeClock(1000);

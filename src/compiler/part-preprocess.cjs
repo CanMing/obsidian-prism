@@ -13,6 +13,7 @@ const { minifyCss, serializeJsValue } = require('./css-pack.cjs');
 const { minifyGlsl } = require('./glsl-minifier.cjs');
 const { JS_KEYWORDS, tokenizeJs } = require('./js-tokenizer.cjs');
 const { buildGuardProvidersTable } = require('../compat/third-party-compat.cjs');
+const { assembleUiRuntimeSource } = require('../utils/ui-runtime-assembler.cjs');
 const {
   serializeTokens,
   decodeSimpleJsString,
@@ -425,6 +426,10 @@ function preprocessPartToUnits(partName, rawSource, rootDir = path.resolve(__dir
       () => toJs(buildGuardProvidersTable())
     );
     return [{ key: partName, src: ssotReplaced, prefix: '' }];
+  }
+  if (partName === 'ui-runtime.js') {
+    const assembled = assembleUiRuntimeSource(rootDir, glslCleaned, { stripExportHints: true });
+    return [{ key: partName, src: assembled, prefix: '' }];
   }
   return [{ key: partName, src: glslCleaned, prefix: '' }];
 }

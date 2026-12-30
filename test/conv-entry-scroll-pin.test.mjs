@@ -6,6 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { collectStaticRuntimeChannelEntries } from '../scripts/build-common.mjs';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -305,7 +306,7 @@ test('stream-choreography: mixed above/below growth and a user leaving bottom ne
 
 test('ui-runtime integration: route jump arms bottom pin, syncBleedTables compensates new wide tables with 0 hot-path scrollHeight reads, and teardownCore releases RO/listeners', () => {
   const scSrc = fs.readFileSync(path.join(ROOT, 'stream-choreography.js'), 'utf8');
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiSrc = readUiRuntimeSource();
 
   class FakeEl {
     constructor(tag, cls = '', attrs = {}) {

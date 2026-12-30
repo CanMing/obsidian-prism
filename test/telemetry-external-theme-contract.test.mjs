@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -171,7 +172,7 @@ function createMiniDom(initialPath = '/') {
 }
 
 test('Contract 1: <html> exposes all 7 data-ag-cs-telemetry* attrs including -vial-mode & mirror -vial, and teardown removes them', () => {
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiSrc = readUiRuntimeSource();
   const expectedAttrs = [
     'data-ag-cs-telemetry',
     'data-ag-cs-telemetry-quota',

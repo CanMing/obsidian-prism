@@ -9,6 +9,7 @@ import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { UpdateService } from '../sidecars/daemon/update-service.mjs';
 import { readCommonCs, readSetupCs } from './helpers/read-cs-sources.mjs';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -68,7 +69,7 @@ test('v1.1.4 composerPrismRim upgrades to on/silver/off enum with legacy boolean
     assert.equal(/[\u3400-\u9FFF\uF900-\uFAFF]/.test(latin.packs[loc].wsComposerPrismRim), false, `CJK leak in ${loc}`);
   }
 
-  const uiRuntimeSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiRuntimeSrc = readUiRuntimeSource();
   assert.match(uiRuntimeSrc, /tc:accentTone\|composerPrismRim/);
   assert.match(uiRuntimeSrc, /getPrismRimMode = \(\) => \(!isCompOn\(\) \? 'off' : normPrismRim\(cfg\.composerPrismRim\)\)/);
   assert.match(uiRuntimeSrc, /isPrismRimOn = \(\) => getPrismRimMode\(\) !== 'off'/);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 const BOREALIS_SRC_DIR = process.env.PRISM_BOREALIS_SRC_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../prism-borealis-console/prism-dlc');
 const HAS_BOREALIS_SRC = existsSync(path.join(BOREALIS_SRC_DIR, 'borealis-client.js'));
 if (process.env.PRISM_BOREALIS_SRC_DIR) {
@@ -816,7 +817,7 @@ test('Phase 2 Blink invalidation purge & 4-sheet on-demand CSS split', { skip: !
 test('Phase 2 sidebar spinner unstick: stale data-ag-cs-row-running never locks thinking without spinner', { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, () => {
   const iconsSrc = readFileSync(bUrl('borealis-icons-status.js'), 'utf8');
   const clientSrc = readFileSync(bUrl('borealis-client.js'), 'utf8');
-  const rtSrc = readFileSync(new URL('../ui-runtime.js', import.meta.url), 'utf8');
+  const rtSrc = readUiRuntimeSource();
   assert.match(iconsSrc, /else if\s*\(\s*lDirty\s*\)/, 'lObs must flush syncStatuses even on pure child removal');
   assert.equal(/if\s*\(\s*g1\(row,\s*ROW_RUN\)\s*\|\|\s*!!spEl\s*\)/.test(iconsSrc), false, 'stale ROW_RUN alone must not lock thinking');
   assert.match(clientSrc, /rems\?\.length/, 'Z_SB mutation router must handle removedNodes without addedNodes');
@@ -828,7 +829,7 @@ test('Phase 3 regression locks: set-style excludes hidden QS popover, swarm pill
   const wsCss = readFileSync(bUrl('borealis-styles-workspace.css'), 'utf8');
   const sbCss = readFileSync(bUrl('borealis-styles-sidebar.css'), 'utf8');
   const ttSrc = readFileSync(new URL('../src/runtime/theme-toggle.js', import.meta.url), 'utf8');
-  const rtSrc = readFileSync(new URL('../ui-runtime.js', import.meta.url), 'utf8');
+  const rtSrc = readUiRuntimeSource();
   const livingSrc = readFileSync(bUrl('borealis-home-living.js'), 'utf8');
   const homeCss = readFileSync(bUrl('borealis-styles-home.css'), 'utf8');
 

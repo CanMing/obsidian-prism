@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -1117,7 +1118,7 @@ test('Model flicker Fix 3: ui-runtime syncModelState() updates modelInfo, pane c
       };
     },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8'), sb);
+  vm.runInNewContext(readUiRuntimeSource(), sb);
   sb.__agCsUiMain({ motionLevel: 'ultra', themeId: 'classic' });
 
   const api = sb.__agPrism;

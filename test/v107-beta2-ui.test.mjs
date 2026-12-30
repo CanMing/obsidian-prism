@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -275,7 +276,7 @@ test('v1.0.7-beta.2 Task 2 (PR #21 hardening): conv-aura caps pre-sleep WebGL2 p
 });
 
 test('v1.0.7-beta.2 Task 3 (PR #23 hardening): syncHostAnimatedIcons detects React button SVG className (copy->check->copy), role, and data-tooltip-id mutations', () => {
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiSrc = readUiRuntimeSource();
   // Verify live behavior by booting minimal runtime with Channel 1 ui-runtime.js in a clean VM sandbox
   const makeNode = (tag, attrsInit = {}) => {
     const attrs = new Map(Object.entries(attrsInit));

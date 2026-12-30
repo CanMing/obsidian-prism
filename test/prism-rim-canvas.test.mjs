@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createSettingsMiniDom } from './helpers/mini-dom.mjs';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -368,7 +369,7 @@ test('同一 surface-composer-card 节点圆角从 28px 切换为 10px/14px/6px 
   }
 
   // 验证 ui-runtime.js 监听 data-ag-prism-mode 与 data-ag-cs-corners 变更时均调用 invRim()
-  const uiRt = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiRt = readUiRuntimeSource();
   assert.ok(uiRt.includes('data-ag-cs-corners'), 'ui-runtime.js ROOT_ATTR_FILTER 必须包含 data-ag-cs-corners');
   assert.match(
     uiRt,
@@ -1094,7 +1095,7 @@ test('Wave F: prism-rim-canvas 消费 --ag-wp-prism-0..3 壁纸四色光谱（�
       setTimeout: win.setTimeout, clearTimeout: win.clearTimeout,
       setInterval: win.setInterval, clearInterval: win.clearInterval, console,
     };
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8'), sb, { filename: 'ui-runtime.js' });
+    vm.runInNewContext(readUiRuntimeSource(), sb, { filename: 'ui-runtime.js' });
     win.__agCsUiMain({ theme: 'dark', composerRestyle: true, prismRim: 'on', composerPrismRim: true });
 
     assert.equal(sq.getAttribute('data-ag-cs-prism-box'), '1', 'side-question-panel must receive prism rim box attr');

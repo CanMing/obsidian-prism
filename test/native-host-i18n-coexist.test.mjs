@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -406,7 +407,7 @@ test('daemon skips Ch4 hostI18n when nativeHostI18nActive is true and clears ski
 });
 
 test('ui-runtime auto language follows official native locale live and ignores un-enrolled static html[lang="en"]', () => {
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiSrc = readUiRuntimeSource();
   const env = createDomStub({
     htmlLang: 'en',
     navLang: 'zh-CN',

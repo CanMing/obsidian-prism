@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { buildPeriodic3dZip } from '../scripts/build-dlc-pack.mjs';
 import { importOfflineZip } from '../src/dlc/dlc-manager.mjs';
 import { readMascotRigSource } from './helpers/read-bundle-sources.mjs';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -6961,10 +6962,10 @@ test('v1.0.8-beta (c) Escape never rolls back committed host model (zero revertH
 });
 
 test('v1.0.8-beta (d) data-ag-pp-open="1" desktop pet peek integration + window.__agPrism.sync() hook', () => {
-  const uiRuntimeSrc = fs.readFileSync(path.join(ROOT_DIR, 'ui-runtime.js'), 'utf8');
+  const uiRuntimeSrc = readUiRuntimeSource();
   assert.ok(uiRuntimeSrc.includes("ga(de(), 'data-ag-pp-open') === '1'"), 'ui-runtime.js must drive mascotShouldPeek from data-ag-pp-open="1"');
   assert.match(uiRuntimeSrc, /(?:m\.attributeName|an)\s*===\s*'data-ag-pp-open'/, 'ui-runtime.js observer must react to data-ag-pp-open attribute mutations');
-  assert.match(uiRuntimeSrc, /syncCrab\((?:primaryCard|pc), activeInfoForCrab, primaryModelInfo, mascotShouldPeek \? 'peek' : 'none',/);
+  assert.match(uiRuntimeSrc, /syncCrab\(\s*(?:primaryCard|pc),\s*activeInfoForCrab,\s*primaryModelInfo,\s*mascotShouldPeek \? 'peek' : 'none',/);
 
   const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: false });
   const factory = loadPeriodicFactoryInSandbox(env);
@@ -7907,7 +7908,12 @@ test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble fire
     ['ui-runtime.js', /tA\(h, 'data-ag-cs-blur-p', effPm\(\) === 'performance' && \(ha\(h, BLUR_ATTR\) \|\| ha\(h, 'data-ag-pp-open'\)\)\)/],
   ];
   for (const [relFile, needle] of checkSleepFiles) {
-    const content = relFile === 'dual-mascot-rig.js' ? readMascotRigSource(ROOT_DIR) : fs.readFileSync(path.join(ROOT_DIR, relFile), 'utf8');
+    const content =
+      relFile === 'dual-mascot-rig.js'
+        ? readMascotRigSource(ROOT_DIR)
+        : relFile === 'ui-runtime.js'
+          ? readUiRuntimeSource()
+          : fs.readFileSync(path.join(ROOT_DIR, relFile), 'utf8');
     assert.ok(needle instanceof RegExp ? needle.test(content) : content.includes(needle), `${relFile} must integrate perf-mode-gated data-ag-pp-open="1" guard`);
   }
   for (const relPerfFile of ['dual-mascot-rig.js', 'vendor/wallpaper/wallpaper-client.js', 'conv-aura.js', 'home-ripple-host.js']) {

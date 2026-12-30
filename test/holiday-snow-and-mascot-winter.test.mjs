@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -574,7 +575,7 @@ test('W1/W3: tightened isSnowRafCallback and overlay unmount / pane-isolation sa
 });
 
 test('W1/W3: ui-runtime wires composer="off" & motion="off" SnowEnhancer, domBus busy signal, IME compositionend & interaction marks', () => {
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiSrc = readUiRuntimeSource();
   const scSrc = fs.readFileSync(path.join(ROOT, 'smooth-caret.js'), 'utf8');
   assert.ok(scSrc.includes('triggerTypingShed'));
 

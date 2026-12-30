@@ -6,6 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -921,7 +922,7 @@ test('[TH-010] external theme enters true 0-op sleep across ui-runtime, visual-a
     };
     sb.window = sb;
     sb.globalThis = sb;
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8'), sb);
+    vm.runInNewContext(readUiRuntimeSource(), sb);
     sb.__agCsUiMain({ themeId: 'aurora-ext', motionLevel: 'ultra' });
 
     // One-shot cleanup removes stale Classic prism-box / prism-mirror marks

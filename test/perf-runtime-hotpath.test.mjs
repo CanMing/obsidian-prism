@@ -6,6 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -281,7 +282,7 @@ test('1. #189/PR #193 JS 解耦：data-ag-cs-blur-p 仅在 performance/eco 挂�
   conv.appendChild(splitter);
   doc.body.appendChild(conv);
 
-  const uiCode = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const uiCode = readUiRuntimeSource();
   vm.runInNewContext(uiCode, {
     window: win, document: doc, globalThis: win, self: win, location: win.location,
     MutationObserver: FakeMO, ResizeObserver: win.ResizeObserver, IntersectionObserver: win.IntersectionObserver,
@@ -825,7 +826,7 @@ test('5. PR #180/#188/#192 dom-bus 惰性 pruneOffUnsubs / 单定时器节流 & 
       setTimeout: win.setTimeout, clearTimeout: win.clearTimeout,
       setInterval: win.setInterval, clearInterval: win.clearInterval, console,
     };
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8'), sb, { filename: 'ui-runtime.js' });
+    vm.runInNewContext(readUiRuntimeSource(), sb, { filename: 'ui-runtime.js' });
     win.__agCsUiMain({ theme: 'dark', sidebarRestyle: false, smoothCaret: true });
     assert.equal(sidebarReads, 0, 'sidebarRestyle=false must skip measureSidebarSelectionSnapshot');
     win.__agPrism.refreshConfig({ theme: 'dark', sidebarRestyle: true, smoothCaret: true });
