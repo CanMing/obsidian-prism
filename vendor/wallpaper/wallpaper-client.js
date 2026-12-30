@@ -54,7 +54,7 @@
   const detectL0Theme = (d) => {
     const h = d?.documentElement, b = d?.body, dt = String(h?.getAttribute?.('data-ag-cs-theme') || h?.getAttribute?.('data-theme') || b?.getAttribute?.('data-theme') || '').trim().toLowerCase();
     if (dt === 'light' || dt === 'dark') return dt;
-    for (const n of [h, b]) { const c = n?.classList; if (c && (c.contains('theme-light') || c.contains('light-theme') || c.contains('light'))) return 'light'; }
+    for (const n of [b, h]) { const c = n?.classList; if (!c) continue; if (c.contains('theme-light') || c.contains('light-theme') || c.contains('light')) return 'light'; if (c.contains('theme-dark') || c.contains('dark-theme') || c.contains('dark')) return 'dark'; }
     return 'dark';
   };
   const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
