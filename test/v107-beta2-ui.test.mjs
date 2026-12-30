@@ -1092,6 +1092,26 @@ test('Blind-review [P2-3]: input-events preserves multi-line Lexical innerText f
     `Expected slash-cmd "plan" from innerText="/plan\\nbuild", got ${JSON.stringify(mascotEvents)}`
   );
 
+  // 1b) [R2-P2-7]: Empty <textarea value=""> with stale default innerText="/plan" must NOT fall back to innerText and fire slash-cmd
+  mascotEvents.length = 0;
+  composerCard.children = composerCard.children.filter((c) => c !== lexicalEd);
+  lexicalEd.parentElement = null;
+  const emptyTa = mkEl('textarea');
+  emptyTa.value = '';
+  emptyTa.innerText = '/plan';
+  emptyTa.textContent = '/plan';
+  composerCard.appendChild(emptyTa);
+  for (const fn of clickHandlers) fn({ target: sendBtn });
+  assert.equal(
+    mascotEvents.some(([ev]) => ev === 'slash-cmd'),
+    false,
+    `Empty textarea value="" must NEVER fall back to stale innerText, got ${JSON.stringify(mascotEvents)}`
+  );
+  assert.ok(
+    mascotEvents.some(([ev]) => ev === 'send'),
+    `Expected plain "send" event for empty textarea, got ${JSON.stringify(mascotEvents)}`
+  );
+
   // 2) Clicking thinking-collapsible-trigger then destroying immediately must NOT fire scanTh when 25ms timer runs
   thoughtScans = 0;
   const beforeLen = scheduled.length;

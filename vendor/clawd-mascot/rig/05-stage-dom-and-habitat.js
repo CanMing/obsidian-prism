@@ -38,7 +38,8 @@
   S.pSt = { canvasDraws: 0, canvasSkips: 0, evalSkips: 0, domTransformWrites: 0, domTransformSkips: 0 };
   S.hPr = 'auto'; S.sWU = 0; S.lHK = ''; S.hMC = ''; S.hMA = -1; S.hCT = -10; S.hTk = {}; S.hSv = {};
 
-  const onReducedChange = (e) => { S.rm = resolveRm((e || S.rMq)?.matches); if (S.rm) S.fMz(); else S.lAc = nowMs(); S.sHb(); };
+  const onReducedChange = (e) => { S.rm = resolveRm((e || S.rMq)?.matches); if (S.rm) S.fMz?.(); else S.lAc = nowMs(); S.sHb?.(); };
+  S.oRC = onReducedChange;
   try {
     if (win && isFn(win.matchMedia)) {
       S.rMq = win.matchMedia('(prefers-reduced-motion: reduce)');

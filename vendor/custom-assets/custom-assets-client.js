@@ -145,10 +145,13 @@
         out += ' ';
       } else if ((ch === 'u' || ch === 'U') && (i === 0 || !/[a-zA-Z0-9_-]/.test(css[i - 1])) && /^url\s*\(/i.test(css.slice(i, i + 8))) {
         i = css.indexOf('(', i) + 1;
+        while (i < n && /\s/.test(css[i])) i += 1;
+        if (i < n && (css[i] === '"' || css[i] === "'")) {
+          i = skipStr(i, css[i]);
+        }
         while (i < n) {
           const c = css[i];
-          if (c === '"' || c === "'") i = skipStr(i, c);
-          else if (c === '\\' && i + 1 < n) i += 2;
+          if (c === '\\' && i + 1 < n) i += 2;
           else if (c === ')') { i += 1; break; }
           else i += 1;
         }

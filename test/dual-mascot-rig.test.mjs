@@ -4780,3 +4780,71 @@ test('hover back-and-forth rubbing triggers pet pose and bond hook across all 4 
     else globalThis.__agPrismMascotBond = prevGlobalBond;
   }
 });
+
+test('Blind-review [R2-P2-2]: mountDualMascotStage rollback removes matchMedia change listener when stage DOM creation throws mid-init', () => {
+  const addedListeners = [];
+  const removedListeners = [];
+  const fakeMql = {
+    matches: false,
+    addEventListener(type, fn) { addedListeners.push({ type, fn }); },
+    removeEventListener(type, fn) { removedListeners.push({ type, fn }); },
+  };
+  const fakeDoc = {
+    hidden: false,
+    documentElement: {
+      dataset: {},
+      getAttribute: () => null,
+      hasAttribute: () => false,
+    },
+    head: { appendChild() {}, querySelector: () => null },
+    body: { appendChild() {} },
+    getElementById: () => null,
+    querySelector: () => null,
+    createElement(tag) {
+      if (tag === 'canvas') throw new Error('simulated canvas creation failure');
+      return {
+        tagName: String(tag).toUpperCase(),
+        style: {},
+        dataset: {},
+        className: '',
+        children: [],
+        setAttribute() {},
+        removeAttribute() {},
+        getAttribute: () => null,
+        hasAttribute: () => false,
+        appendChild(c) { this.children.push(c); return c; },
+        remove() {},
+        addEventListener() {},
+        removeEventListener() {},
+      };
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const fakeWin = {
+    devicePixelRatio: 1,
+    innerWidth: 1200,
+    innerHeight: 800,
+    matchMedia: () => fakeMql,
+    addEventListener() {},
+    removeEventListener() {},
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    performance: { now: () => Date.now() },
+  };
+  fakeDoc.defaultView = fakeWin;
+  const fakeHost = fakeDoc.createElement('div');
+  fakeHost.ownerDocument = fakeDoc;
+  fakeHost.isConnected = true;
+  fakeHost.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 120 });
+
+  assert.throws(
+    () => rig.mountDualMascotStage(fakeHost, { doc: fakeDoc, win: fakeWin, mascot: 'claude+gemini' }),
+    /simulated canvas creation failure/,
+    'Mid-init DOM error must surface after rollback'
+  );
+  assert.equal(addedListeners.length, 1, 'Expected exactly one matchMedia change listener registered');
+  assert.equal(removedListeners.length, 1, 'Rollback must remove matchMedia change listener via S.oRC with 0 leaks');
+  assert.equal(removedListeners[0].type, 'change');
+  assert.strictEqual(removedListeners[0].fn, addedListeners[0].fn, 'Rollback must remove the exact registered listener reference');
+});

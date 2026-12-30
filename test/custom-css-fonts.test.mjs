@@ -1323,4 +1323,14 @@ test('Blind-review [P1-11]: CSS state-machine comment/string/url stripper and ze
     false,
     'Chat-only bridge with uiFont=default must NEVER emit self-referential --font-sans cycle'
   );
+
+  // 5) [R2-P2-7]: Invalid unquoted url(a'b) must NOT swallow to EOF and hide subsequent --ag-prism-ui-font declarations
+  const unquotedQuoteUrl = ".x{background:url(a'b)} :root{--ag-prism-ui-font:Inter;}";
+  const recoveredUi = customAssetsClient.buildGlobalFontBridgeCss(defaultCfg, unquotedQuoteUrl);
+  assert.ok(recoveredUi.includes('--font-sans:var(--ag-prism-ui-font,'), 'Unquoted url(a\'b) must stop at ")" instead of swallowing to EOF');
+  assert.equal(
+    customAssetsClient.buildGlobalFontBridgeCss(defaultCfg, ".x{background:url('https://x.test/) --ag-prism-ui-font:Fake;')}"),
+    '',
+    'Valid quoted url(...) containing ")" and font var text must still be stripped cleanly'
+  );
 });

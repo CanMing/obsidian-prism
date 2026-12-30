@@ -151,7 +151,7 @@ const dispatchComposerSubmit = (scopeEl, btn) => {
   if (!cl(scopeEl, S_HM)) scCtl.triggerSendLaunch?.(scopeEl, btn);
   const box = cl(scopeEl, `${S_IB},${S_CC},${_ts(T_SQ)},[data-side-panel-focus-scope="true"]`);
   const ed = (box && qs(box, `${S_CE},textarea,input`)) || scopeEl;
-  const rawTxt = String(ed?.value ? ed.value : (ed?.innerText ?? ed?.[K_TC] ?? '')).trim();
+  const rawTxt = String(typeof ed?.value === 'string' ? ed.value : (ed?.innerText ?? ed?.[K_TC] ?? '')).trim();
   if (rawTxt.length >= 2 && !motionReduced())
     safe(() => {
       const sn = wp('SnowEnhancer');
