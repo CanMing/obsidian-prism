@@ -8,6 +8,8 @@ import {
   applyAllChannelsToEntry,
   cleanupChannelOnEntry,
 } from '../src/daemon/channel-sync-engine.mjs';
+import { syncBundleForConfigRefresh } from '../src/daemon/channel-refresh-fastpath.mjs';
+import { PERSISTENT_SPECS } from '../src/daemon/channel-sync-primitives.mjs';
 import { verifyAndHealEntryUnlocked } from '../src/daemon/session-heal.mjs';
 import { healSecondaryChannels } from '../src/daemon/session-heal-channels.mjs';
 
@@ -512,4 +514,57 @@ test('Ch6 inlineDiff live toggle on -> off -> on tears down binding/script/DOM s
   assert.ok(addedScripts.includes('INLINE_DIFF_EXPR_REMOUNT'), 'Re-enabling inlineDiff must register NewDocument script');
   assert.equal(entry.inlineDiffMounted, true);
   assert.equal(entry.inlineDiffBindingAdded, true);
+});
+
+test('Issue #593: syncBundleForConfigRefresh refreshes injectExpr in memory but skips scheduleBundleCacheFlush for effortMemoryMap-only changes', () => {
+  let cfg = { ...cdp.DEFAULT_CONFIG, palette: 'obsidian', effortMemoryMap: { 'Gemini 4 Neon': 'high' } };
+  let flushCalls = 0;
+  let buildInjectCalls = 0;
+  const builtChannelIds = [];
+
+  const orch = {
+    _cdpFileSig: 'sig-593',
+    _lastBroadcastCfg: { ...cfg, effortMemoryMap: { ...cfg.effortMemoryMap } },
+    injectExpr: 'CH1_INITIAL',
+    codeHash: 'hash-init',
+    readCdpFileSig: () => 'sig-593',
+    getChannelCacheOpts: () => ({ cachePath: 'C:/tmp/.bundle-cache.json', deferCacheWrite: true }),
+    scheduleBundleCacheFlush: () => { flushCalls += 1; },
+    isRunning: () => true,
+    isChannelEnabled: () => false,
+    getChannelExpr: () => 'CACHED_EXPR',
+    setChannelExpr: () => {},
+    buildChannelExpr: (spec) => { builtChannelIds.push(spec.id); return 'REBUILT'; },
+    getCdp: () => ({
+      readConfig: () => ({ ...cfg, effortMemoryMap: { ...cfg.effortMemoryMap } }),
+      buildInjectExpression: (nextCfg, opts) => {
+        buildInjectCalls += 1;
+        assert.equal(opts?.deferCacheWrite, true, 'Fastpath must always pass deferCacheWrite: true');
+        return `CH1_EXPR_${JSON.stringify(nextCfg.effortMemoryMap)}_"codeHash":"hash-${buildInjectCalls}"`;
+      },
+    }),
+  };
+
+  // 1) effortMemoryMap-only change: refreshes injectExpr in memory, 0 channel rebuilds, 0 scheduleBundleCacheFlush
+  cfg = { ...cfg, effortMemoryMap: { 'Gemini 4 Neon': 'xhigh' } };
+  const r1 = syncBundleForConfigRefresh(orch, cfg, PERSISTENT_SPECS, () => false);
+  assert.equal(r1.fastPath, true);
+  assert.deepEqual([...r1.changedKeys], ['effortMemoryMap']);
+  assert.equal(buildInjectCalls, 1, 'In-memory injectExpr must still refresh for new windows');
+  assert.ok(orch.injectExpr.includes('"Gemini 4 Neon":"xhigh"'));
+  assert.equal(orch.codeHash, 'hash-1');
+  assert.deepEqual(builtChannelIds, []);
+  assert.equal(flushCalls, 0, 'effortMemoryMap-only update must NOT schedule .bundle-cache/ch1.json disk flush');
+
+  // 2) Real Ch1 setting change (palette) MUST still schedule bundle cache flush
+  cfg = { ...cfg, palette: 'warm' };
+  const r2 = syncBundleForConfigRefresh(orch, cfg, PERSISTENT_SPECS, () => false);
+  assert.equal(r2.fastPath, true);
+  assert.equal(flushCalls, 1, 'Non-effortMemoryMap config change must still call scheduleBundleCacheFlush');
+
+  // 3) Mixed change (effortMemoryMap + accentTone) MUST still schedule bundle cache flush
+  cfg = { ...cfg, effortMemoryMap: { 'Gemini 4 Neon': 'low' }, accentTone: 'amber' };
+  const r3 = syncBundleForConfigRefresh(orch, cfg, PERSISTENT_SPECS, () => false);
+  assert.equal(r3.fastPath, true);
+  assert.equal(flushCalls, 2, 'Mixed change including another key must still call scheduleBundleCacheFlush');
 });

@@ -14,6 +14,7 @@ globalThis.__agCodexEffortSliderDisableAutoBoot = true;
 const domBusMod = require(path.join(ROOT, 'src', 'runtime', 'dom-bus.js'));
 const sliderCoexist = require(path.join(ROOT, 'vendor', 'effort-slider', 'slider-coexist.js'));
 const upstreamLib = require(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'));
+const hostBridge = require(path.join(ROOT, 'vendor', 'periodic-picker', 'host-bridge.js'));
 
 function createV238Env() {
   const listenersByNode = new WeakMap();
@@ -1164,4 +1165,150 @@ test('Model flicker Fix 3: ui-runtime syncModelState() updates modelInfo, pane c
     api.destroy?.();
     env.bus.dispose(env.doc, env.win);
   }
+});
+
+test('Issue #593: upstream-client & host-bridge defer effortMemoryMap config persistence while panel/picker is open and flush on close/stop/pagehide', () => {
+  const env = createV238Env();
+  const winListeners = new Map();
+  env.win.addEventListener = (t, fn) => {
+    if (!winListeners.has(t)) winListeners.set(t, new Set());
+    winListeners.get(t).add(fn);
+  };
+  env.win.removeEventListener = (t, fn) => {
+    winListeners.get(t)?.delete(fn);
+  };
+  const emitWin = (type) => {
+    for (const fn of [...(winListeners.get(type) || [])]) fn({ type });
+  };
+
+  const savedPatches = [];
+  const cfgObj = { effortMemoryMap: { 'Gemini 4 Neon': 'high' } };
+  env.win.__agPrism = {
+    getState: () => ({ cfg: cfgObj }),
+    saveSettingsBatch(patch) {
+      savedPatches.push(patch);
+      if (patch?.effortMemoryMap) cfgObj.effortMemoryMap = patch.effortMemoryMap;
+    },
+  };
+
+  const neonLow = { label: 'Gemini 4 Neon (Low)', value: 1530, modelId: 'gemini-4-neon-low' };
+  const neonMed = { label: 'Gemini 4 Neon (Medium)', value: 1531, modelId: 'gemini-4-neon-medium' };
+  const neonHigh = { label: 'Gemini 4 Neon (High)', value: 1532, modelId: 'gemini-4-neon-high' };
+  const neonXHigh = { label: 'Gemini 4 Neon (Extra High)', value: 1535, modelId: 'gemini-4-neon-xhigh' };
+  const effortIndex = new Map([
+    ['gemini-4-neon', new Map([['low', neonLow], ['medium', neonMed], ['high', neonHigh], ['xhigh', neonXHigh]])],
+  ]);
+  const ctxVal = {
+    effortIndex,
+    modelOptions: [neonLow, neonMed, neonHigh, neonXHigh],
+    selectedModel: neonHigh,
+    groups: [],
+    setModelConfigByLabelForConversation(lbl) {
+      const hit = ctxVal.modelOptions.find((o) => o.label === lbl);
+      if (hit) ctxVal.selectedModel = hit;
+    },
+  };
+
+  const portal = env.makeEl('div', { attrs: { id: ':r593:', 'data-base-ui-portal': '' } });
+  const panel = env.makeEl('div', { attrs: { 'data-testid': 'model-selector-panel' } });
+  panel['__reactFiber$1'] = { memoizedProps: { value: ctxVal }, return: null };
+  panel.appendChild(env.makeEl('div'));
+  portal.appendChild(panel);
+  env.body.appendChild(portal);
+
+  const obs = upstreamLib.installAntigravityObserver({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+    rememberEffort: true,
+    effortMemoryMap: cfgObj.effortMemoryMap,
+  });
+
+  // 1) Drag/step effort while panel is open: localStorage updates immediately, 0 saveSettingsBatch calls
+  const sliderTrack = panel.querySelector('[role="slider"]');
+  assert.ok(sliderTrack, 'Slider track must mount inside open model-selector-panel');
+  sliderTrack.dispatchEvent({ type: 'keydown', key: 'ArrowRight' }); // high -> xhigh
+  assert.equal(JSON.parse(env.win.localStorage.getItem('ag.prism.effortMemory.v1')).models['Gemini 4 Neon'], 'xhigh');
+  assert.equal(savedPatches.length, 0, 'Must emit 0 saveSettingsBatch calls while model-selector-panel stays open');
+
+  sliderTrack.dispatchEvent({ type: 'keydown', key: 'ArrowLeft' }); // xhigh -> high
+  sliderTrack.dispatchEvent({ type: 'keydown', key: 'ArrowLeft' }); // high -> medium
+  assert.equal(JSON.parse(env.win.localStorage.getItem('ag.prism.effortMemory.v1')).models['Gemini 4 Neon'], 'medium');
+  assert.equal(savedPatches.length, 0, 'Repeated effort changes while panel open must still emit 0 saveSettingsBatch calls');
+
+  // 2) Close panel -> rescan flushes once with final settled value
+  portal.remove();
+  obs.rescan();
+  assert.equal(savedPatches.length, 1, 'Closing model-selector-panel must flush effortMemoryMap once');
+  assert.deepEqual(savedPatches[0].effortMemoryMap, { 'Gemini 4 Neon': 'medium' });
+
+  // 3) Reopen panel, drag away and back to identical value -> 0 redundant flush on close
+  env.body.appendChild(portal);
+  obs.rescan();
+  const track2 = panel.querySelector('[role="slider"]');
+  track2.dispatchEvent({ type: 'keydown', key: 'ArrowRight' }); // medium -> high
+  track2.dispatchEvent({ type: 'keydown', key: 'ArrowLeft' }); // high -> medium (unchanged vs saved)
+  assert.equal(savedPatches.length, 1);
+  portal.remove();
+  obs.rescan();
+  assert.equal(savedPatches.length, 1, 'Returning to already-persisted effort before close must emit 0 redundant saves');
+
+  // 4) Reopen panel, change to low, fire pagehide while panel still open -> flushes immediately
+  env.body.appendChild(portal);
+  obs.rescan();
+  panel.querySelector('[role="slider"]').dispatchEvent({ type: 'keydown', key: 'ArrowLeft' }); // medium -> low
+  assert.equal(savedPatches.length, 1);
+  emitWin('pagehide');
+  assert.equal(savedPatches.length, 2, 'pagehide must flush pending effortMemoryMap while panel is open');
+  assert.deepEqual(savedPatches[1].effortMemoryMap, { 'Gemini 4 Neon': 'low' });
+
+  // 5) Change to high while open, call stop() -> flushes once and unregisters pagehide listener (0 leaks)
+  panel.querySelector('[role="slider"]').dispatchEvent({ type: 'keydown', key: 'ArrowRight' }); // low -> medium
+  panel.querySelector('[role="slider"]').dispatchEvent({ type: 'keydown', key: 'ArrowRight' }); // medium -> high
+  assert.equal(savedPatches.length, 2);
+  obs.stop();
+  assert.equal(savedPatches.length, 3, 'stop() must flush pending effortMemoryMap');
+  assert.deepEqual(savedPatches[2].effortMemoryMap, { 'Gemini 4 Neon': 'high' });
+  assert.equal(winListeners.get('pagehide')?.size || 0, 0, 'stop() must remove pagehide listener with 0 leaks');
+
+  // 6) Same-source host-bridge.js: defers while periodic picker (data-ag-pp-open="1") is open, flushes on close/pagehide
+  portal.remove();
+  const hbSaves = [];
+  const hbCfg = { effortMemoryMap: { 'Gemini 4 Carbon': 'medium' } };
+  const hbWin = {
+    document: env.doc,
+    localStorage: env.win.localStorage,
+    __agPrism: {
+      getState: () => ({ cfg: hbCfg }),
+      saveSettingsBatch(patch) {
+        hbSaves.push(patch);
+        if (patch?.effortMemoryMap) hbCfg.effortMemoryMap = patch.effortMemoryMap;
+      },
+    },
+    _ls: new Set(),
+    addEventListener(t, fn) { if (t === 'pagehide') this._ls.add(fn); },
+    removeEventListener(t, fn) { if (t === 'pagehide') this._ls.delete(fn); },
+  };
+  hostBridge.setOpenTooltipSuppression(env.doc, true);
+  assert.equal(hostBridge.writeSharedEffortMemory(hbWin, env.doc, 'Gemini 4 Carbon (High)', 'xhigh', false), true);
+  assert.equal(JSON.parse(env.win.localStorage.getItem('ag.prism.effortMemory.v1')).models['Gemini 4 Carbon'], 'xhigh');
+  assert.equal(hbSaves.length, 0, 'host-bridge must defer saveSettingsBatch while periodic picker is open');
+
+  hostBridge.setOpenTooltipSuppression(env.doc, false);
+  assert.equal(hbSaves.length, 1, 'Closing periodic picker (setOpenTooltipSuppression false) must flush effortMemoryMap once');
+  assert.equal(hbSaves[0].effortMemoryMap['Gemini 4 Carbon'], 'xhigh');
+  assert.equal(hbWin._ls.size, 0, 'Flushing on picker close must remove pagehide listener with 0 leaks');
+
+  // 7) host-bridge.js pagehide flush while periodic picker is still open
+  hostBridge.setOpenTooltipSuppression(env.doc, true);
+  assert.equal(hostBridge.writeSharedEffortMemory(hbWin, env.doc, 'Gemini 4 Carbon (High)', 'low', false), true);
+  assert.equal(hbSaves.length, 1);
+  assert.equal(hbWin._ls.size, 1);
+  for (const fn of [...hbWin._ls]) fn({ type: 'pagehide' });
+  assert.equal(hbSaves.length, 2, 'host-bridge pagehide must flush deferred effortMemoryMap');
+  assert.equal(hbSaves[1].effortMemoryMap['Gemini 4 Carbon'], 'low');
+  assert.equal(hbWin._ls.size, 0, 'pagehide flush must clean up listener with 0 leaks');
+  hostBridge.setOpenTooltipSuppression(env.doc, false);
+
+  env.bus.dispose(env.doc, env.win);
 });
