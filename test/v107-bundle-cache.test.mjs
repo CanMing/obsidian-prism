@@ -808,4 +808,27 @@ test('Wave 3C regression: editing ripple-core/*.js or ripple-core-assembler.cjs 
   cdpAfterAsmEdit.buildInjectExpression(cdpAfterAsmEdit.DEFAULT_CONFIG, { cachePath: cacheDir });
   assert.equal(cdpAfterAsmEdit.getBundleCacheStats().diskHits, 0, 'Editing ripple-core-assembler.cjs must miss stale Ch1 disk cache');
   assert.notEqual(readShardHash(), afterPartHash, 'Editing ripple-core-assembler.cjs must change Ch1 sourceHash');
+
+  // Same-instance hot-memory cache invalidation (reuses the SAME createCh1Compiler instance without reload)
+  const memBeforeExpr = cdpAfterAsmEdit.buildInjectExpression(cdpAfterAsmEdit.DEFAULT_CONFIG, { noDiskCache: true });
+  const prevStat = fs.statSync(partPath);
+  fs.appendFileSync(partPath, "const __w3RippleSameInstProbe = 'w3_same_inst_v2';\n", 'utf8');
+  const nextTime = new Date(prevStat.mtimeMs + 2000);
+  fs.utimesSync(partPath, nextTime, nextTime);
+  const memAfterExpr = cdpAfterAsmEdit.buildInjectExpression(cdpAfterAsmEdit.DEFAULT_CONFIG, { noDiskCache: true });
+  assert.notEqual(memAfterExpr, memBeforeExpr, 'Same Ch1 compiler instance must invalidate in-memory cache when ripple-core/*.js changes');
+
+  // GLSL shaders inside assembled ripple-core must be minified by preprocessPartToUnits
+  const { preprocessPartToUnits } = require(path.join(snap.pluginDir, 'src', 'compiler', 'part-preprocess.cjs'));
+  const rippleRaw = fs.readFileSync(path.join(snap.pluginDir, 'ripple-core.js'), 'utf8');
+  const [unit] = preprocessPartToUnits('ripple-core.js', rippleRaw, snap.pluginDir, { stripBrowserCjs: true });
+  assert.ok(unit, 'preprocessPartToUnits must return a unit for ripple-core.js');
+  const minifiedShaders = unit.src.split('"#version 300 es\\n').slice(1);
+  assert.equal(minifiedShaders.length, 3, 'All 3 #version 300 es GLSL shaders inside assembled ripple-core must be minified into string literals');
+  assert.equal(unit.src.includes('`#version 300 es'), false, 'No unminified backtick #version 300 es template literals may remain in ripple-core');
+  for (const [idx, tail] of minifiedShaders.entries()) {
+    const body = tail.slice(0, tail.indexOf('"'));
+    assert.equal(body.includes('//'), false, `Minified GLSL shader[${idx}] must not contain comments`);
+    assert.equal(body.includes('\n'), false, `Minified GLSL shader[${idx}] must not contain raw newlines`);
+  }
 });

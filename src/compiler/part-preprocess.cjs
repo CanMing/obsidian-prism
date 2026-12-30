@@ -433,7 +433,7 @@ function preprocessPartToUnits(partName, rawSource, rootDir = path.resolve(__dir
     return [{ key: partName, src: assembled, prefix: '' }];
   }
   if (partName === 'ripple-core.js') {
-    const assembled = assembleRippleCoreSource(rootDir, glslCleaned);
+    const assembled = minifyEmbeddedGlslTemplates(assembleRippleCoreSource(rootDir, glslCleaned));
     return [{ key: partName, src: assembled, prefix: '' }];
   }
   return [{ key: partName, src: glslCleaned, prefix: '' }];
