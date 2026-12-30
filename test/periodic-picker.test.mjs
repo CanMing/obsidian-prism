@@ -8780,27 +8780,18 @@ test('Issue #245 regression: lazy stub mini-keycap CSS aligns with full Ch8 layo
     'Stub .ag-pp-mk-z opacity must match full Ch8 (no visual jump on upgrade)'
   );
 
-  // 3) Dark fallback remains default; light override exists for every light-theme signal chain (prism attr, host data-theme, html/body class flip on theme switch)
+  // 3) Dark fallback remains default; light override uses single-source html[data-ag-cs-theme="light"] (0 legacy OR tear selectors)
   assert.ok(stubCss.includes('background:var(--mk-bg,rgba(255,255,255,.045))'), 'Base dark-surface fallback must remain the default');
   assert.ok(stubCss.includes('border:1px solid var(--mk-border,rgba(218,228,255,.19))'), 'Base dark-surface border fallback must remain');
-  for (const lightSel of [
-    'html[data-ag-cs-theme="light"] .ag-pp-mini-keycap',
-    'html[data-theme="light"] .ag-pp-mini-keycap',
-    'html.light .ag-pp-mini-keycap',
-    'body.theme-light .ag-pp-mini-keycap',
-    'body.light-theme .ag-pp-mini-keycap',
-    'body.light .ag-pp-mini-keycap',
-  ]) {
-    assert.ok(stubCss.includes(lightSel), `Stub CSS must cover light-theme signal: ${lightSel}`);
+  assert.ok(stubCss.includes('html[data-ag-cs-theme="light"] .ag-pp-mini-keycap{'), 'Stub CSS must target single-source html[data-ag-cs-theme="light"]');
+  for (const legacySel of ['html[data-theme="light"]', 'html.light', 'body.theme-light', 'body.light-theme', 'body.light']) {
+    assert.equal(stubCss.includes(legacySel), false, `Stub CSS must not carry legacy OR tear selector: ${legacySel}`);
   }
 
   // 4) Light override must be pure var()-fallback based (non-polluting): dark-tinted surface/border/ink visible on white surfaces,
   //    but never overriding inline --mk-bg/--mk-fg/--mk-border stamped by resolveThemeNativeMiniBadgeColors in full Ch8
-  const lightBlocks = [
-    ...(stubCss.match(/html\[data-ag-cs-theme="light"\] \.ag-pp-mini-keycap[^{]*\{[^}]*\}/g) || []),
-    ...(stubCss.match(/body\.theme-light \.ag-pp-mini-keycap[^{]*\{[^}]*\}/g) || []),
-  ];
-  assert.equal(lightBlocks.length, 2, 'Both html and body light-theme keycap override blocks must exist');
+  const lightBlocks = stubCss.match(/html\[data-ag-cs-theme="light"\] \.ag-pp-mini-keycap\{[^}]*\}/g) || [];
+  assert.equal(lightBlocks.length, 1, 'Single authoritative html[data-ag-cs-theme="light"] keycap override block must exist');
   for (const lightBlock of lightBlocks) {
     assert.ok(lightBlock.includes('background:var(--mk-bg,rgba(15,23,42,.07))'), 'Light bg fallback must use dark-tinted translucent fill');
     assert.ok(lightBlock.includes('border-color:var(--mk-border,rgba(15,23,42,.2))'), 'Light border fallback must use dark-tinted visible hairline');

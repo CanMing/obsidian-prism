@@ -60,9 +60,7 @@
     const hb = win?.__agHostBridge || G?.__agHostBridge;
     if (isFn(hb?.getFiber)) return safe(() => hb.getFiber(el, '__reactContainer$') || hb.getFiber(el, '__reactFiber$')) || null;
     for (const k of safe(() => Object.keys(el)) || []) {
-      if ((k.startsWith('__reactContainer$') || k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$')) && el[k]) {
-        return el[k];
-      }
+      if (/^__react(?:Container|Fiber|InternalInstance)\$/.test(k) && el[k]) return el[k];
     }
     return null;
   }
@@ -101,12 +99,20 @@
     return true;
   }
 
-  function cacheHit(provider, d, rootEl) {
+  function cacheHit(provider, d, w, rootEl) {
     cachedProvider = provider;
     cachedDoc = d;
     cachedRootEl = rootEl;
     lastMissAt = -1e12;
+    if (listeners.size && provider !== attachedProvider) ensureAttached(d, w, provider);
     return provider;
+  }
+
+  function cacheMiss(d, now) {
+    cachedProvider = cachedRootEl = null;
+    cachedDoc = d;
+    lastMissAt = now;
+    return null;
   }
 
   function findProvider(doc, win, opts) {
@@ -119,12 +125,7 @@
       }
       if (now - lastMissAt < MISS_COOLDOWN_MS) return null;
     }
-    if (!d) {
-      cachedProvider = cachedRootEl = null;
-      cachedDoc = d;
-      lastMissAt = now;
-      return null;
-    }
+    if (!d) return cacheMiss(d, now);
 
     const rootEl = safe(() => d.getElementById?.('root')) || d.body?.firstElementChild || d.documentElement?.firstElementChild || null;
     const rawFiber = getFiberOnElement(rootEl, w);
@@ -137,7 +138,7 @@
         if (!fiber || typeof fiber !== 'object' || seen.has(fiber)) continue;
         seen.add(fiber);
         const hit = extractProviderFromFiber(fiber);
-        if (hit) return cacheHit(hit, d, rootEl);
+        if (hit) return cacheHit(hit, d, w, rootEl);
         if (fiber.child) queue.push(fiber.child);
         if (fiber.sibling) queue.push(fiber.sibling);
       }
@@ -154,13 +155,10 @@
             }
             return null;
           })();
-      if (hit) return cacheHit(hit, d, rootEl);
+      if (hit) return cacheHit(hit, d, w, rootEl);
     }
 
-    cachedProvider = cachedRootEl = null;
-    cachedDoc = d;
-    lastMissAt = now;
-    return null;
+    return cacheMiss(d, now);
   }
 
   const getRawMode = (doc, win) => {
@@ -198,14 +196,14 @@
     mql = mqlHandler = lastSystemDark = null;
   }
 
-  function ensureAttached(doc, win) {
+  function ensureAttached(doc, win, known) {
     const d = getDoc(doc || subDoc);
     const w = getWin(d, win || subWin);
     if (d) subDoc = d;
     if (w) subWin = w;
     if (!listeners.size) return false;
 
-    const provider = findProvider(d, w);
+    const provider = known || findProvider(d, w);
     if (provider && provider !== attachedProvider) {
       detachProviderSub();
       attachedProvider = provider;
@@ -255,7 +253,7 @@
     const w = getWin(d, o.win);
     const provider = findProvider(d, w, { force: Boolean(o.force) });
     if (!provider) return { ok: false, available: false, reason: 'provider_unavailable' };
-    if (listeners.size) ensureAttached(d, w);
+    if (listeners.size) ensureAttached(d, w, provider);
 
     const prevRaw = safe(() => provider.getState());
     if (prevRaw === targetRaw && !o.force) {
@@ -297,10 +295,9 @@
 
   function cleanHtmlLegacyClasses(doc) {
     const cls = getDoc(doc)?.documentElement?.classList;
-    if (!cls) return false;
     let removed = false;
     for (const name of ['theme-dark', 'theme-light']) {
-      if (safe(() => cls.contains(name))) {
+      if (safe(() => cls?.contains(name))) {
         safe(() => cls.remove(name));
         removed = true;
       }

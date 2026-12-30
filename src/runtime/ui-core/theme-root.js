@@ -338,9 +338,9 @@ const refreshOpenUiForLanguage = () => {
 };
 
 const bindMot = () => safe(() => motionEngine?.bindMicroInteractions?.(W)) || null;
-const isWallpaperForcedDark = () => {
+const isWallpaperForcedDark = (htb) => {
   const h = de();
-  if (!h || thOv() !== 'dark') return false;
+  if (!h || thOv() !== 'dark' || (htb && htb.getRawMode?.(D, W) !== 3)) return false;
   const wpLive = ga(h, 'data-ag-wp-live');
   return ga(h, 'data-ag-prism-wallpaper') === 'on' || wpLive === '1' || wpLive === 'dark';
 };
@@ -359,7 +359,7 @@ const healLegacyHostTheme = () => {
   if (hostThemeHealed || !htb.isAvailable?.(D, W)) return false;
   hostThemeHealed = true;
   safe(() => htb.ensureAttached?.(D, W));
-  if (!isWallpaperForcedDark()) unlockStickyThemeOverride();
+  if (!isWallpaperForcedDark(htb)) unlockStickyThemeOverride();
   return true;
 };
 const onHostThemeBridgeChange = (info) => {

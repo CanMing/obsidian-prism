@@ -7,6 +7,14 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 
+import {
+  normalizePreWallpaperHostMode,
+  sanitizeStoredConfig,
+  applyTopAndSlotPatches,
+} from '../vendor/wallpaper/recipe-store.mjs';
+import { createWallpaperService } from '../vendor/wallpaper/wallpaper-service.mjs';
+import { disableModule } from '../src/daemon/module-lifecycle-service.mjs';
+
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
 const cdp = require(path.join(ROOT, 'cdp.js'));
@@ -15,8 +23,11 @@ const titleBarOverlaySrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'ti
 const themeToggleMod = require(path.join(ROOT, 'src', 'runtime', 'theme-toggle.js'));
 const dockBridgesMod = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-bridges.js'));
 const dockHostTriggerMod = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-host-trigger.js'));
+const dockStoreMod = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-store.js'));
 const dockTabAppearanceMod = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-appearance.js'));
 const dockTabWallpaperMod = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-wallpaper.js'));
+const dockTabWallpaperOpticsMod = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-wallpaper-optics.js'));
+const wallpaperClientMod = require(path.join(ROOT, 'vendor', 'wallpaper', 'wallpaper-client.js'));
 const uiFactory = require(path.join(ROOT, 'ui-runtime.js'));
 
 function createMockElement(tagName, doc) {
@@ -256,6 +267,7 @@ function createUnifiedSandbox({
   providerOpts = {},
   bodyClass = 'theme-standalone dark dark-theme theme-dark',
   htmlClass = '',
+  htmlAttrs = null,
   systemDark = true,
   initialConfig = {},
   mountInnerRoot = true,
@@ -274,6 +286,9 @@ function createUnifiedSandbox({
   const head = createMockElement('head', doc);
   const body = createMockElement('body', doc);
   html.className = htmlClass;
+  if (htmlAttrs && typeof htmlAttrs === 'object') {
+    for (const [k, v] of Object.entries(htmlAttrs)) html.setAttribute(k, String(v));
+  }
   body.className = bodyClass;
   html.appendChild(head);
   html.appendChild(body);
@@ -969,5 +984,304 @@ test('12. Ch1 RUNTIME_PARTS ordering & bundle-cache disk fingerprint invalidatio
     assert.notEqual(b2.sig, b1.sig, 'editing host-theme-bridge.js must invalidate Ch1 unified bundle signature');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('13. [P1-1] Full-chain preWallpaperHostMode persistence (Optics -> recipe-store -> wallpaper-service -> client/store) & lifecycle no sticky write', async (t) => {
+  // 13a. Optics tab enabling wallpaper while official host is Light(2) saves { preWallpaperTheme: "light", preWallpaperHostMode: 2 }
+  const ctx = createUnifiedSandbox({
+    initialRaw: 2, // Official Light
+    withProvider: true,
+    bodyClass: 'theme-standalone theme-light',
+    initialConfig: { themeOverride: 'auto' },
+  });
+  const savedOpticsPatches = [];
+  const segCallbacks = new Map();
+  try {
+    const fakeKit = {
+      mk(_x, tag) { return ctx.doc.createElement(tag); },
+      section(_x, opts) { const s = ctx.doc.createElement('section'); for (const c of opts.children || []) if (c) s.appendChild(c); return s; },
+      segmentRow(_x, opts) { segCallbacks.set(opts.key, opts.onChange); return ctx.doc.createElement('div'); },
+      toggleRow: () => ctx.doc.createElement('div'),
+      sliderRow: () => ctx.doc.createElement('div'),
+      actionRow: () => ctx.doc.createElement('div'),
+    };
+    const hostBox = ctx.doc.createElement('div');
+    dockTabWallpaperOpticsMod.renderOptics(
+      hostBox,
+      {
+        win: ctx.sb,
+        doc: ctx.doc,
+        uiKit: fakeKit,
+        bridges: dockBridgesMod,
+        state: { config: { ...cdp.DEFAULT_CONFIG, themeOverride: 'auto' }, theme: 'light', lang: 'en', wallpaper: { enabled: false, config: { enabled: false, slots: { dark: {} } } } },
+        t: (k) => k,
+      },
+      { cfg: { enabled: false, slots: { dark: {} } }, slotKey: 'dark', slotCfg: {} },
+      (patch) => { savedOpticsPatches.push(patch); return Promise.resolve({ ok: true, config: patch }); }
+    );
+    assert.ok(typeof segCallbacks.get('wp.directorMood') === 'function', 'Optics must mount directorMood segment');
+    segCallbacks.get('wp.directorMood')('editorial');
+    assert.equal(savedOpticsPatches.length, 1);
+    assert.equal(savedOpticsPatches[0].enabled, true);
+    assert.equal(savedOpticsPatches[0].preWallpaperTheme, 'light', 'Optics must record official Light instead of config auto');
+    assert.equal(savedOpticsPatches[0].preWallpaperHostMode, 2, 'Optics must record preWallpaperHostMode=2');
+  } finally {
+    ctx.sb.__agPrism.destroy();
+  }
+
+  // 13b. recipe-store sanitize/patch whitelists 1|2|3 and rejects invalid values (incl. booleans)
+  assert.equal(normalizePreWallpaperHostMode(1), 1);
+  assert.equal(normalizePreWallpaperHostMode(2), 2);
+  assert.equal(normalizePreWallpaperHostMode(3), 3);
+  assert.equal(normalizePreWallpaperHostMode(0), 0);
+  assert.equal(normalizePreWallpaperHostMode(99), 0);
+  assert.equal(normalizePreWallpaperHostMode(true), 0);
+  assert.equal(normalizePreWallpaperHostMode('invalid'), 0);
+
+  const sanitized = sanitizeStoredConfig({ enabled: true, preWallpaperTheme: 'light', preWallpaperHostMode: 2 });
+  assert.equal(sanitized.preWallpaperHostMode, 2);
+  applyTopAndSlotPatches(sanitized, { preWallpaperHostMode: 3 }, 'dark');
+  assert.equal(sanitized.preWallpaperHostMode, 3);
+  applyTopAndSlotPatches(sanitized, { preWallpaperHostMode: 99 }, 'dark');
+  assert.equal(sanitized.preWallpaperHostMode, 0);
+
+  // 13c. wallpaper-service persists preWallpaperHostMode to disk and reloads intact across restart + status/get-state
+  const tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-wp-hostmode-')));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const svc1 = createWallpaperService({ baseDir: tmpDir, configPath: path.join(tmpDir, 'obsidian-prism-wallpaper.json') });
+  try {
+    const saveRes = await svc1.handleRpc('save-config', { enabled: true, preWallpaperTheme: 'light', preWallpaperHostMode: 2, slot: 'dark' });
+    assert.equal(saveRes.ok, true);
+    assert.equal(saveRes.preWallpaperHostMode, 2);
+    assert.equal(saveRes.config.preWallpaperHostMode, 2);
+    const statusRes = await svc1.handleRpc('status');
+    assert.equal(statusRes.preWallpaperHostMode, 2);
+  } finally {
+    await svc1.dispose();
+  }
+  const svc2 = createWallpaperService({ baseDir: tmpDir, configPath: path.join(tmpDir, 'obsidian-prism-wallpaper.json') });
+  try {
+    const stateRes = await svc2.handleRpc('get-state');
+    assert.equal(stateRes.preWallpaperHostMode, 2, 'preWallpaperHostMode must survive disk reload');
+    assert.equal(stateRes.config.preWallpaperHostMode, 2);
+  } finally {
+    await svc2.dispose();
+  }
+
+  // 13d. wallpaper-client normalizeWallpaperConfig & dock-store preserve 1|2|3, reject 99, honor explicit 0
+  const n1 = wallpaperClientMod.normalizeWallpaperConfig({ enabled: true, preWallpaperTheme: 'light', preWallpaperHostMode: 2 }, null);
+  assert.equal(n1.preWallpaperHostMode, 2);
+  const n2 = wallpaperClientMod.normalizeWallpaperConfig({ enabled: true, preWallpaperHostMode: 99 }, n1);
+  assert.equal(n2.preWallpaperHostMode, 2, 'invalid incoming hostMode must not corrupt previous valid value');
+  const n3 = wallpaperClientMod.normalizeWallpaperConfig({ enabled: false, preWallpaperHostMode: 0 }, n1);
+  assert.equal(n3.preWallpaperHostMode, 0, 'explicit 0 must clear preWallpaperHostMode');
+
+  const store = dockStoreMod.createDockStore({ wallpaper: { enabled: true, preWallpaperTheme: 'light', preWallpaperHostMode: 2, config: { enabled: true, preWallpaperTheme: 'light', preWallpaperHostMode: 2 } } });
+  assert.equal(store.getState().wallpaper.preWallpaperHostMode, 2);
+  assert.equal(store.getState().wallpaper.config.preWallpaperHostMode, 2);
+  store.setWallpaperState({ enabled: true, preWallpaperHostMode: 99 });
+  assert.equal(store.getState().wallpaper.preWallpaperHostMode, 2);
+  store.setWallpaperState({ enabled: false, preWallpaperHostMode: 0 });
+  assert.equal(store.getState().wallpaper.preWallpaperHostMode, 0);
+
+  // 13e. module-lifecycle-service disableModule("wallpaper") in unified mode (preWallpaperHostMode=2) NEVER writes sticky themeOverride="light"
+  const lcDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-lc-unified-')));
+  t.after(() => fs.rmSync(lcDir, { recursive: true, force: true }));
+  const wpPath = path.join(lcDir, 'obsidian-prism-wallpaper.json');
+  fs.writeFileSync(wpPath, JSON.stringify({ version: 1, schemaVersion: 2, enabled: true, preWallpaperTheme: 'light', preWallpaperHostMode: 2 }), 'utf8');
+  const autoCfg = { ...cdp.DEFAULT_CONFIG, themeOverride: 'auto', features: { wallpaper: true, mascot: true, ai: true } };
+  fs.writeFileSync(path.join(lcDir, 'config.json'), JSON.stringify(autoCfg, null, 2), 'utf8');
+  const lcRes = disableModule(lcDir, 'wallpaper', autoCfg);
+  assert.equal(lcRes.ok, true);
+  assert.equal(lcRes.config.themeOverride, 'auto', 'unified wallpaper disable must NOT write sticky themeOverride="light"');
+  const diskCfg = JSON.parse(fs.readFileSync(path.join(lcDir, 'config.json'), 'utf8'));
+  assert.equal(diskCfg.themeOverride, 'auto');
+
+  // If legacy config had sticky dark alongside valid preWallpaperHostMode, disableModule resets to auto (never sticky light)
+  fs.writeFileSync(wpPath, JSON.stringify({ version: 1, schemaVersion: 2, enabled: true, preWallpaperTheme: 'light', preWallpaperHostMode: 2 }), 'utf8');
+  const stickyCfg = { ...cdp.DEFAULT_CONFIG, themeOverride: 'dark', features: { wallpaper: true, mascot: true, ai: true } };
+  fs.writeFileSync(path.join(lcDir, 'config.json'), JSON.stringify(stickyCfg, null, 2), 'utf8');
+  const lcRes2 = disableModule(lcDir, 'wallpaper', stickyCfg);
+  assert.equal(lcRes2.ok, true);
+  assert.equal(lcRes2.config.themeOverride, 'auto', 'unified wallpaper disable must unlock sticky dark to auto, never sticky light');
+});
+
+test('14. [P1-2] Same-polarity official switch 3 (Dark) -> 1 (Auto) while OS is dark refreshes #ag-prism-theme-toggle immediately', () => {
+  const ctx = createUnifiedSandbox({
+    initialRaw: 3, // Official Dark
+    systemDark: true, // OS is also Dark -> switching 3 -> 1 keeps data-ag-cs-theme="dark" (MO does NOT fire!)
+    withProvider: true,
+    bodyClass: 'theme-standalone dark dark-theme theme-dark',
+    initialConfig: { themeOverride: 'auto', language: 'en' },
+  });
+  const api = ctx.sb.__agPrism;
+  let toggleCtl = null;
+  let hostTrig = null;
+  try {
+    const dockHost = ctx.doc.createElement('div');
+    ctx.body.appendChild(dockHost);
+    const dockState = {
+      open: false,
+      pinned: false,
+      layout: 'overlay',
+      activeTab: 'appearance',
+      modifiedOnly: false,
+      theme: 'dark',
+      hostThemeMode: 'dark',
+      lang: 'en',
+      config: { ...cdp.DEFAULT_CONFIG, themeOverride: 'auto', language: 'en' },
+    };
+    const sa = (el, k, v) => el?.setAttribute?.(k, String(v));
+    const ok = (fn) => { try { return fn(); } catch { return undefined; } };
+    toggleCtl = themeToggleMod.mountForDock({
+      W: ctx.sb,
+      D: ctx.doc,
+      S: dockState,
+      sa,
+      patchConfig: () => {},
+      ok,
+      isDead: () => false,
+      callWp: async () => ({ ok: true }),
+    });
+    toggleCtl.sync(1);
+    const btn = ctx.doc.querySelector('#ag-prism-theme-toggle');
+    assert.ok(btn, '#ag-prism-theme-toggle must be mounted in toolbar');
+    assert.equal(btn.getAttribute('data-override'), 'dark', 'initial toggle badge must reflect official Dark (3)');
+    const syncCalls = [];
+    const origSync = toggleCtl.sync;
+    toggleCtl.sync = (m) => { syncCalls.push(m); return origSync(m); };
+
+    hostTrig = dockHostTriggerMod.createDockHostTrigger({
+      isO: (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v)),
+      yn: (v) => (v ? 'true' : 'false'),
+      ok,
+      ra: (el, k) => el?.removeAttribute?.(k),
+      oA: (el, k, v) => (v ? el?.setAttribute?.(k, String(v)) : el?.removeAttribute?.(k)),
+      tC0: (el, c, on) => (on ? el?.classList?.add?.(c) : el?.classList?.remove?.(c)),
+      wO: () => {},
+      S: dockState,
+      B: dockBridgesMod,
+      io: false,
+      W: ctx.sb,
+      D: ctx.doc,
+      h: dockHost,
+      d: false,
+      eTC: () => {},
+      sS: () => {},
+      pC: () => {},
+      cW: async () => ({ ok: true }),
+      cD: async () => ({ ok: true }),
+      uH: () => {},
+      dr: () => {},
+      tg: () => {},
+      t: (k) => k,
+      qA: (fn) => setTimeout(fn, 0),
+      gB: () => null,
+      gT: () => toggleCtl,
+    });
+    ctx.sb.addEventListener('ag-prism-theme-switch', hostTrig.onThemeSwitch);
+    hostTrig.thm();
+    assert.equal(dockState.hostThemeMode, 'dark');
+
+    // Official Settings flips Dark(3) -> System/Auto(1) while OS is Dark:
+    // html[data-ag-cs-theme] stays "dark" (same polarity), so only ag-prism-theme-switch -> sHT fires!
+    ctx.provider.triggerExternalHostChange(1);
+    assert.equal(ctx.html.getAttribute('data-ag-cs-theme'), 'dark');
+    assert.equal(dockState.hostThemeMode, 'auto');
+    assert.deepEqual(syncCalls, [0], 'sHT must invoke gT().sync(0) on same-polarity 3->1 switch');
+    assert.equal(btn.getAttribute('data-override'), 'auto', 'top-bar toggle must update data-override from dark to auto on same-polarity 3->1 switch');
+    assert.equal(btn.getAttribute('title'), 'Light (R-click: Auto)', 'top-bar toggle tooltip must stay aligned with resolved Dark polarity');
+  } finally {
+    if (hostTrig) {
+      ctx.sb.removeEventListener('ag-prism-theme-switch', hostTrig.onThemeSwitch);
+      hostTrig.destroy();
+    }
+    toggleCtl?.dispose?.();
+    api.destroy();
+  }
+});
+
+test('15. [P2-1] builders-studio.cjs ag-prism-periodic-stub-css uses single-source html[data-ag-cs-theme="light"] only', () => {
+  const expr = cdp.buildPeriodicPickerStubExpression(cdp.DEFAULT_CONFIG, { noDiskCache: true });
+  assert.ok(expr.includes('ag-prism-periodic-stub-css'));
+  assert.ok(expr.includes('html[data-ag-cs-theme="light"] .ag-pp-mini-keycap{'), 'stub CSS must target html[data-ag-cs-theme="light"]');
+  for (const legacySel of ['html[data-theme="light"]', 'html.light', 'body.theme-light', 'body.light-theme', 'body.light']) {
+    assert.equal(expr.includes(legacySel), false, `stub CSS must not contain legacy tear selector: ${legacySel}`);
+  }
+});
+
+test('16. [P2-2] SPA #root remount auto re-attaches themeModeProvider & wallpaper + official Light still unlocks sticky themeOverride', () => {
+  // 16a. SPA #root remount swaps providerA -> providerB; cacheHit auto re-attaches onDidChange
+  const ctxA = createUnifiedSandbox({
+    initialRaw: 3,
+    withProvider: true,
+    bodyClass: 'theme-standalone dark dark-theme theme-dark',
+  });
+  const htb = ctxA.sb.__agPrismHostThemeBridge;
+  try {
+    const received = [];
+    const unsub = htb.subscribe((info) => received.push(info), { doc: ctxA.doc, win: ctxA.sb });
+    const oldProv = ctxA.provider;
+    assert.equal(oldProv.getSubscriberCount(), 1, 'initial providerA must have 1 listener');
+
+    // Simulate React SPA #root remount: detach old #root, mount brand new #root with fresh providerB
+    const oldRoot = ctxA.doc.getElementById('root');
+    ctxA.body.removeChild(oldRoot);
+    assert.equal(oldRoot.isConnected, false);
+
+    const newRoot = createMockElement('div', ctxA.doc);
+    newRoot.id = 'root';
+    const newProv = createMockHostThemeProvider(3);
+    newRoot.__reactContainer$remount = {
+      current: { child: { memoizedProps: { value: { themeModeProvider: newProv } }, child: null, sibling: null }, sibling: null },
+    };
+    ctxA.body.appendChild(newRoot);
+    // Point doc.getElementById('root') at newly mounted root
+    const origGetById = ctxA.doc.getElementById;
+    ctxA.doc.getElementById = (id) => (id === 'root' ? newRoot : origGetById(id));
+
+    // Any bridge read discovers newProv and cacheHit must auto-reattach immediately
+    assert.equal(htb.getRawMode(ctxA.doc, ctxA.sb), 3);
+    assert.equal(oldProv.getSubscriberCount(), 0, 'cacheHit must detach old remounted providerA');
+    assert.equal(newProv.getSubscriberCount(), 1, 'cacheHit must auto-attach new providerB');
+
+    // External official switch on newProv must now reach subscribers immediately
+    newProv.triggerExternalHostChange(2);
+    assert.ok(received.some((r) => r.rawMode === 2 && r.mode === 'light' && r.resolvedDark === false && r.source === 'host'));
+    assert.equal(ctxA.html.getAttribute('data-ag-cs-theme'), 'light');
+    unsub();
+  } finally {
+    ctxA.sb.__agPrism.destroy();
+  }
+
+  // 16b. Legacy config with wallpaper active + sticky themeOverride="dark" when official host is Light(2) must STILL unlock
+  const ctxLightWp = createUnifiedSandbox({
+    initialRaw: 2, // Official Light!
+    withProvider: true,
+    bodyClass: 'theme-standalone theme-light',
+    htmlAttrs: { 'data-ag-prism-wallpaper': 'on', 'data-ag-wp-live': 'dark' },
+    initialConfig: { themeOverride: 'dark' },
+  });
+  try {
+    assert.equal(ctxLightWp.sb.__agPrism.getState().cfg.themeOverride, 'auto', 'official Light must unlock sticky dark even with wallpaper attrs');
+    assert.equal(ctxLightWp.html.getAttribute('data-ag-cs-theme'), 'light', 'must render official Light');
+    assert.ok(ctxLightWp.wireWrites.some((w) => w.key === 'themeOverride' && w.value === 'auto'));
+  } finally {
+    ctxLightWp.sb.__agPrism.destroy();
+  }
+
+  // 16c. When official host IS forced Dark(3) with wallpaper active + themeOverride="dark", sticky dark guard still holds
+  const ctxDarkWp = createUnifiedSandbox({
+    initialRaw: 3, // Official Dark
+    withProvider: true,
+    bodyClass: 'theme-standalone dark dark-theme theme-dark',
+    htmlAttrs: { 'data-ag-prism-wallpaper': 'on', 'data-ag-wp-live': 'dark' },
+    initialConfig: { themeOverride: 'dark' },
+  });
+  try {
+    assert.equal(ctxDarkWp.sb.__agPrism.getState().cfg.themeOverride, 'dark', 'official Dark + active wallpaper preserves forced-dark guard');
+  } finally {
+    ctxDarkWp.sb.__agPrism.destroy();
   }
 });
