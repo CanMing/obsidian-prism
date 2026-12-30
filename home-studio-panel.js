@@ -69,8 +69,8 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
     const isDestroyed = () => disposed || !!isHostDead?.(), usageRecords = new Map(), replacedGreetings = new Map(), stApi = getStoreApi(), expApi = getExpandApi(), chartApi = getModelsChartApi();
     const isColdRec = (id, r) => (stApi ? stApi.isColdId(id, r) : !!r?._cold);
     let usagePending = null, usageHasData = false, modelsExpanded = false, wasHero = false, localSaveBlocked = false, isExpanded = false, pendingHeroSync = false, lastBridgeOnline = false;
-    let lastUsageFetchAt = 0, lastQuotaFetchAt = 0, lastQuotaFailAt = 0, lastQuotaTabTriggerAt = 0, lastManualRefreshAt = 0, lastQuotaCooldownUntil = 0, lastOfflineWaitAt = 0, quotaEpoch = 0, quotaBindingSeq = 0, usageDataEpoch = 0, deferredUsageTimer = 0, heatTipRaf = 0;
-    let liveQuotaSnap = null, quotaPending = null, cachedAggData = null, panelSeat = null, panelEl = null, panelBody = null, heatTipEl = null, shownHeatCell = null, pendingHeatCell = null, pendingHeatGrid = null;
+    let lastUsageFetchAt = 0, lastQuotaFetchAt = 0, lastQuotaFailAt = 0, lastQuotaTabTriggerAt = 0, lastManualRefreshAt = 0, lastRetryAt = 0, lastQuotaCooldownUntil = 0, lastOfflineWaitAt = 0, quotaEpoch = 0, quotaBindingSeq = 0, usageDataEpoch = 0, deferredUsageTimer = 0, retryUnlockTimer = 0, heatTipRaf = 0;
+    let liveQuotaSnap = null, quotaStatus = null, quotaPending = null, cachedAggData = null, panelSeat = null, panelEl = null, panelBody = null, heatTipEl = null, shownHeatCell = null, pendingHeatCell = null, pendingHeatGrid = null;
     let bookPick = 0.07, activeTab = 'overview', activeRange = 'all', activeWorkspace = 'all', includeArchived = true, metricMode = 'all', detectedCurrentWorkspace = '', lastPanelRenderKey = '', cachedAggKey = '', lastReduxSig = '', curScope = 'local', focusedModelId = '', focusedTier = null, modelsFocusCtl = null, escBound = false;
     const onEscKey = (ev) => {
       if (ev?.key === 'Escape' && focusedModelId) {
@@ -146,8 +146,10 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
     loadScopeCache(curScope);
 
     let qGen = 0, qCtx;
+    const RETRY_COOLDOWN_MS = 3000;
+    const clearRetryTimer = () => { if (retryUnlockTimer) { cT(retryUnlockTimer); retryUnlockTimer = 0; } };
     const isDegradedQuota = (s) => !!(s && (s.connection === 'degraded' || s.stale));
-    const clearQuota = (ctx) => { qCtx = ctx; quotaEpoch++; liveQuotaSnap = quotaPending = null; lastQuotaFetchAt = lastQuotaFailAt = lastManualRefreshAt = 0; return ++qGen; };
+    const clearQuota = (ctx) => { clearRetryTimer(); qCtx = ctx; quotaEpoch++; liveQuotaSnap = quotaStatus = quotaPending = null; lastQuotaFetchAt = lastQuotaFailAt = lastManualRefreshAt = lastRetryAt = 0; return ++qGen; };
     const switchScope = (next) => {
       const norm = normalizeScopeKey(next) || 'local';
       if (norm === curScope) return false;
@@ -204,22 +206,32 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
       }), 10500, restore);
     };
 
+    const isTelOffNow = () => getDoc()?.documentElement?.getAttribute?.('data-ag-cs-telemetry') === 'off';
+    const isRetryCooldown = (now = Date.now()) => inCooldown(lastRetryAt, RETRY_COOLDOWN_MS, now);
+    const armRetryUnlock = () => {
+      clearRetryTimer();
+      const rem = lastRetryAt > 0 ? RETRY_COOLDOWN_MS - (Date.now() - lastRetryAt) : 0;
+      if (rem > 0) { retryUnlockTimer = sT(() => { retryUnlockTimer = 0; if (!isDestroyed() && needsQuotaUi()) renderHomePanel(true); }, rem + 15); retryUnlockTimer?.unref?.(); }
+    };
+    const getEffectiveQuotaStatus = () => expApi?.resolveEffectiveQuotaStatus?.(liveQuotaSnap, quotaStatus, isTelOffNow(), hasUsableQuotas(liveQuotaSnap)) ?? quotaStatus;
+
     const refreshLiveTelemetrySnapshot = (force = false, opts = null) => {
       if (isDestroyed()) return liveQuotaSnap;
       const win = getWin(), qk = 'quotaContext', chk = (c) => (c && c !== qCtx ? clearQuota(c) : qGen);
       let gen = chk(win.__agPrismMetricsLast?.[qk]);
       if (quotaPending) return quotaPending;
-      const isLoc = curScope === 'local', isForce = !!(force || opts?.manual), isDegradedSnap = isDegradedQuota(liveQuotaSnap);
-      if (!isForce && ((liveQuotaSnap && !isDegradedSnap && inCooldown(lastQuotaFetchAt, 45000)) || (!opts?.ignoreFailCooldown && inCooldown(lastQuotaFailAt, 15000)))) return liveQuotaSnap;
-      const telOff = getDoc()?.documentElement?.getAttribute?.('data-ag-cs-telemetry') === 'off';
+      const isLoc = curScope === 'local', isForce = !!(force || opts?.manual), isDegradedSnap = isDegradedQuota(liveQuotaSnap), telOff = isTelOffNow();
+      if (!isForce && ((liveQuotaSnap && !isDegradedSnap && inCooldown(lastQuotaFetchAt, 45000)) || (!opts?.ignoreFailCooldown && !(quotaStatus?.kind === 'disabled' && !telOff) && inCooldown(lastQuotaFailAt, 15000)))) return liveQuotaSnap;
+      let settled = false;
       const p = (async () => {
-        let ok = 0;
+        let ok = 0, snap = null, diagSnap = null, hasBr = false;
         try {
           const isManualForce = !!opts?.manualQuotaForceRefresh;
           const req = { conversationId: null, force: isForce, quotaRefresh: !!(opts?.quotaRefresh ?? isForce), ...(isManualForce ? { manualQuotaForceRefresh: true } : {}), selectLatest: false };
           const host = win.agPulseHost, hm = isFn(host?.getMetrics) && host.getMetrics, isPH = !!host?.__prismFallback, mb = win.__agPrismMetricsBridge, br = isFn(mb?.getMetrics) && mb, mc = isFn(win.__agPrismMetricsCall), tel = win.__agPrismTelemetry;
-          let snap = null;
-          const pick = (v) => { if (v?.[qk] || hasUsableQuotas(v) || v?.isUsingLocalGeminiApiKey === true) snap = v; }, wt = (fn, ms) => withTimeout(fn, ms).then(pick), callHm = (ms) => wt(() => host.getMetrics(req), ms);
+          hasBr = Boolean(hm || br || mc || isFn(tel?.refresh));
+          const pick = (v) => { if (v && typeof v === 'object') { diagSnap = v; if (v[qk] || hasUsableQuotas(v) || v.isUsingLocalGeminiApiKey === true || v.connection === 'disabled') snap = v; } };
+          const wt = (fn, ms) => withTimeout(fn, ms).then(pick), callHm = (ms) => wt(() => host.getMetrics(req), ms);
           if (isLoc && hm && !isPH && (!qGen || telOff || !(br || mc))) await callHm(3000);
           if (!snap && !telOff) {
             if (isPH && hm) await callHm(10500);
@@ -229,22 +241,26 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
             if (!snap && !qGen && isLoc) pick(tel?.getLatestSnapshot?.());
           }
           if (gen !== qGen || isDestroyed()) return liveQuotaSnap;
-          const prevCtx = qCtx;
-          gen = chk(snap?.[qk]);
-          if (prevCtx && snap?.[qk] && snap[qk] !== prevCtx) lastQuotaCooldownUntil = 0;
-          if (isManualForce && snap?.quotaCooldownMs > 0) lastQuotaCooldownUntil = Date.now() + snap.quotaCooldownMs;
-          else if (isManualForce && hasUsableQuotas(snap) && !isDegradedQuota(snap)) lastQuotaCooldownUntil = Date.now() + 60000;
-          if (hasUsableQuotas(snap) || snap?.isUsingLocalGeminiApiKey === true) {
-            liveQuotaSnap = snap; lastQuotaFailAt = 0; quotaEpoch++; ok = 1;
-            if (isDegradedQuota(snap)) lastQuotaFetchAt = lastManualRefreshAt = 0;
-            else lastQuotaFetchAt = Date.now();
+          const eff = snap || diagSnap, prevCtx = qCtx, okQ = hasUsableQuotas(eff);
+          gen = chk(eff?.[qk]);
+          if (prevCtx && eff?.[qk] && eff[qk] !== prevCtx) lastQuotaCooldownUntil = 0;
+          if (isManualForce && eff?.quotaCooldownMs > 0) lastQuotaCooldownUntil = Date.now() + eff.quotaCooldownMs;
+          else if (isManualForce && okQ && !isDegradedQuota(eff)) lastQuotaCooldownUntil = Date.now() + 60000;
+          const nextSt = expApi?.classifyQuotaStatus?.(eff, telOff, hasBr, okQ) ?? null;
+          if (okQ || eff?.isUsingLocalGeminiApiKey === true) {
+            liveQuotaSnap = eff; quotaStatus = nextSt; lastQuotaFailAt = lastRetryAt = 0; clearRetryTimer(); quotaEpoch++; ok = 1;
+            if (isDegradedQuota(eff)) lastQuotaFetchAt = lastManualRefreshAt = 0; else lastQuotaFetchAt = Date.now();
+          } else {
+            if (!hasUsableQuotas(liveQuotaSnap)) { quotaStatus = nextSt; quotaEpoch++; }
+            if (nextSt?.kind === 'disabled' || nextSt?.kind === 'empty') { lastQuotaFailAt = lastRetryAt = 0; clearRetryTimer(); ok = 1; }
           }
-        } catch {}
-        finally { if (gen === qGen) { if (!ok) { lastQuotaFailAt = Date.now(); lastManualRefreshAt = 0; } quotaPending = null; if (!isDestroyed() && needsQuotaUi()) renderHomePanel(); } }
+        } catch {
+          if (gen === qGen && !hasUsableQuotas(liveQuotaSnap)) { quotaStatus = { kind: 'error', connection: 'offline', error: '' }; quotaEpoch++; }
+        }
+        finally { settled = true; if (gen === qGen) { if (!ok) { lastQuotaFailAt = Date.now(); lastManualRefreshAt = 0; if (isRetryCooldown()) armRetryUnlock(); } quotaPending = null; if (!isDestroyed() && needsQuotaUi()) renderHomePanel(); } }
         return liveQuotaSnap;
       })();
-      quotaPending = p;
-      if (needsQuotaUi()) renderHomePanel();
+      if (!settled) { quotaPending = p; if (needsQuotaUi()) renderHomePanel(); }
       return p;
     };
 
@@ -480,6 +496,13 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
       lastManualRefreshAt = lastQuotaTabTriggerAt = now;
       void refreshLiveTelemetrySnapshot(true, { quotaRefresh: true, manualQuotaForceRefresh: true });
     };
+    const retryQuotaNow = (ev) => {
+      if (ev && ev.isTrusted === false) return;
+      const now = Date.now();
+      if (quotaPending || isRetryCooldown(now)) return;
+      lastRetryAt = lastQuotaTabTriggerAt = now;
+      void refreshLiveTelemetrySnapshot(true, { quotaRefresh: true, ignoreFailCooldown: true, manual: true });
+    };
     const warmQuotaSnap = (opts = null) => {
       const isForce = !!(opts?.force), needFresh = isForce || !liveQuotaSnap || isDegradedQuota(liveQuotaSnap);
       if (needFresh && (isForce || !inCooldown(lastQuotaTabTriggerAt, 20000))) {
@@ -495,9 +518,15 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
       const refreshBtn = bt(QC + 'refresh', quotaPending ? ui.thinkingEllipsis || 'Loading…' : btnLbl, syncQuotaNow, cdSec > 0 ? { 'data-quota-cooldown': String(cdSec), title: btnLbl } : { title: baseLbl });
       refreshBtn.disabled = !!quotaPending;
       ap(wrap, ap(dv(QC + 'toolbar'), sp('', es?.pools || 'Quotas'), refreshBtn));
-      const apiKeyNote = liveQuotaSnap?.isUsingLocalGeminiApiKey === true ? dv(QC + 'apikey-note', ui.localApiKeyHint || qFb[22], { 'data-local-api-key': '1' }) : null;
+      const effStatus = getEffectiveQuotaStatus();
+      const apiKeyNote = liveQuotaSnap?.isUsingLocalGeminiApiKey === true ? dv(QC + 'apikey-note', ui.localApiKeyHint || qFb[22], { 'data-local-api-key': '1', 'data-quota-state': 'local-api-key' }) : null;
       const groups = (liveQuotaSnap?.groups || []).filter((g) => g && (!qWin || qWin(g).length > 0));
-      if (!groups.length) return ap(panel, ap(wrap, apiKeyNote || dv(HC + 'models-empty', quotaPending ? (es?.loading || 'Loading…') : (es?.empty || 'No quotas available'))));
+      if (!groups.length) {
+        const emptyNode = apiKeyNote || (expApi?.renderQuotaEmptyState
+          ? expApi.renderQuotaEmptyState(getDoc(), { liveQuotaSnap, quotaStatus: effStatus, quotaPending, retryCooldown: isRetryCooldown(), onRetryQuota: retryQuotaNow, lang, ui, fb: qFb })
+          : dv(HC + 'models-empty', quotaPending ? (es?.loading || 'Loading…') : (es?.empty || 'No quotas available')));
+        return ap(panel, ap(wrap, emptyNode));
+      }
       const grid = dv(QC + 'grid'), qUsage = liveQuotaSnap?.usage?.quotaWindows;
       for (const grp of groups) {
         const card = dv(QC + 'card', { 'data-quota-kind': usageCore.quotaGroupKind?.(grp) || 'other' }), wins = [];
@@ -549,13 +578,14 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
       if (activeWorkspace !== 'all' && wsList.length && !wsList.some((w) => w.id === activeWorkspace)) { activeWorkspace = 'all'; return renderHomePanel(true); }
       const isQuotasTab = activeTab === 'quotas', arch = toNum(data.archivedSessions), hasArch = !!(data.hasArchived || arch > 0);
       // A refresh can redistribute tokens across tiers without changing any KPI total.
-      const renderKey = [curScope, aggKey, ui.tabOverview || '', ui.homeScopeAll || '', activeTab, +hasArch, +modelsExpanded, +isExpanded, +skeleton, needsQuotaUi() ? `${+!!quotaPending}:${quotaEpoch}` : 0].join('|');
+      const effStatus = needsQuotaUi() ? getEffectiveQuotaStatus() : null;
+      const renderKey = [curScope, aggKey, ui.tabOverview || '', ui.homeScopeAll || '', activeTab, +hasArch, +modelsExpanded, +isExpanded, +skeleton, needsQuotaUi() ? `${+!!quotaPending}:${quotaEpoch}:${effStatus?.kind || ''}:${+isRetryCooldown()}` : 0].join('|');
       if (!force && renderKey === lastPanelRenderKey && panel.childElementCount > 0) return;
       lastPanelRenderKey = renderKey;
 
       const d = getDoc(), ae = d?.activeElement;
       let focusSel = '';
-      if (ae && panel.contains?.(ae)) for (const a of ['data-ag-hs-expand', 'data-ag-scope-toggle', 'data-metric-mode', 'data-tab', 'data-range', 'data-ag-cs-ws-filter']) { const v = ae.getAttribute?.(a); if (v != null) { focusSel = a.startsWith('data-ag-') && a !== 'data-ag-cs-ws-filter' ? `[${a}]` : `[${a}="${v}"]`; break; } }
+      if (ae && panel.contains?.(ae)) for (const a of ['data-ag-hs-expand', 'data-ag-hs-retry', 'data-ag-scope-toggle', 'data-metric-mode', 'data-tab', 'data-range', 'data-ag-cs-ws-filter']) { const v = ae.getAttribute?.(a); if (v != null) { focusSel = a.startsWith('data-ag-') && a !== 'data-ag-cs-ws-filter' ? `[${a}]` : `[${a}="${v}"]`; break; } }
 
       const clrEl = (e) => { const u = G.__agPrismSvgUtil; if (u) u.mount(e); else if (e.replaceChildren) e.replaceChildren(); else for (let c; (c = e.firstChild || e.children?.[0]); ) e.removeChild ? e.removeChild(c) : (e.children.length = 0); };
       runGuardedMut(() => { clrEl(panel);
@@ -652,9 +682,12 @@ ru|субагентов|токенов||вх.|исх.|Мало квоты|На �
         const funEl = data.funBook ? sp(HC + 'fun', data.funBook) : null;
         if (isExpanded && expApi) {
           expApi.renderExpandedOverview({
-            panel, doc: d, mainNodes: [stats, heat, funEl], lang, ui, fb, liveQuotaSnap, quotaPending, usageCore,
+            panel, doc: d, mainNodes: [stats, heat, funEl], lang, ui, fb,
+            liveQuotaSnap, quotaStatus: effStatus, quotaPending, usageCore,
             quotaCooldownSec: quotaCooldownSec(),
+            retryCooldown: isRetryCooldown(),
             onSyncQuota: syncQuotaNow,
+            onRetryQuota: retryQuotaNow,
             onInspectQuotas: () => { activeTab = 'quotas'; warmQuotaSnap(); renderHomePanel(); },
           });
           return;

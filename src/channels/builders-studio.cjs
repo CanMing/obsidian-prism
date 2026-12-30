@@ -609,19 +609,27 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
             )
           );
         }
+        const pruneLocaleRows = (src, re) => src.replace(re, (original, prefix, table) => {
+          const rows = table.split(/\r?\n/);
+          const byLang = new Map(rows.map((row) => [row.split('|', 1)[0], row]));
+          const required = [...new Set(['en', ...keepLangs])];
+          return required.every((lang) => byLang.has(lang))
+            ? prefix + required.map((lang) => byLang.get(lang)).join('\n')
+            : original;
+        });
         if (hasStorage) parts.push(stripNodeCjs(fs.readFileSync(storagePath, 'utf8')));
-        if (hasExpand) parts.push(stripNodeCjs(minifyEmbeddedCssTemplate(fs.readFileSync(expandPath, 'utf8'))));
+        if (hasExpand) {
+          const expSrc = pruneLocaleRows(
+            fs.readFileSync(expandPath, 'utf8'),
+            /(const EXPAND_I18N = Object\.freeze\(\s*Object\.fromEntries\(\s*`)([^`]+)/
+          );
+          parts.push(stripNodeCjs(minifyEmbeddedCssTemplate(expSrc)));
+        }
         if (hasModelsChart) {
           // Ch12 remounts on locale change. English is also the canonical tier order.
-          const chart = fs.readFileSync(modelsChartPath, 'utf8').replace(
-            /(const MODELS_CHART_I18N = Object\.freeze\(Object\.fromEntries\(\s*`)([^`]+)/,
-            (original, prefix, table) => {
-              const rows = table.split(/\r?\n/);
-              const byLang = new Map(rows.map(row => [row.split('|', 1)[0], row]));
-              const required = [...new Set(['en', ...keepLangs])];
-              return required.every(lang => byLang.has(lang))
-                ? prefix + required.map(lang => byLang.get(lang)).join('\n') : original;
-            }
+          const chart = pruneLocaleRows(
+            fs.readFileSync(modelsChartPath, 'utf8'),
+            /(const MODELS_CHART_I18N = Object\.freeze\(Object\.fromEntries\(\s*`)([^`]+)/
           );
           parts.push(stripNodeCjs(minifyEmbeddedCssTemplate(chart)));
         }
