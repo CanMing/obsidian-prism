@@ -391,7 +391,7 @@ test('release.yml builds plugin zip only on stable releases and keeps SignPath S
   assert.ok(yml.includes('plugin-zip/rmvdesi.obsidian-prism-${TAG_NAME}.zip'));
   assert.ok(yml.includes('mapfile -t ASSETS < release-assets.txt'));
   assert.ok(yml.includes('linux-portable/obsidian-prism-linux-portable.tar.gz'));
-  assert.ok(yml.includes('a2c5b60d9c75f073142b653c354b632eedce097b'));
+  assert.ok(yml.includes('f6fab66967157cd0cb21458b70a4dcf0d0c273eb'));
   assert.ok(yml.includes('actions: read'));
   assert.ok(yml.includes('github-artifact-id:'));
   assert.ok(yml.includes('output-artifact-directory: dist/signed-watcher'));
