@@ -39,22 +39,11 @@ jobs:
       - name: Install dev-only lint toolchain (Biome, --ignore-scripts)
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Biome error regression gate (cleared repository paths)
+      - name: Biome error regression gate (full repository, 0 exclusions)
         shell: bash
         run: |
-          # Enforce strict 0 Biome errors across every cleared path in the repo
-          # (SHA-256-locked 3D DLC source vendor/periodic-picker/keyboard-3d-gl.js is queued for Wave 3).
-          TARGETS=(src sidecars scripts tools test workbench)
-          for f in *.js *.css *.json; do
-            [[ -f "$f" && "$f" != "package-lock.json" ]] && TARGETS+=("$f")
-          done
-          for d in vendor/*; do
-            [[ -d "$d" && "$d" != "vendor/periodic-picker" ]] && TARGETS+=("$d")
-          done
-          for f in vendor/periodic-picker/*; do
-            [[ -f "$f" && "$f" != "vendor/periodic-picker/keyboard-3d-gl.js" && "$f" != "vendor/periodic-picker/pbr-grain-assets.js" ]] && TARGETS+=("$f")
-          done
-          npx --no-install biome lint --diagnostic-level=error --reporter=concise "${TARGETS[@]}"
+          # Enforce strict 0 Biome errors across 100% of the repository with zero exclusions.
+          npx --no-install biome lint --diagnostic-level=error --reporter=concise .
 
   test:
     name: Node ${{ matrix.node }} (${{ matrix.os }})
