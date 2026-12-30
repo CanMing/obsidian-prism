@@ -471,6 +471,17 @@ export function checkVersionSync(rootDir = DEFAULT_ROOT) {
     for (const issue of clIssues) errors.push(`[changelog] ${issue}`);
   }
 
+  try {
+    const cg = runCodegen({ rootDir, outDir: rootDir, check: true });
+    if (!cg.ok) {
+      for (const drift of cg.drifted) {
+        errors.push(`[codegen-ssot] ${drift}`);
+      }
+    }
+  } catch (err) {
+    errors.push(`[codegen-ssot] ${err?.message || err}`);
+  }
+
   return { ok: errors.length === 0, version: parsed.version, windows4: parsed.windows4, checked, errors };
 }
 
@@ -543,7 +554,7 @@ function runCli(argv) {
       for (const err of res.errors) console.error(`  - ${err}`);
       process.exit(1);
     }
-    console.log(`Version sync check PASSED: ${res.checked.length} anchors aligned to ${res.version} (win4=${res.windows4}) + CHANGELOG.md clean.`);
+    console.log(`Version sync check PASSED: ${res.checked.length} anchors aligned to ${res.version} (win4=${res.windows4}) + CHANGELOG.md + SSOT codegen clean.`);
     process.exit(0);
   }
 

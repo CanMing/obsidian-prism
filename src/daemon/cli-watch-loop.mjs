@@ -162,16 +162,17 @@ export async function startWatchLoop({
   cdpRequire = require,
 }) {
   acquireLock();
-  try { fsImpl.writeFileSync(logFile, ''); } catch {}
+  try { fsImpl.writeFileSync(logFile, '', { mode: 0o600 }); } catch {}
   log(`[*] Obsidian Prism 守护模式启动 (PID ${processObj.pid})，每 2 秒检查一次窗口`);
 
+  let activeCdp = cdpMod;
   const attached = new Map();
   const { omniServer, sidebarService } =
     processObj === process
       ? await startOptionalServices({ rootDir, attached, log })
       : { omniServer: null, sidebarService: null };
   const state = {
-    ...buildWatchExpressions(cdpMod, { omniServer, sidebarService, periodicCacheOpts }),
+    ...buildWatchExpressions(activeCdp, { omniServer, sidebarService, periodicCacheOpts }),
     selfConfigWriteUntil: 0,
   };
 
@@ -188,61 +189,73 @@ export async function startWatchLoop({
     return null;
   }
 
-  const ensurePartitionsBinding = (session, entry, cfg = cdpMod.readConfig()) =>
-    (typeof cdpMod.ensurePartitionsBinding === 'function'
-      ? cdpMod.ensurePartitionsBinding(session, entry, cfg, cdpMod.PARTITIONS_BINDING)
+  const ensurePartitionsBinding = (session, entry, cfg = activeCdp.readConfig()) =>
+    (typeof activeCdp.ensurePartitionsBinding === 'function'
+      ? activeCdp.ensurePartitionsBinding(session, entry, cfg, activeCdp.PARTITIONS_BINDING)
       : Promise.resolve(false));
 
-  const broadcastFastConfigRefresh = createFastConfigRefreshBroadcaster({
-    attached,
-    readConfig: cdpMod.readConfig,
-    buildInjectExpression: cdpMod.buildInjectExpression,
-    buildConfigRefreshExpression: cdpMod.buildConfigRefreshExpression,
-    buildOmniClientExpression: cdpMod.buildOmniClientExpression,
-    buildSidebarStudioExpression: cdpMod.buildSidebarStudioExpression,
-    shouldEnableHostI18n: cdpMod.shouldEnableHostI18n,
-    buildHostI18nExpression: cdpMod.buildHostI18nExpression,
-    hostI18nRemoveExpression: cdpMod.HOST_I18N_REMOVE_EXPRESSION,
-    getThoughtHooks: () => ({
-      shouldEnable: state.activeShouldEnableThought,
-      buildExpression: state.activeBuildThoughtExpression,
-      removeExpression: state.activeThoughtRemoveExpression,
-    }),
-    getInlineDiffHooks: () => ({
-      buildExpression: state.activeBuildInlineDiffExpression,
-      removeExpression: state.activeInlineDiffRemoveExpression,
-    }),
-    shouldEnablePeriodicPicker: cdpMod.shouldEnablePeriodicPicker,
-    buildPeriodicPickerExpression: (cfg) => cdpMod.buildPeriodicPickerExpression(cfg, periodicCacheOpts),
-    periodicPickerRemoveExpression: cdpMod.PERIODIC_PICKER_REMOVE_EXPRESSION,
-    shouldEnableMascot: cdpMod.shouldEnableMascot,
-    buildMascotChannelExpression: (cfg) => cdpMod.buildMascotChannelExpression(cfg, periodicCacheOpts),
-    mascotRemoveExpression: cdpMod.MASCOT_REMOVE_EXPRESSION,
-    getOmniServerInfo: () => (omniServer ? omniServer.getServerInfo() : null),
-    getSidebarServiceReady: () => Boolean(sidebarService),
-    sidebarBinding: cdpMod.SIDEBAR_BINDING,
-    ensureSidebarBinding: (s, e, cfg) => ensureSidebarBinding(cdpMod, s, e, cfg),
-    partitionsBinding: cdpMod.PARTITIONS_BINDING,
+  function buildBroadcaster(curCdp) {
+    return createFastConfigRefreshBroadcaster({
+      attached,
+      readConfig: curCdp.readConfig,
+      buildInjectExpression: curCdp.buildInjectExpression,
+      buildConfigRefreshExpression: curCdp.buildConfigRefreshExpression,
+      buildOmniClientExpression: curCdp.buildOmniClientExpression,
+      buildSidebarStudioExpression: curCdp.buildSidebarStudioExpression,
+      shouldEnableHostI18n: curCdp.shouldEnableHostI18n,
+      buildHostI18nExpression: curCdp.buildHostI18nExpression,
+      hostI18nRemoveExpression: curCdp.HOST_I18N_REMOVE_EXPRESSION,
+      getThoughtHooks: () => ({
+        shouldEnable: state.activeShouldEnableThought,
+        buildExpression: state.activeBuildThoughtExpression,
+        removeExpression: state.activeThoughtRemoveExpression,
+      }),
+      getInlineDiffHooks: () => ({
+        buildExpression: state.activeBuildInlineDiffExpression,
+        removeExpression: state.activeInlineDiffRemoveExpression,
+      }),
+      shouldEnablePeriodicPicker: curCdp.shouldEnablePeriodicPicker,
+      buildPeriodicPickerExpression: (cfg) => curCdp.buildPeriodicPickerExpression(cfg, periodicCacheOpts),
+      periodicPickerRemoveExpression: curCdp.PERIODIC_PICKER_REMOVE_EXPRESSION,
+      shouldEnableMascot: curCdp.shouldEnableMascot,
+      buildMascotChannelExpression: (cfg) => curCdp.buildMascotChannelExpression(cfg, periodicCacheOpts),
+      mascotRemoveExpression: curCdp.MASCOT_REMOVE_EXPRESSION,
+      getOmniServerInfo: () => (omniServer ? omniServer.getServerInfo() : null),
+      getSidebarServiceReady: () => Boolean(sidebarService),
+      sidebarBinding: curCdp.SIDEBAR_BINDING,
+      ensureSidebarBinding: (s, e, cfg) => ensureSidebarBinding(curCdp, s, e, cfg),
+      partitionsBinding: curCdp.PARTITIONS_BINDING,
+      ensurePartitionsBinding,
+      getRuntimeChannelCdp: () => state.activeRuntimeCdp,
+      onExpressionsUpdated: (next) => {
+        state.expr = next.expr;
+        state.omniExpr = next.omniExpr;
+        state.sidebarExpr = next.sidebarExpr;
+        state.hostI18nExpr = next.hostI18nExpr;
+        state.thoughtExpr = next.thoughtExpr;
+        state.inlineDiffExpr = next.inlineDiffExpr;
+        state.periodicPickerExpr = next.periodicPickerExpr;
+      },
+    });
+  }
+
+  let broadcastFastConfigRefresh = buildBroadcaster(activeCdp);
+  const invokeFastConfigRefresh = () => broadcastFastConfigRefresh();
+
+  const apply = createApplyEntry({
+    cdpMod: activeCdp,
+    getCdpMod: () => activeCdp,
+    state,
+    periodicCacheOpts,
     ensurePartitionsBinding,
-    getRuntimeChannelCdp: () => state.activeRuntimeCdp,
-    onExpressionsUpdated: (next) => {
-      state.expr = next.expr;
-      state.omniExpr = next.omniExpr;
-      state.sidebarExpr = next.sidebarExpr;
-      state.hostI18nExpr = next.hostI18nExpr;
-      state.thoughtExpr = next.thoughtExpr;
-      state.inlineDiffExpr = next.inlineDiffExpr;
-      state.periodicPickerExpr = next.periodicPickerExpr;
-    },
   });
 
-  const apply = createApplyEntry({ cdpMod, state, periodicCacheOpts, ensurePartitionsBinding });
-
   async function attach(page) {
-    if (!cdpMod.isEligibleTarget(page)) return;
+    const curCdp = activeCdp;
+    if (!curCdp.isEligibleTarget(page)) return;
     attached.set(page.id, null);
     try {
-      const session = await cdpMod.CdpSession.connect(page.webSocketDebuggerUrl);
+      const session = await curCdp.CdpSession.connect(page.webSocketDebuggerUrl);
       const entry = createInitialEntry(session);
       attached.set(page.id, entry);
       session.onClose = () => {
@@ -292,7 +305,8 @@ export async function startWatchLoop({
       session.on(
         'Runtime.bindingCalled',
         createBindingCallHandler({
-          cdpMod,
+          cdpMod: curCdp,
+          getCdpMod: () => activeCdp,
           session,
           entry,
           attached,
@@ -305,25 +319,25 @@ export async function startWatchLoop({
           sanitizeSecretText,
           updateConfigBatch,
           updateConfigSetting,
-          broadcastFastConfigRefresh,
+          broadcastFastConfigRefresh: invokeFastConfigRefresh,
           log,
         })
       );
       await session.send('Runtime.enable');
-      await session.send('Runtime.addBinding', { name: cdpMod.SETTING_BINDING });
-      await session.send('Runtime.addBinding', { name: cdpMod.LEGACY_SETTING_BINDING }).catch(() => {});
-      if (cdpMod.OMNI_BINDING) await session.send('Runtime.addBinding', { name: cdpMod.OMNI_BINDING }).catch(() => {});
-      if (cdpMod.INLINE_DIFF_BINDING) {
-        await session.send('Runtime.addBinding', { name: cdpMod.INLINE_DIFF_BINDING }).catch(() => {});
+      await session.send('Runtime.addBinding', { name: curCdp.SETTING_BINDING });
+      await session.send('Runtime.addBinding', { name: curCdp.LEGACY_SETTING_BINDING }).catch(() => {});
+      if (curCdp.OMNI_BINDING) await session.send('Runtime.addBinding', { name: curCdp.OMNI_BINDING }).catch(() => {});
+      if (curCdp.INLINE_DIFF_BINDING) {
+        await session.send('Runtime.addBinding', { name: curCdp.INLINE_DIFF_BINDING }).catch(() => {});
         entry.inlineDiffBindingAdded = true;
       }
-      await ensureSidebarBinding(cdpMod, session, entry, cdpMod.readConfig());
+      await ensureSidebarBinding(curCdp, session, entry, curCdp.readConfig());
       const res = await apply(entry);
       log(`[✓] 已注入 obsidian-prism: ${shortTitle(page)} (${res.status})`);
     } catch (err) {
       const entry = attached.get(page.id);
       if (entry) {
-        try { await broadcastHelpers.clearAllEntryScripts(entry, cdpMod); } catch {}
+        try { await broadcastHelpers.clearAllEntryScripts(entry, activeCdp); } catch {}
         entry.session.close();
       }
       attached.delete(page.id);
@@ -337,10 +351,11 @@ export async function startWatchLoop({
     if (busy) return;
     busy = true;
     try {
-      const port = cdpMod.readPort();
+      const curCdp = activeCdp;
+      const port = curCdp.readPort();
       if (!port) return;
       let pages;
-      try { pages = await cdpMod.listPages(port); } catch { return; }
+      try { pages = await curCdp.listPages(port); } catch { return; }
       if (port !== lastPort) {
         log(`[+] 连接到调试端口 ${port}`);
         lastPort = port;
@@ -353,6 +368,8 @@ export async function startWatchLoop({
 
   let reloadTimer = null;
   const cdpSpec = cdpRequire === require ? path.join(rootDir, 'cdp.js') : './cdp';
+  const srcDirPrefix = path.resolve(rootDir, 'src') + path.sep;
+  const srcDirPrefixLower = srcDirPrefix.toLowerCase();
   fsImpl.watch(rootDir, { recursive: true }, (_, filename) => {
     const base = filename ? path.basename(filename) : '';
     if (!base || !/\.(css|c?js|mjs|json)$/i.test(base) || base.startsWith('.')) return;
@@ -362,8 +379,21 @@ export async function startWatchLoop({
     reloadTimer = setTimeoutFn(async () => {
       try {
         delete cdpRequire.cache[cdpRequire.resolve(cdpSpec)];
+        for (const cacheKey of Object.keys(cdpRequire.cache || {})) {
+          if (!cacheKey.endsWith('.cjs')) continue;
+          const normKey = path.resolve(cacheKey);
+          const isUnderSrc =
+            process.platform === 'win32'
+              ? normKey.toLowerCase().startsWith(srcDirPrefixLower)
+              : normKey.startsWith(srcDirPrefix);
+          if (isUnderSrc) {
+            delete cdpRequire.cache[cacheKey];
+          }
+        }
         const freshCdp = cdpRequire(cdpSpec);
+        activeCdp = freshCdp;
         Object.assign(state, buildWatchExpressions(freshCdp, { omniServer, sidebarService, periodicCacheOpts }));
+        broadcastFastConfigRefresh = buildBroadcaster(freshCdp);
       } catch (err) {
         log(`[!] 读取文件失败: ${err.message}`);
         return;

@@ -38,7 +38,8 @@ export async function ensureSidebarBinding(cdpMod, session, entry, cfg = cdpMod.
   return pending;
 }
 
-export function createApplyEntry({ cdpMod, state, periodicCacheOpts, ensurePartitionsBinding }) {
+export function createApplyEntry({ cdpMod, getCdpMod, state, periodicCacheOpts, ensurePartitionsBinding }) {
+  const getCdp = typeof getCdpMod === 'function' ? getCdpMod : () => cdpMod;
   const {
     isReverseHostI18nOff: isLegacyHostI18nOff,
     isThoughtEnabledForConfig,
@@ -50,9 +51,11 @@ export function createApplyEntry({ cdpMod, state, periodicCacheOpts, ensureParti
     syncEntryNewDocScript,
     syncRuntimeChannelScriptsOnEntry,
   } = broadcastHelpers;
-  const rmPartBind = (...a) => (typeof cdpMod.removePartitionsBinding === 'function' ? cdpMod.removePartitionsBinding(...a) : Promise.resolve());
 
   return async function apply(entry) {
+    const curCdp = getCdp();
+    const rmPartBind = (...a) =>
+      (typeof curCdp.removePartitionsBinding === 'function' ? curCdp.removePartitionsBinding(...a) : Promise.resolve());
     if (entry.scriptId) {
       await entry.session
         .send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.scriptId })
@@ -66,16 +69,16 @@ export function createApplyEntry({ cdpMod, state, periodicCacheOpts, ensureParti
     const res = await entry.session.evaluate(state.expr);
     entry.sidebarHostVerified = Boolean(res && res.status === 'ok');
     if (res && res.status === 'skipped-non-host') {
-      await clearAllEntryScripts(entry, cdpMod);
-      if (entry.sidebarBindingAdded && cdpMod.SIDEBAR_BINDING) {
-        await entry.session.send('Runtime.removeBinding', { name: cdpMod.SIDEBAR_BINDING }).catch(() => {});
+      await clearAllEntryScripts(entry, curCdp);
+      if (entry.sidebarBindingAdded && curCdp.SIDEBAR_BINDING) {
+        await entry.session.send('Runtime.removeBinding', { name: curCdp.SIDEBAR_BINDING }).catch(() => {});
         entry.sidebarBindingAdded = false;
       }
-      if (cdpMod.INLINE_DIFF_BINDING) {
-        await entry.session.send('Runtime.removeBinding', { name: cdpMod.INLINE_DIFF_BINDING }).catch(() => {});
+      if (curCdp.INLINE_DIFF_BINDING) {
+        await entry.session.send('Runtime.removeBinding', { name: curCdp.INLINE_DIFF_BINDING }).catch(() => {});
         entry.inlineDiffBindingAdded = false;
       }
-      await rmPartBind(entry.session, entry, cdpMod.PARTITIONS_BINDING);
+      await rmPartBind(entry.session, entry, curCdp.PARTITIONS_BINDING);
       entry.thoughtMounted = false;
       entry.inlineDiffMounted = false;
       entry.inlineDiffSkipped = true;
@@ -83,33 +86,33 @@ export function createApplyEntry({ cdpMod, state, periodicCacheOpts, ensureParti
       return res;
     }
 
-    const cfgNow = cdpMod.readConfig();
+    const cfgNow = curCdp.readConfig();
     const omniEnabled = cfgNow?.omniModule !== 'off';
     const sidebarEnabled = cfgNow?.sidebarStudio === 'on';
     await syncEntryNewDocScript(entry, 'omniScriptId', omniEnabled && state.omniExpr ? state.omniExpr : '');
     if (omniEnabled && state.omniExpr) await entry.session.evaluate(state.omniExpr).catch(() => {});
 
-    await ensureSidebarBinding(cdpMod, entry.session, entry, cfgNow);
+    await ensureSidebarBinding(curCdp, entry.session, entry, cfgNow);
     await syncEntryNewDocScript(entry, 'sidebarScriptId', sidebarEnabled && state.sidebarExpr ? state.sidebarExpr : '');
     if (sidebarEnabled && state.sidebarExpr) await entry.session.evaluate(state.sidebarExpr).catch(() => {});
 
     const hostI18nOffNow = isLegacyHostI18nOff(cfgNow);
-    if (hostI18nOffNow) await syncIsolatedHostI18nOnEntry(cdpMod, entry, true);
+    if (hostI18nOffNow) await syncIsolatedHostI18nOnEntry(curCdp, entry, true);
     const hadHostI18n = Boolean(entry.hostI18nScriptId || entry.hostI18nMounted);
     const hostI18nEnabledNow =
-      typeof cdpMod.shouldEnableHostI18n === 'function' ? cdpMod.shouldEnableHostI18n(cfgNow) : Boolean(state.hostI18nExpr);
+      typeof curCdp.shouldEnableHostI18n === 'function' ? curCdp.shouldEnableHostI18n(cfgNow) : Boolean(state.hostI18nExpr);
     await syncEntryNewDocScript(entry, 'hostI18nScriptId', state.hostI18nExpr && hostI18nEnabledNow ? state.hostI18nExpr : '');
     if (state.hostI18nExpr && hostI18nEnabledNow) {
       const hiRes = await entry.session.evaluate(state.hostI18nExpr).catch(() => null);
       if (hiRes && hiRes.ok) entry.hostI18nMounted = true;
     } else if (!hostI18nEnabledNow && hadHostI18n) {
-      if (cdpMod.HOST_I18N_REMOVE_EXPRESSION) await entry.session.evaluate(cdpMod.HOST_I18N_REMOVE_EXPRESSION).catch(() => {});
+      if (curCdp.HOST_I18N_REMOVE_EXPRESSION) await entry.session.evaluate(curCdp.HOST_I18N_REMOVE_EXPRESSION).catch(() => {});
       entry.hostI18nMounted = false;
     }
-    if (!hostI18nOffNow && entry.isolatedHostI18nPaused) await syncIsolatedHostI18nOnEntry(cdpMod, entry, false);
+    if (!hostI18nOffNow && entry.isolatedHostI18nPaused) await syncIsolatedHostI18nOnEntry(curCdp, entry, false);
 
     const hadThought = Boolean(entry.thoughtScriptId || entry.thoughtMounted);
-    const thoughtEnabledNow = isThoughtEnabledForConfig(cdpMod.readConfig(), state.activeShouldEnableThought);
+    const thoughtEnabledNow = isThoughtEnabledForConfig(curCdp.readConfig(), state.activeShouldEnableThought);
     await syncEntryNewDocScript(entry, 'thoughtScriptId', state.thoughtExpr && thoughtEnabledNow ? state.thoughtExpr : '');
     if (state.thoughtExpr && thoughtEnabledNow) {
       const thRes = await entry.session.evaluate(state.thoughtExpr).catch(() => null);
@@ -124,8 +127,8 @@ export function createApplyEntry({ cdpMod, state, periodicCacheOpts, ensureParti
     const hadInlineDiff = Boolean(entry.inlineDiffScriptId || entry.inlineDiffMounted);
     await syncEntryNewDocScript(entry, 'inlineDiffScriptId', state.inlineDiffExpr || '');
     if (state.inlineDiffExpr) {
-      if (cdpMod.INLINE_DIFF_BINDING) {
-        await entry.session.send('Runtime.addBinding', { name: cdpMod.INLINE_DIFF_BINDING }).catch(() => {});
+      if (curCdp.INLINE_DIFF_BINDING) {
+        await entry.session.send('Runtime.addBinding', { name: curCdp.INLINE_DIFF_BINDING }).catch(() => {});
         entry.inlineDiffBindingAdded = true;
       }
       const idRes = await entry.session.evaluate(state.inlineDiffExpr).catch(() => null);
@@ -139,8 +142,8 @@ export function createApplyEntry({ cdpMod, state, periodicCacheOpts, ensureParti
         entry.inlineDiffMounted = false;
         entry.inlineDiffSkipped = true;
         entry.lastInlineDiffHash = idHash;
-        if (idRes.status === 'skipped-non-host' && cdpMod.INLINE_DIFF_BINDING) {
-          await entry.session.send('Runtime.removeBinding', { name: cdpMod.INLINE_DIFF_BINDING }).catch(() => {});
+        if (idRes.status === 'skipped-non-host' && curCdp.INLINE_DIFF_BINDING) {
+          await entry.session.send('Runtime.removeBinding', { name: curCdp.INLINE_DIFF_BINDING }).catch(() => {});
           entry.inlineDiffBindingAdded = false;
         }
       } else {
@@ -158,12 +161,12 @@ export function createApplyEntry({ cdpMod, state, periodicCacheOpts, ensureParti
     }
 
     const hadPeriodicPicker = Boolean(entry.periodicPickerScriptId || entry.periodicPickerMounted);
-    const ppEnabledNow = typeof cdpMod.shouldEnablePeriodicPicker === 'function' && cdpMod.shouldEnablePeriodicPicker(cfgNow);
+    const ppEnabledNow = typeof curCdp.shouldEnablePeriodicPicker === 'function' && curCdp.shouldEnablePeriodicPicker(cfgNow);
     const hadMascot = Boolean(entry.mascotScriptId || entry.mascotMounted);
-    const mascotEnabledNow = typeof cdpMod.shouldEnableMascot === 'function' ? cdpMod.shouldEnableMascot(cfgNow) : cfgNow?.mascot !== 'off';
+    const mascotEnabledNow = typeof curCdp.shouldEnableMascot === 'function' ? curCdp.shouldEnableMascot(cfgNow) : cfgNow?.mascot !== 'off';
     const mascotExprNow =
-      mascotEnabledNow && typeof cdpMod.buildMascotChannelExpression === 'function'
-        ? cdpMod.buildMascotChannelExpression(cfgNow, periodicCacheOpts)
+      mascotEnabledNow && typeof curCdp.buildMascotChannelExpression === 'function'
+        ? curCdp.buildMascotChannelExpression(cfgNow, periodicCacheOpts)
         : '';
     await ensurePartitionsBinding(entry.session, entry, cfgNow);
     const rtItems = buildRuntimeChannelBundleMap(state.activeRuntimeCdp, cfgNow, periodicCacheOpts);
@@ -176,8 +179,8 @@ export function createApplyEntry({ cdpMod, state, periodicCacheOpts, ensureParti
     if (state.periodicPickerExpr) {
       const ppEvalRes = await entry.session.evaluate(state.periodicPickerExpr).catch(() => null);
       if (ppEvalRes && ppEvalRes.ok) entry.periodicPickerMounted = true;
-    } else if (!ppEnabledNow && (hadPeriodicPicker || (rtProbe && (!rtProbe.ok || rtProbe.active.periodicPicker))) && cdpMod.PERIODIC_PICKER_REMOVE_EXPRESSION) {
-      const rmPp = await entry.session.evaluate(cdpMod.PERIODIC_PICKER_REMOVE_EXPRESSION).catch(() => null);
+    } else if (!ppEnabledNow && (hadPeriodicPicker || (rtProbe && (!rtProbe.ok || rtProbe.active.periodicPicker))) && curCdp.PERIODIC_PICKER_REMOVE_EXPRESSION) {
+      const rmPp = await entry.session.evaluate(curCdp.PERIODIC_PICKER_REMOVE_EXPRESSION).catch(() => null);
       if (rmPp) entry.periodicPickerMounted = false;
     } else if (!state.periodicPickerExpr && hadPeriodicPicker) {
       entry.periodicPickerMounted = false;
@@ -187,8 +190,8 @@ export function createApplyEntry({ cdpMod, state, periodicCacheOpts, ensureParti
     if (mascotExprNow) {
       const mEval = await entry.session.evaluate(mascotExprNow).catch(() => null);
       if (mEval && mEval.ok) entry.mascotMounted = true;
-    } else if (!mascotEnabledNow && (hadMascot || (rtProbe && (!rtProbe.ok || rtProbe.active.mascot))) && cdpMod.MASCOT_REMOVE_EXPRESSION) {
-      const rmMc = await entry.session.evaluate(cdpMod.MASCOT_REMOVE_EXPRESSION).catch(() => null);
+    } else if (!mascotEnabledNow && (hadMascot || (rtProbe && (!rtProbe.ok || rtProbe.active.mascot))) && curCdp.MASCOT_REMOVE_EXPRESSION) {
+      const rmMc = await entry.session.evaluate(curCdp.MASCOT_REMOVE_EXPRESSION).catch(() => null);
       if (rmMc) entry.mascotMounted = false;
     }
     await syncRuntimeChannelScriptsOnEntry(entry, rtItems);
@@ -199,6 +202,7 @@ export function createApplyEntry({ cdpMod, state, periodicCacheOpts, ensureParti
 
 export function createBindingCallHandler({
   cdpMod,
+  getCdpMod,
   session,
   entry,
   attached,
@@ -214,9 +218,14 @@ export function createBindingCallHandler({
   broadcastFastConfigRefresh,
   log,
 }) {
+  const getCdp = typeof getCdpMod === 'function' ? getCdpMod : () => cdpMod;
   const { serializeJsonForEval } = broadcastHelpers;
-  const handlePartitionsBindingCall = (...a) =>
-    (typeof cdpMod.handlePartitionsBindingCall === 'function' ? cdpMod.handlePartitionsBindingCall(...a) : Promise.resolve(false));
+  const handlePartitionsBindingCall = (...a) => {
+    const curCdp = getCdp();
+    return typeof curCdp.handlePartitionsBindingCall === 'function'
+      ? curCdp.handlePartitionsBindingCall(...a)
+      : Promise.resolve(false);
+  };
 
   const resolveChannelRpc = (bridgeName, legacyName, reqId, result, executionContextId) => {
     const resolveExpr = `(() => { const r = ${formatJsonArgForEval(result)}; const b = window.${bridgeName}; if (b && typeof b.resolve === 'function') b.resolve(${reqId}, r); if (typeof window.${legacyName} === 'function' && (!b || window.${legacyName} !== b.resolve)) window.${legacyName}(${reqId}, r); })()`;
@@ -270,7 +279,7 @@ export function createBindingCallHandler({
     if (parsed.action !== 'import-spark-file' && payloadBytes > MAX_RPC_BYTES) return;
     const { id: _transportId, input: _transportCopy, ...request } = parsed;
     let result;
-    if (cdpMod.readConfig()?.sidebarStudio !== 'on') {
+    if (getCdp().readConfig()?.sidebarStudio !== 'on') {
       result = { ok: false, error: 'Chat Beta is disabled' };
     } else {
       try {
@@ -331,10 +340,11 @@ export function createBindingCallHandler({
 
   async function handleSetting(payload, executionContextId) {
     try {
+      const curCdp = getCdp();
       const parsed = JSON.parse(payload);
       if (parsed && parsed.action === 'request-settings-panel') {
-        if (typeof cdpMod.buildSettingsChannelExpression === 'function') {
-          const sExpr = cdpMod.buildSettingsChannelExpression(null, periodicCacheOpts);
+        if (typeof curCdp.buildSettingsChannelExpression === 'function') {
+          const sExpr = curCdp.buildSettingsChannelExpression(null, periodicCacheOpts);
           if (sExpr) {
             const evalParams = { expression: sExpr, returnByValue: true };
             if (typeof executionContextId === 'number' && executionContextId > 0) evalParams.contextId = executionContextId;
@@ -368,10 +378,11 @@ export function createBindingCallHandler({
 
   return async function onBindingCalled({ name, payload, executionContextId }) {
     if (!isTrustedMainFrameContext(entry, executionContextId)) return;
-    if (name === cdpMod.OMNI_BINDING && omniServer) return handleOmni(payload, executionContextId);
-    if (name === cdpMod.SIDEBAR_BINDING) return handleSidebar(payload, executionContextId);
-    if (name === cdpMod.INLINE_DIFF_BINDING) return handleInlineDiff(payload, executionContextId);
-    if (cdpMod.PARTITIONS_BINDING && name === cdpMod.PARTITIONS_BINDING) {
+    const curCdp = getCdp();
+    if (name === curCdp.OMNI_BINDING && omniServer) return handleOmni(payload, executionContextId);
+    if (name === curCdp.SIDEBAR_BINDING) return handleSidebar(payload, executionContextId);
+    if (name === curCdp.INLINE_DIFF_BINDING) return handleInlineDiff(payload, executionContextId);
+    if (curCdp.PARTITIONS_BINDING && name === curCdp.PARTITIONS_BINDING) {
       await handlePartitionsBindingCall({
         session,
         entry,
@@ -379,13 +390,13 @@ export function createBindingCallHandler({
         executionContextId,
         attached,
         isTrustedMainFrameContext,
-        readConfig: cdpMod.readConfig,
-        readProjectPartitionsData: cdpMod.readProjectPartitionsData,
-        writeProjectPartitionsData: cdpMod.writeProjectPartitionsData,
+        readConfig: curCdp.readConfig,
+        readProjectPartitionsData: curCdp.readProjectPartitionsData,
+        writeProjectPartitionsData: curCdp.writeProjectPartitionsData,
       });
       return;
     }
-    if (name === cdpMod.SETTING_BINDING || name === cdpMod.LEGACY_SETTING_BINDING) {
+    if (name === curCdp.SETTING_BINDING || name === curCdp.LEGACY_SETTING_BINDING) {
       await handleSetting(payload, executionContextId);
     }
   };

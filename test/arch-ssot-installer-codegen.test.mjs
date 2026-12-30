@@ -190,7 +190,7 @@ test('PURGE_DATA_FILES (17/17), PROTECTED_USER_PATHS (15/15), and USER_OWNED_ASS
 test('GeneratedSsot CONFIG_SCHEMA tables stay 100% aligned with schema.cjs, installer/common/*.cs, and CdpClient.swift', () => {
   const genCs = readUtf8(CS_OUT_REL);
   const genSwift = readUtf8(SWIFT_OUT_REL);
-  const cdpCs = readCommonCs();
+  const cdpCs = readCommonCs({ exclude: ['GeneratedSsot.g.cs'] });
   const cdpSwift = readUtf8('installer/macos/Common/CdpClient.swift');
 
   const expectedEnums = Object.entries(schema.CONFIG_SCHEMA)
@@ -206,10 +206,29 @@ test('GeneratedSsot CONFIG_SCHEMA tables stay 100% aligned with schema.cjs, inst
   assert.deepEqual(extractCsEnumSpecs(genCs), expectedEnums);
   assert.deepEqual(extractSwiftEnumSpecs(genSwift), expectedEnums);
 
-  const csClientSpecs = extractCsEnumSpecs(cdpCs);
+  // Non-generated installer/common/*.cs must consume GeneratedSsot directly without duplicating EnumSchemaSpecs
+  assert.equal(
+    /EnumSchemaSpecs\s*=\s*new\s+string\[,\]/.test(cdpCs),
+    false,
+    'Non-generated installer/common/*.cs must not duplicate EnumSchemaSpecs literal'
+  );
+  for (const sym of [
+    'GeneratedSsot.EnumSchemaSpecs',
+    'GeneratedSsot.BoolSchemaDefaultTrueKeys',
+    'GeneratedSsot.BoolSchemaDefaultFalseKeys',
+    'GeneratedSsot.StringSchemaKeys',
+    'GeneratedSsot.StrictOnBoolKeys',
+    'GeneratedSsot.NotOffBoolKeys',
+    'GeneratedSsot.BoolToOnOffKeys',
+    'GeneratedSsot.StringAliasPairs',
+    'GeneratedSsot.BoolOnOffAliasPairs',
+    'GeneratedSsot.LegacyValueMaps',
+  ]) {
+    assert.ok(cdpCs.includes(sym), `Non-generated installer/common/*.cs must consume ${sym}`);
+  }
+
   const swClientSpecs = extractSwiftEnumSpecs(cdpSwift);
   const sortSpecs = (arr) => [...arr].sort((a, b) => a[0].localeCompare(b[0]));
-  assert.deepEqual(sortSpecs(csClientSpecs), sortSpecs(expectedEnums), 'CdpClient.cs EnumSchemaSpecs drifted from schema.cjs');
   assert.deepEqual(sortSpecs(swClientSpecs), sortSpecs(expectedEnums), 'CdpClient.swift enumSchemaSpecs drifted from schema.cjs');
 
   for (const [csName, swName, pred] of [

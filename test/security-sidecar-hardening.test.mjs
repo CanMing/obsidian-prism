@@ -1778,3 +1778,139 @@ test('security-sidecar: revealInFolder remote/rawUri/workspaceHint/win32 comma a
   const omniExpr = cdp.buildOmniClientExpression({ baseUrl: 'http://127.0.0.1:1', token: 't', port: 1 }, '');
   assert.match(omniExpr, /healWindowFocus:\s*\(opts\)\s*=>\s*sendOmniRpc\(\{\s*\.\.\.\(opts\s*\|\|\s*\{\}\),\s*action:\s*'healWindowFocus'\s*\},\s*3000\)/);
 });
+
+test('P2-6 regression: cli-watch-loop truncates watch.log with mode 0o600, clears src/**/*.cjs cache on hot reload, and routes apply/binding/broadcast through activeCdp', async () => {
+  const { startWatchLoop } = await importRel('src/daemon/cli-watch-loop.mjs');
+  const fakeRoot = path.resolve(ROOT, '.tmp-watch-p2-6-virtual');
+  const writeCalls = [];
+  const watchCallbacks = [];
+  let pendingReloadFn = null;
+  const mockFs = {
+    writeFileSync(fp, content, opts) {
+      writeCalls.push({ fp, content, opts });
+    },
+    watch(_dir, _opts, cb) {
+      watchCallbacks.push(cb);
+      return { close() {} };
+    },
+  };
+
+  const makeSession = () => {
+    const handlers = new Map();
+    const evaluated = [];
+    return {
+      closed: false,
+      evaluated,
+      on(ev, fn) {
+        if (!handlers.has(ev)) handlers.set(ev, []);
+        handlers.get(ev).push(fn);
+      },
+      async emit(ev, params) {
+        for (const fn of [...(handlers.get(ev) || [])]) await fn(params);
+      },
+      async send(method) {
+        if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'f-main' } } };
+        if (method === 'Page.addScriptToEvaluateOnNewDocument') return { identifier: 'id-1' };
+        return {};
+      },
+      async evaluate(expr) {
+        evaluated.push(expr);
+        return { status: 'ok', refreshed: true, skippedStale: false };
+      },
+      close() { this.closed = true; },
+    };
+  };
+
+  const session = makeSession();
+  const makeCdpVersion = (tag) => ({
+    SETTING_BINDING: '__agPrismSetSetting',
+    LEGACY_SETTING_BINDING: '__agPrismLegacy',
+    SIDEBAR_BINDING: '__agPrismSidebarCall',
+    readConfig: () => ({ sidebarStudio: 'off', omniModule: 'off', tag }),
+    buildInjectExpression: () => `/*INJECT_${tag}*/`,
+    buildConfigRefreshExpression: () => `/*REFRESH_${tag}*/`,
+    shouldEnableHostI18n: () => false,
+    shouldEnableThought: () => false,
+    shouldEnablePeriodicPicker: () => false,
+    shouldEnableMascot: () => false,
+    isEligibleTarget: () => true,
+    readPort: () => 9222,
+    listPages: async () => [{ id: 'p-1', title: 'Main', webSocketDebuggerUrl: 'ws://1' }],
+    CdpSession: { connect: async () => session },
+  });
+
+  const cdpV1 = makeCdpVersion('V1');
+  const cdpV2 = makeCdpVersion('V2');
+  let activeReturn = cdpV1;
+  const cachedSrcSub = path.join(fakeRoot, 'src', 'channels', 'builders-core.cjs');
+  const cachedExternal = path.join(path.dirname(fakeRoot), 'unrelated.cjs');
+  const fakeRequire = (spec) => {
+    if (spec === './cdp') return activeReturn;
+    throw new Error(`unexpected require ${spec}`);
+  };
+  fakeRequire.resolve = (spec) => spec;
+  fakeRequire.cache = {
+    './cdp': { exports: cdpV1 },
+    [cachedSrcSub]: { exports: { v: 1 } },
+    [cachedExternal]: { exports: { keep: true } },
+  };
+
+  const broadcasterFactoryCalls = [];
+  await startWatchLoop({
+    rootDir: fakeRoot,
+    cdpMod: cdpV1,
+    logFile: path.join(fakeRoot, 'watch.log'),
+    isWatchFlag: false,
+    periodicCacheOpts: {},
+    acquireLock() {},
+    log() {},
+    shortTitle: (p) => p.title,
+    sanitizeSecretText: (s) => String(s),
+    formatJsonArgForEval: (v) => JSON.stringify(v),
+    updateConfigBatch: () => true,
+    updateConfigSetting: () => true,
+    createFastConfigRefreshBroadcaster: (opts) => {
+      broadcasterFactoryCalls.push(opts);
+      return async () => {
+        const expr = opts.buildConfigRefreshExpression();
+        await session.evaluate(expr);
+      };
+    },
+    fsImpl: mockFs,
+    processObj: { pid: 12345, on() {} },
+    setIntervalFn: () => ({}),
+    setTimeoutFn: (fn) => { pendingReloadFn = fn; return 1; },
+    clearTimeoutFn: () => {},
+    cdpRequire: fakeRequire,
+  });
+
+  // 1) Initial logFile truncation must pass { mode: 0o600 }
+  assert.equal(writeCalls.length, 1);
+  assert.equal(writeCalls[0].content, '');
+  assert.deepEqual(writeCalls[0].opts, { mode: 0o600 });
+  assert.ok(session.evaluated.includes('/*INJECT_V1*/'));
+
+  // 2) Trigger fs.watch reload -> must clear src/**/*.cjs under rootDir (preserving external cache) and swap to cdpV2
+  activeReturn = cdpV2;
+  watchCallbacks[0]('change', path.join('src', 'channels', 'builders-core.cjs'));
+  assert.equal(typeof pendingReloadFn, 'function');
+  await pendingReloadFn();
+
+  assert.equal('./cdp' in fakeRequire.cache, false, 'cdp.js cache entry must be cleared');
+  assert.equal(cachedSrcSub in fakeRequire.cache, false, 'src/**/*.cjs cache entry under rootDir must be cleared');
+  assert.equal(cachedExternal in fakeRequire.cache, true, 'External .cjs cache entry outside rootDir/src must stay intact');
+  assert.ok(session.evaluated.includes('/*INJECT_V2*/'), 'apply() after hot reload must inject V2 expression');
+  assert.equal(broadcasterFactoryCalls.length, 2, 'broadcastFastConfigRefresh must be rebuilt against reloaded cdpV2');
+
+  // 3) Subsequent Runtime.bindingCalled setting update must invoke rebuilt broadcaster backed by cdpV2 (not stale cdpV1)
+  await session.emit('Runtime.executionContextCreated', {
+    context: { id: 1, auxData: { frameId: 'f-main', isDefault: true, type: 'default' } },
+  });
+  await session.emit('Runtime.bindingCalled', {
+    name: '__agPrismSetSetting',
+    payload: JSON.stringify({ key: 'palette', value: 'warm' }),
+    executionContextId: 1,
+  });
+  assert.ok(session.evaluated.includes('/*REFRESH_V2*/'), 'binding-triggered fast refresh must use reloaded cdpV2');
+  assert.equal(session.evaluated.includes('/*REFRESH_V1*/'), false, 'stale cdpV1 fast refresh must not run after hot reload');
+});

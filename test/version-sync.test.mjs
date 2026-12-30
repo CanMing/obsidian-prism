@@ -151,3 +151,33 @@ test('LCOV preserves separate same-name functions across stages and Windows path
   assert.match(content, /FNDA:0,finish@24\.2/);
   assert.match(content, /DA:1,2/);
 });
+
+test('P2-11 regression: checkVersionSync enforces installer SSOT codegen drift gate', async (t) => {
+  const { tmpdir } = await import('node:os');
+  const tmpRoot = fs.mkdtempSync(path.join(tmpdir(), 'prism-ver-codegen-'));
+  t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+  const copyRel = (rel) => {
+    const dest = path.join(tmpRoot, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, rel), dest);
+  };
+  for (const rel of [
+    'package.json',
+    'CHANGELOG.md',
+    'installer/common/GeneratedSsot.g.cs',
+    'installer/macos/Common/GeneratedSsot.g.swift',
+  ]) {
+    copyRel(rel);
+  }
+  fs.symlinkSync(path.join(ROOT, 'src'), path.join(tmpRoot, 'src'), process.platform === 'win32' ? 'junction' : 'dir');
+  // Introduce drift in GeneratedSsot.g.cs
+  fs.appendFileSync(path.join(tmpRoot, 'installer/common/GeneratedSsot.g.cs'), '// manual drift\n', 'utf8');
+
+  const res = checkVersionSync(tmpRoot);
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.errors.some((e) => e.includes('[codegen-ssot]') && e.includes('GeneratedSsot.g.cs')),
+    `Expected [codegen-ssot] drift error for GeneratedSsot.g.cs, got: ${res.errors.join('; ')}`
+  );
+});
