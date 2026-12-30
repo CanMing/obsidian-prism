@@ -286,10 +286,12 @@ function createCh1Templates({
       codeHash,
       __fromFile: true,
     };
-    return getConfigRefreshTemplate()
-      .replace('__AG_REF_CFG__', () => JSON.stringify(bootCfg))
-      .replace('__AG_REF_VER__', () => JSON.stringify(pluginVersion))
-      .replace('__AG_REF_HASH__', () => JSON.stringify(codeHash));
+    const tplMap = {
+      __AG_REF_CFG__: JSON.stringify(bootCfg),
+      __AG_REF_VER__: JSON.stringify(pluginVersion),
+      __AG_REF_HASH__: JSON.stringify(codeHash),
+    };
+    return getConfigRefreshTemplate().replace(/__AG_REF_CFG__|__AG_REF_VER__|__AG_REF_HASH__/g, (m) => tplMap[m]);
   }
 
   function getInjectWrapperTemplate() {

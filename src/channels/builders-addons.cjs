@@ -161,11 +161,8 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
       const wTpl = `(()=>{try{${CHANNEL_MAIN_FRAME_HOST_GUARD}const gS=()=>{try{return document.getElementById?.('ag-cs-settings-sec')||document.getElementById?.('ag-prism-settings-sec')||null}catch{return null}},cT=()=>{try{window.__agPrismThought?.destroy?.()}catch{}try{document.getElementById?.('ag-prism-thought-css')?.remove?.()}catch{}try{document.querySelectorAll?.('[data-testid="prism-thought-ai-config"],[data-testid="prism-thought-general-config"]')?.forEach?.(e=>e.remove())}catch{}for(const k of['__agPrismThought','__agPrismToolStepVerbs','__agPrismThoughtSettingsUi']){try{delete window[k]}catch{}try{delete globalThis[k]}catch{}}try{const s=gS();if(s){s.__prismThoughtUiHandle=null;s.__prismMountThoughtUi?.()}}catch{}},gL=()=>{try{const s=window.__agPrism?.getState?.();return s?.cfg&&typeof s.cfg==='object'?s.cfg:null}catch{return null}},bC=__BC__,iL=gL();if(iL&&iL.thoughtTranslate==='off'){cT();return{ok:!0,status:'off',skippedByLiveCfg:!0}}const tH=__TH__,m=()=>{if(needDomMarkerOnReady&&!hasDomMarker()&&(isPlainHttpLocalhost||!/\\bantigravity\\b/i.test(String(document.title||''))))return{ok:!1,status:'skipped-non-host'};const lC=gL();if(lC&&lC.thoughtTranslate==='off'){cT();return{ok:!0,status:'off',skippedByLiveCfg:!0}}const eC=lC||bC,eT=window.__agPrismThought,eU=window.__agPrismThoughtSettingsUi||globalThis.__agPrismThoughtSettingsUi;if(eT&&eT.__prismCodeHash===tH&&eU&&eU.__prismCodeHash===tH){try{eT.sync?.(eC)}catch{}try{window.__agPrism?.syncAbsorbed?.()}catch{}try{gS()?.__prismMountThoughtUi?.()}catch{}return{ok:!0,reused:!0,codeHash:tH}}cT();;__MC__;;__MS__;const mT=window.__agPrismThought||globalThis.__agPrismThought,mU=window.__agPrismThoughtSettingsUi||globalThis.__agPrismThoughtSettingsUi;if(mT&&typeof mT==='object'){mT.__prismCodeHash=tH;try{window.__agPrismThought=mT}catch{}try{globalThis.__agPrismThought=mT}catch{}}if(mU&&typeof mU==='object'){mU.__prismCodeHash=tH;try{window.__agPrismThoughtSettingsUi=mU}catch{}try{globalThis.__agPrismThoughtSettingsUi=mU}catch{}}try{mT?.sync?.(eC)}catch{}try{window.__agPrism?.syncAbsorbed?.()}catch{}try{gS()?.__prismMountThoughtUi?.()}catch{}return{ok:!0,status:'mounted',codeHash:tH}};if((needDomMarkerOnReady||!document.documentElement)&&typeof document.addEventListener==='function'){document.addEventListener('DOMContentLoaded',()=>{try{m()}catch{}},{once:!0});return{ok:!0,status:'deferred',codeHash:tH}}return m()}catch(e){return{ok:!1,status:'error',channel:'thought',error:String(e&&e.message||e).slice(0,300),stack:String(e&&e.stack||'').slice(0,600)}}})()`;
       cachedMinThoughtWrap = minifyJs(wTpl);
     }
-    const expr = cachedMinThoughtWrap
-      .replace('__BC__', () => bootCfgJson)
-      .replace('__TH__', () => hashJson)
-      .replace('__MC__', () => minClient)
-      .replace('__MS__', () => minSettingsUi);
+    const tplMap = { __BC__: bootCfgJson, __TH__: hashJson, __MC__: minClient, __MS__: minSettingsUi };
+    const expr = cachedMinThoughtWrap.replace(/__BC__|__TH__|__MC__|__MS__/g, (m) => tplMap[m]);
     return tagChannelExpressionHash(expr, codeHash);
   }
 
@@ -652,12 +649,8 @@ if((needDomMarkerOnReady||!D.documentElement)&&typeof D.addEventListener==='func
     if (!minRuntime || !codeHash) return '';
     const bootCfgJson = serializeJsonForEval({ convReorder: cfg.convReorder === undefined ? 'on' : cfg.convReorder });
     const hashJson = serializeJsonForEval(codeHash);
-    return tagChannelExpressionHash(
-      minRuntime
-        .replace('__BC__', () => bootCfgJson)
-        .replace('__TH__', () => hashJson),
-      codeHash
-    );
+    const tplMap = { __BC__: bootCfgJson, __TH__: hashJson };
+    return tagChannelExpressionHash(minRuntime.replace(/__BC__|__TH__/g, (m) => tplMap[m]), codeHash);
   }
 
   const visualAccentsBuilder = createVisualAccentsBuilder({ rootDir, readConfig, bundleCache });

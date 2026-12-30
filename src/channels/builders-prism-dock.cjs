@@ -704,16 +704,8 @@ function createPrismDockChannelBuilders({ rootDir, readConfig, detectSystemUiLoc
       if (!ALWAYS_BOOT_CFG_KEYS.has(k) && Object.prototype.hasOwnProperty.call(DEFAULT_BOOT_CFG, k) && v === DEFAULT_BOOT_CFG[k]) continue;
       bootCfg[k] = v;
     }
-    const bootCfgJson = serializeJsonForEval(bootCfg);
-    const hashJson = serializeJsonForEval(codeHash);
-
-    return tagChannelExpressionHash(
-      DOCK_OUTER_BODY_MIN
-        .replace('__BC__', () => bootCfgJson)
-        .replace('__TH__', () => hashJson)
-        .replace('__RT__', () => minRuntime),
-      codeHash
-    );
+    const tplMap = { __BC__: serializeJsonForEval(bootCfg), __TH__: serializeJsonForEval(codeHash), __RT__: minRuntime };
+    return tagChannelExpressionHash(DOCK_OUTER_BODY_MIN.replace(/__BC__|__TH__|__RT__/g, (m) => tplMap[m]), codeHash);
   }
 
   const buildMascotStageBundle = (opts = null) =>

@@ -621,9 +621,11 @@ function createThemePackBuilder({ rootDir = DEFAULT_ROOT_DIR, readConfig = null,
           sourceBodies: theme.sourceBodies,
           hasSignedScripts: Boolean(signedMeta),
         });
-        const minRuntime = template
-          .replace('__CSS__', () => packLzssJsExpr(theme.cssText) || serializeJsonForEval(theme.cssText))
-          .replace('__ASSETS__', () => serializeJsonForEval(theme.assets || []));
+        const rtMap = {
+          __CSS__: packLzssJsExpr(theme.cssText) || serializeJsonForEval(theme.cssText),
+          __ASSETS__: serializeJsonForEval(theme.assets || []),
+        };
+        const minRuntime = template.replace(/__CSS__|__ASSETS__/g, (m) => rtMap[m]);
         const codeHash = computeHash(minRuntime);
         return { minRuntime, codeHash };
       };
@@ -659,9 +661,8 @@ function createThemePackBuilder({ rootDir = DEFAULT_ROOT_DIR, readConfig = null,
       const curTp = Object.prototype.hasOwnProperty.call(rawTp, themeId) && rawTp[themeId] && typeof rawTp[themeId] === 'object' && !Array.isArray(rawTp[themeId]) ? rawTp[themeId] : {};
       const bootJson = serializeJsonForEval({ ...cfg, themeId, themePrefs: rawTp, currentThemePrefs: curTp });
       const hashJson = serializeJsonForEval(compiled.codeHash);
-      const expression = compiled.minRuntime
-        .replace('__BC__', () => bootJson)
-        .replace('__TH__', () => hashJson);
+      const tplMap = { __BC__: bootJson, __TH__: hashJson };
+      const expression = compiled.minRuntime.replace(/__BC__|__TH__/g, (m) => tplMap[m]);
       return tagChannelExpressionHash(expression, compiled.codeHash);
     } catch {
       return '';

@@ -300,10 +300,11 @@ if((needDomMarkerOnReady||!document.documentElement)&&typeof document.addEventLi
               const varNames = activeItems.map((x) => x.varName);
               const joined = activeItems.map((x) => x.strVal).join('\x7f');
               const poolExpr = packDeflateBase91Expr(joined, { lzThreshold: 760, sharedGlobal: true });
-              return '(_h,_cl)=>{\'use strict\';const[__VARS__]=__POOL__.split("\\x7f");__BODY__}'
-                .replace('__VARS__', () => varNames.join(','))
-                .replace('__POOL__', () => poolExpr)
-                .replace('__BODY__', () => bodyCode);
+              const slotMap = { __VARS__: varNames.join(','), __POOL__: poolExpr, __BODY__: bodyCode };
+              return '(_h,_cl)=>{\'use strict\';const[__VARS__]=__POOL__.split("\\x7f");__BODY__}'.replace(
+                /__VARS__|__POOL__|__BODY__/g,
+                (m) => slotMap[m]
+              );
             });
             if (packed && Buffer.byteLength(packed, 'utf8') + 20 < Buffer.byteLength(minRuntime, 'utf8')) {
               new vm.Script(packed, { filename: 'workbench-enhancer-bundle.js' });
@@ -311,9 +312,11 @@ if((needDomMarkerOnReady||!document.documentElement)&&typeof document.addEventLi
             }
           }
         } catch {}
-        const wrapExpr = (clipMin ? '((_h)=>(__RT__)(_h,()=>{__CLIP__}))' : '((_h)=>(__RT__)(_h,0))')
-          .replace('__RT__', () => minRuntime)
-          .replace('__CLIP__', () => clipMin);
+        const wrapMap = { __RT__: minRuntime, __CLIP__: clipMin };
+        const wrapExpr = (clipMin ? '((_h)=>(__RT__)(_h,()=>{__CLIP__}))' : '((_h)=>(__RT__)(_h,0))').replace(
+          /__RT__|__CLIP__/g,
+          (m) => wrapMap[m]
+        );
         const codeHash = computeHash(wrapExpr);
         return { minRuntime: wrapExpr, codeHash };
       },
