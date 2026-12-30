@@ -11,7 +11,7 @@
   'use strict';
 
   const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-  const SIDE_TAB_UUID_RE = /^side[_-]?question__([0-9a-f-]{36})$/i;
+  const SIDE_TAB_UUID_RE = /^(?:side[_-]?question|subagent|swarm)__([0-9a-f-]{36})$/i;
   const DRAFT_RE = /^draft$/i;
   const REACT_FIBER_KEY_RE = /^__react(?:Fiber|Container)\$/;
 
@@ -28,6 +28,8 @@
     'panel,conversation,tab-conversation,tab-content,tab-composer'.split(',').map((k) => testIdSel(`side-question-${k}`)) +
     ',' +
     'conversation,content,composer'.split(',').map((k) => testIdSel(`subagent-tab-${k}`)) +
+    ',' +
+    'conversation,content,composer'.split(',').map((k) => testIdSel(`swarm-tab-${k}`)) +
     ',' +
     SIDE_BODY_SEL;
   const SIDE_CONTAINER_SEL = `${SIDE_PANEL_PARTS},[data-side-panel-focus-scope="true"]`;
@@ -216,18 +218,23 @@
     const ancestorCidEl = closestEl(node, CASCADE_ATTR_SEL);
     const tabContentEl = closestEl(
       node,
-      `${SIDE_PANEL_SEL},${testIdSel('side-question-tab-content')},${testIdSel('subagent-tab-content')}`
+      `${SIDE_PANEL_SEL},${testIdSel('side-question-tab-content')},${testIdSel('subagent-tab-content')},${testIdSel('swarm-tab-content')}`
     );
 
+    const isOutsideBodyConvView = (el) => {
+      const cv = closestEl(el, CONV_VIEW_SEL);
+      return Boolean(cv && cv !== bodyEl && !bodyEl.contains?.(cv));
+    };
     const readSideDomCid = (el) =>
-      el && isElementVisible(el) && !closestEl(el, CONV_VIEW_SEL) && asValidGuid(getAttr(el, CASCADE_ATTR));
+      el && isElementVisible(el) && !isOutsideBodyConvView(el) && asValidGuid(getAttr(el, CASCADE_ATTR));
     const directAncestorHit =
       ancestorCidEl &&
       (ancestorCidEl === bodyEl || ancestorCidEl === container || bodyEl.contains?.(ancestorCidEl)) &&
       readSideDomCid(ancestorCidEl);
     const scopedDomHit =
       directAncestorHit ||
-      ((tabContentEl || sidePanelEl) && queryAll(tabContentEl || sidePanelEl, CASCADE_ATTR_SEL).map(readSideDomCid).find(Boolean));
+      ((tabContentEl || sidePanelEl || bodyEl) &&
+        queryAll(tabContentEl || sidePanelEl || bodyEl, CASCADE_ATTR_SEL).map(readSideDomCid).find(Boolean));
     if (scopedDomHit) return scopedDomHit;
 
     // Walk bounded React Fiber ancestors inside the side-panel boundary
@@ -235,14 +242,22 @@
     const startFiber = getReactFiber(sidePanelEl) || getReactFiber(tabContentEl) || getReactFiber(container);
     for (let fiber = startFiber, step = 0; fiber && step < 48; fiber = fiber.return, step += 1) {
       const domNode = fiber.stateNode?.nodeType === 1 ? fiber.stateNode : null;
-      if (domNode && (domNode.matches?.(`${AUX_SPLIT_SEL},${CONV_VIEW_SEL}`) || (domNode !== bodyEl && !bodyEl.contains?.(domNode)))) {
+      if (domNode && (domNode.matches?.(AUX_SPLIT_SEL) || (domNode !== bodyEl && !bodyEl.contains?.(domNode)))) {
         break;
       }
       const foundStore = findStoreOnFiber(fiber);
       if (foundStore) cacheStoreRef(resolvedWin, foundStore);
 
       for (const props of [fiber.memoizedProps, fiber.pendingProps]) {
-        const sqView = props?.sideQuestionView || props?.content?.sideQuestionView;
+        const sqView =
+          props?.sideQuestionView ||
+          props?.content?.sideQuestionView ||
+          props?.subagentView ||
+          props?.content?.subagentView ||
+          props?.swarmView ||
+          props?.content?.swarmView ||
+          props?.workerView ||
+          props?.content?.workerView;
         const explicitCid = asValidGuid(sqView?.cascadeId || props?.subagentId || props?.childConversationId);
         if (explicitCid) return explicitCid;
 
@@ -264,7 +279,7 @@
         for (const el of queryAll(activeStrip, selector)) {
           if (!isElementVisible(el) || (skipTransparent && hasClass(el, 'bg-transparent'))) continue;
           const tabEl =
-            closestEl(el, `[${TAB_ATTR}],[id^="side_question__"],[id^="side-question__"]`) ||
+            closestEl(el, `[${TAB_ATTR}],[id^="side_question__"],[id^="side-question__"],[id^="subagent__"],[id^="swarm__"]`) ||
             queryOne(el, `[${TAB_ATTR}]`);
           const tabId = trimStr(tabEl && activeStrip.contains?.(tabEl) ? getAttr(tabEl, TAB_ATTR) || getAttr(tabEl, 'id') : getAttr(el, 'id'));
           if (tabId) return tabId;
@@ -314,8 +329,19 @@
         if (hit) return hit;
         if (DRAFT_RE.test(sqCidRaw) || /^side[_-]?question__draft$/i.test(tabIdStr)) return null;
       }
-      if (/subagent/i.test(tabType + getAttr(container, 'data-testid'))) {
-        return asValidGuid(content?.subagentView?.cascadeId || activeTab?.subagentId);
+      if (
+        /subagent|swarm/i.test(`${tabType} ${tabIdStr} ${getAttr(container, 'data-testid')}`) ||
+        Boolean(content?.subagentView || content?.swarmView || content?.workerView)
+      ) {
+        return asValidGuid(
+          content?.subagentView?.cascadeId ||
+            content?.swarmView?.cascadeId ||
+            content?.workerView?.cascadeId ||
+            content?.cascadeId ||
+            activeTab?.subagentId ||
+            activeTab?.cascadeId ||
+            tabIdStr.match(SIDE_TAB_UUID_RE)?.[1]
+        );
       }
     }
 

@@ -678,7 +678,10 @@
     const syncNav = (multi = false) => getSpeedCard()?.syncNavPending?.(nav, W, getMainViews(), D, multi) || { uC: false, cU: '', uU: false };
     const detectCid = (node, multi = false, inst = null) => resolveHostCidStable(node, W, D, nav, multi, getSideHelper(), inst?.cid || null, Boolean(getOwnSnap(inst)), isSideNode(node));
     const estimateFallbackSnap = (node = null, cid = '') => estimateSnap(W, D, localEstCache, node, cid);
-    const getFallbackSnap = (cid, scopeNode) => (cid && snapByCid.get(cid)) || (!cid && lastMainSnap) || estimateFallbackSnap(scopeNode, cid);
+    const getFallbackSnap = (cid, scopeNode) =>
+      (cid && snapByCid.get(cid)) ||
+      (!cid && !isSideNode(scopeNode) && lastMainSnap) ||
+      (isSideNode(scopeNode) && !cid ? null : estimateFallbackSnap(scopeNode, cid));
 
     function switchInstanceCid(inst, nextCid) {
       inst.cid = nextCid; inst.rG += 1;

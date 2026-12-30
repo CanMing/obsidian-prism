@@ -971,3 +971,142 @@ test('Maximized side-panel floating composer resolves main cascadeId (exempt fro
     ctrl.destroy();
   }
 });
+
+test('Issue #586 sibling isolation: subagent/Swarm side tabs resolve nested conversation-view, strip/Redux IDs, Fiber subagentId/childConversationId, and never borrow parent URL cid or lastMainSnap', async () => {
+  const SUB_CID = 'cccccccc-1111-4222-8333-444444444444';
+  const SWARM_CID = 'dddddddd-1111-4222-8333-555555555555';
+  const speedCardMod = require(path.join(ROOT, 'vendor', 'pulse-dashboard', 'telemetry-speed-card.js'));
+
+  // 1) readSideDomCid allows nested [data-testid="conversation-view"] inside [data-side-panel-body] while still rejecting outside main view
+  const envNested = createBtwMockDom({ href: `vscode-file://vscode-app/c/${MAIN_CID}` });
+  const nestedConv = envNested.doc.createElement('div');
+  nestedConv.setAttribute('data-testid', 'conversation-view');
+  nestedConv.setAttribute('data-cascade-id', SUB_CID);
+  const subFooter = envNested.doc.createElement('div');
+  subFooter.className = 'agy-composer-footer';
+  nestedConv.appendChild(subFooter);
+  envNested.sideBody.children = [];
+  envNested.sideBody.appendChild(nestedConv);
+  assert.equal(
+    sqCidMod.resolveSideCascadeId(subFooter, envNested.win, envNested.doc),
+    SUB_CID,
+    'Nested conversation-view inside side-panel-body must resolve its own subagent cascadeId'
+  );
+
+  // 2) Strip tab IDs with subagent__<uuid> and swarm__<uuid> resolve cleanly
+  const envStrip = createBtwMockDom({ href: `vscode-file://vscode-app/c/${MAIN_CID}` });
+  envStrip.sqPanel.removeAttribute('data-cascade-id');
+  const swarmTab = envStrip.addStripTab(`swarm__${SWARM_CID}`, { active: true });
+  assert.equal(
+    sqCidMod.resolveSideCascadeId(envStrip.sqFooter, envStrip.win, envStrip.doc),
+    SWARM_CID,
+    'Strip active tab swarm__<uuid> must resolve to SWARM_CID'
+  );
+
+  swarmTab.setAttribute('data-tab-id', `subagent__${SUB_CID}`);
+  assert.equal(
+    sqCidMod.resolveSideCascadeId(envStrip.sqFooter, envStrip.win, envStrip.doc),
+    SUB_CID,
+    'Strip active tab subagent__<uuid> must resolve to SUB_CID'
+  );
+
+  // 3) Redux Fallback 2 recognizes Swarm worker / generic content.cascadeId on swarm/subagent tabs
+  const envRedux = createBtwMockDom({ href: `vscode-file://vscode-app/c/${MAIN_CID}` });
+  envRedux.sqPanel.removeAttribute('data-cascade-id');
+  envRedux.win.__agPrismStoreRef = {
+    r: {
+      getState: () => ({
+        sidePanelV2: {
+          conversationPanes: {
+            [MAIN_CID]: {
+              isOpen: true,
+              activeTabId: 'tab-swarm-1',
+              tabs: [{ id: 'tab-swarm-1', type: 'swarmWorker', content: { cascadeId: SWARM_CID } }],
+            },
+          },
+        },
+      }),
+    },
+    t: Date.now(),
+  };
+  assert.equal(
+    sqCidMod.resolveSideCascadeId(envRedux.sqFooter, envRedux.win, envRedux.doc),
+    SWARM_CID,
+    'Redux Fallback 2 must resolve Swarm worker content.cascadeId'
+  );
+
+  // 4) telemetry-speed-card readReactCid & resolveHostCid: detect subagentId/childConversationId and forbid URL parent fallback inside subagent/swarm container
+  const envSub = createBtwMockDom({ href: `vscode-file://vscode-app/c/${MAIN_CID}` });
+  const swarmView = envSub.doc.createElement('div');
+  swarmView.setAttribute('data-testid', 'swarm-worker-panel');
+  const swarmHost = envSub.doc.createElement('div');
+  swarmView.appendChild(swarmHost);
+  envSub.doc.body.appendChild(swarmView);
+
+  // Without DOM data-cascade-id or Fiber child ID: MUST return null (never inherit MAIN_CID from browser URL)
+  const navObj = { lHr: '', lUC: '', pNC: null, pNE: 0, pNA: 0, nEp: 0, pNS: new Set() };
+  assert.equal(
+    speedCardMod.resolveHostCid(swarmHost, envSub.win, envSub.doc, navObj, false, sqCidMod),
+    null,
+    'Standalone swarm-worker-panel without own cid must NOT fall back to browser URL parent MAIN_CID'
+  );
+
+  // With Fiber subagentId / childConversationId: resolves child UUID cleanly
+  swarmHost.__reactFiber$sub = {
+    memoizedProps: { subagentId: SUB_CID },
+    return: { stateNode: envSub.mainView, memoizedProps: { cascadeId: MAIN_CID }, return: null },
+  };
+  assert.equal(speedCardMod.readReactCid(swarmHost), SUB_CID);
+  assert.equal(
+    speedCardMod.resolveHostCid(swarmHost, envSub.win, envSub.doc, navObj, false, sqCidMod),
+    SUB_CID,
+    'Subagent container with Fiber subagentId must resolve SUB_CID'
+  );
+
+  // Parent Fiber outside subagent boundary must NOT leak MAIN_CID into swarmHost
+  swarmHost.__reactFiber$sub = {
+    memoizedProps: {},
+    return: { stateNode: envSub.mainView, memoizedProps: { cascadeId: MAIN_CID }, return: null },
+  };
+  assert.equal(
+    speedCardMod.resolveHostCid(swarmHost, envSub.win, envSub.doc, navObj, false, sqCidMod),
+    null,
+    'Subagent Fiber walk must stop at subContainer boundary and never leak parent MAIN_CID'
+  );
+
+  // 5) inline-fallback getFallbackSnap: side-panel with unresolved cid=null must NOT inherit parent lastMainSnap
+  const envFb = createBtwMockDom({ href: `vscode-file://vscode-app/c/${MAIN_CID}` });
+  envFb.sqPanel.removeAttribute('data-cascade-id');
+  const mainSnap = makeSnapshot(MAIN_CID, { hitRate: 0.992, tps: 185.6, ttft: 8.96, usedFraction: 0.28, usedTokens: 143100 });
+  envFb.win.__agPrismMetricsCall = (payloadStr) => {
+    const req = JSON.parse(payloadStr);
+    const cid = req?.input?.conversationId ?? null;
+    if (cid === MAIN_CID) {
+      queueMicrotask(() => envFb.win.__agPrismMetricsResolve?.(req.id, mainSnap));
+    } else {
+      // Simulate failing/throwing bridge call for unresolved side-panel composer so getFallbackSnap() is exercised
+      throw new Error('side-panel metrics unavailable');
+    }
+  };
+  const ctrl = inlineMod.createTelemetryController({ window: envFb.win, document: envFb.doc });
+  try {
+    ctrl.sync({ telemetryModule: 'on', telemetryMetrics: 'auto,speed,cache,context' });
+    await ctrl.refresh({ immediate: true });
+    const mainBar = ctrl.getBarForView(envFb.mainFooter);
+    const sideBar = ctrl.getBarForView(envFb.sqFooter);
+    assert.equal(ctrl.getSnapshotForBar(mainBar)?.speed?.conversationId, MAIN_CID);
+    const sideSnap = ctrl.getSnapshotForBar(sideBar);
+    assert.equal(
+      sideSnap,
+      null,
+      'Unresolved side-panel bar must NEVER inherit parent lastMainSnap or fabricate local-estimate on fallback'
+    );
+    assert.notEqual(
+      sideBar.shadowRoot.getElementById('tps')?.textContent,
+      '185.6',
+      'Side-panel bar must NEVER display parent main window TPS'
+    );
+  } finally {
+    ctrl.destroy();
+  }
+});

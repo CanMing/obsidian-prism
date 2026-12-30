@@ -47,6 +47,7 @@
   const REMOTE_SCOPE_RE = /^(?:ssh|remote|wsl|dev-container):/i;
   const REMOTE_TITLE_RE = /\[(?:SSH|WSL|Dev Container|Tunnel|Codespaces)(?::|\]|\s)/i;
   const URL_CID_RE = /\/c\/([0-9a-f-]{36})/i;
+  const SUBAGENT_TESTID_RE = /^(?:subagent-|swarm-(?:tab-|worker-|panel$))/i;
   const CLAUDE_QUOTA_RE = /claude|anthropic|sonnet|opus|haiku|gpt|openai|\bo[134]\b|(?:^|[-_\s])3p(?:$|[-_\s])|third[-_\s]?party/i;
   const GEMINI_QUOTA_RE = /gemini|google|neon|carbon|hydrogen|argon|helium|orchestrator|wtu|pro|flash/i;
 
@@ -388,13 +389,18 @@
     return nextGroups !== snap.groups ? { ...snap, groups: nextGroups } : snap;
   }
 
-  function readReactCid(node) {
+  function readReactCid(node, stopBoundary = null) {
     for (let cur = node, depth = 0; cur && depth < 4; cur = cur.parentElement, depth++) {
+      if (stopBoundary && cur !== stopBoundary && !stopBoundary.contains?.(cur)) break;
       for (const key in cur) {
         if (key[0] !== '_' || !key.startsWith('__react') || !cur[key]?.return) continue;
         for (let fiber = cur[key], step = 0; fiber && step < 24; fiber = fiber.return, step++) {
+          if (stopBoundary) {
+            const domNode = fiber.stateNode?.nodeType === 1 ? fiber.stateNode : null;
+            if (domNode && domNode !== stopBoundary && !stopBoundary.contains?.(domNode)) break;
+          }
           const props = fiber.memoizedProps || fiber.pendingProps;
-          const candidate = props?.cascadeId || props?.conversationId || props?.activeConversationId;
+          const candidate = props?.subagentId || props?.childConversationId || props?.cascadeId || props?.conversationId || props?.activeConversationId;
           if (typeof candidate === 'string' && GUID_RE.test(candidate)) return candidate;
         }
       }
@@ -601,11 +607,34 @@
     return syncQuotaGroups(merged, quotaBox, true);
   }
 
+  function findSubagentContainer(node) {
+    for (let cur = node, depth = 0; cur && depth < 12; cur = cur.parentElement, depth++) {
+      const tid = getAttr(cur, 'data-testid');
+      if ((tid && SUBAGENT_TESTID_RE.test(tid)) || cur.hasAttribute?.('data-subagent-id') || cur.hasAttribute?.('data-swarm-worker-id')) {
+        return cur;
+      }
+    }
+    return null;
+  }
+
   function resolveHostCid(host, win, doc, nav, isMultiPane, sqHelper) {
     try {
       if (sqHelper?.isSidePanelNode?.(host)) {
         const sideCid = sqHelper.resolveSideCascadeId?.(host, win, doc) || '';
         return GUID_RE.test(sideCid) ? sideCid : null;
+      }
+      const subContainer = findSubagentContainer(host);
+      if (subContainer) {
+        const closestCidEl = host?.closest?.('[data-cascade-id]');
+        const directAttr = closestCidEl && (closestCidEl === subContainer || subContainer.contains?.(closestCidEl))
+          ? getAttr(closestCidEl, 'data-cascade-id')
+          : null;
+        const scopedAttr =
+          directAttr ||
+          getAttr(subContainer, 'data-cascade-id') ||
+          getAttr(subContainer.querySelector?.('[data-cascade-id]'), 'data-cascade-id');
+        const subCid = (scopedAttr && GUID_RE.test(scopedAttr) ? scopedAttr : null) || readReactCid(host, subContainer);
+        return subCid && GUID_RE.test(subCid) ? subCid : null;
       }
       if (sqHelper?.isFloatingMainComposer?.(host)) {
         const mainCid = sqHelper.resolveMainCascadeId?.(host, win, doc) || null;
