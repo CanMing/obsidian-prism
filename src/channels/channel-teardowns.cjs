@@ -54,7 +54,7 @@ const SIDEBAR_REMOVE_EXPRESSION = `(() => {
   try { delete window.__agPrismSidebarBridge; } catch {}
   try { delete window.__agPrismSidebarResolve; } catch {}
   try { delete window.__agPrismSidebarMeta; } catch {}
-  for (const k of ['__agPrismSidebarHostOps', '__agPrismSidebarI18n', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
+  for (const k of ['__agPrismSidebarParts', '__agPrismSidebarHostOps', '__agPrismSidebarI18n', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
@@ -487,6 +487,8 @@ const MASCOT_REMOVE_EXPRESSION = `(() => {
   try { document.documentElement?.removeAttribute?.('data-ag-cs-mascot-drag'); } catch {}
   try { delete window.__agDualMascotRig; } catch {}
   try { delete globalThis.__agDualMascotRig; } catch {}
+  try { delete window.__agDualMascotRigParts; } catch {}
+  try { delete globalThis.__agDualMascotRigParts; } catch {}
   try { delete window.__agPrismMascotArt; } catch {}
   try { delete globalThis.__agPrismMascotArt; } catch {}
   try { delete window.__agPrismMascotHop; } catch {}

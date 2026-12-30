@@ -90,17 +90,19 @@
       ...helpers,
     };
 
-    P.registerUiI18nModels(ctx);
-    P.registerChatIsolation(ctx);
-    P.registerHostRpcOps(ctx);
-    P.registerSlotsAndChrome(ctx);
-    P.registerPolicyAndAttachments(ctx);
-    P.registerPaneDock(ctx);
-    P.registerModalsAndMenus(ctx);
-    P.registerListRenderer(ctx);
-    P.registerHomeRenderer(ctx);
-
-    try { delete W.__agPrismSidebarParts; } catch {}
+    try {
+      P.registerUiI18nModels(ctx);
+      P.registerChatIsolation(ctx);
+      P.registerHostRpcOps(ctx);
+      P.registerSlotsAndChrome(ctx);
+      P.registerPolicyAndAttachments(ctx);
+      P.registerPaneDock(ctx);
+      P.registerModalsAndMenus(ctx);
+      P.registerListRenderer(ctx);
+      P.registerHomeRenderer(ctx);
+    } finally {
+      try { delete W.__agPrismSidebarParts; } catch {}
+    }
 
     const onDocClick = () => F.closePopover();
     const matchChatRunningModelTrigger = (e) => {

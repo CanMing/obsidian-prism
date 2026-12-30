@@ -7,6 +7,7 @@ const path = require('path');
 const { IS_WIN, isSymlinkPathSync } = require('../utils/fs-safe.cjs');
 const { STYLE_ID, LEGACY_STYLE_ID, SETTING_BINDING } = require('../config/schema.cjs');
 const { RUNTIME_PARTS, getCh1CssFiles } = require('./part-preprocess.cjs');
+const { UI_CORE_PARTS } = require('../utils/ui-runtime-assembler.cjs');
 const {
   BUNDLE_CACHE_SCHEMA_VERSION,
   BUNDLE_CACHE_FILENAME,
@@ -134,6 +135,14 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
           fullPath: path.join(rootDir, 'vendor', 'effort-slider', 'upstream-client.js'),
           optional: true,
         });
+      } else if (partName === 'ui-runtime.js') {
+        for (const coreRel of UI_CORE_PARTS) {
+          files.push({
+            rel: coreRel,
+            fullPath: path.join(rootDir, ...coreRel.split('/')),
+            optional: true,
+          });
+        }
       }
     }
     _selfFilesDirCache.bundleFiles = files;
