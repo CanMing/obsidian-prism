@@ -236,6 +236,7 @@ export class UpdateService {
     getConfig = null,
     proxyOptions = null,
     targetDir = '',
+    installerQuickFailMs,
   } = {}) {
     this.fetchFn =
       typeof fetchFn === 'function'
@@ -254,7 +255,7 @@ export class UpdateService {
     this.targetDir = typeof targetDir === 'string' && targetDir.trim() ? targetDir.trim() : '';
     const rawFailedCd = Number(failedAutoTagCooldownMs);
     this.failedAutoTagCooldownMs = Number.isFinite(rawFailedCd) && rawFailedCd >= 0 ? rawFailedCd : 30 * 60 * 1000;
-    this.installerQuickFailMs = arguments[0]?.installerQuickFailMs;
+    this.installerQuickFailMs = installerQuickFailMs;
 
     this._lastCheckAt = 0;
     this._lastManualCheckAt = 0;
