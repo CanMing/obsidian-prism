@@ -1312,3 +1312,109 @@ test('Issue #593: upstream-client & host-bridge defer effortMemoryMap config per
 
   env.bus.dispose(env.doc, env.win);
 });
+
+test('Blind-review [P1-10] & [P2-4]: live __agPrism effortMemoryMap overrides baked opts.effortMemoryMap (including late mount) and native panel close cross-flushes hostBridge pending effort', () => {
+  const env = createV238Env();
+  const neonLow = { label: 'Gemini 4 Neon (Low)', value: 1530, modelId: 'gemini-4-neon-low' };
+  const neonMed = { label: 'Gemini 4 Neon (Medium)', value: 1531, modelId: 'gemini-4-neon-medium' };
+  const neonHigh = { label: 'Gemini 4 Neon (High)', value: 1532, modelId: 'gemini-4-neon-high' };
+  const neonXHigh = { label: 'Gemini 4 Neon (Extra High)', value: 1535, modelId: 'gemini-4-neon-xhigh' };
+  const neonUltra = { label: 'Gemini 4 Neon (Ultra)', value: 1536, modelId: 'gemini-4-neon-ultra' };
+  const effortIndex = new Map([
+    ['gemini-4-neon', new Map([['low', neonLow], ['medium', neonMed], ['high', neonHigh], ['xhigh', neonXHigh], ['ultra', neonUltra]])],
+  ]);
+  const ctxVal = {
+    effortIndex,
+    modelOptions: [neonLow, neonMed, neonHigh, neonXHigh, neonUltra],
+    selectedModel: neonHigh,
+    groups: [],
+  };
+  const trig = env.makeEl('button', { attrs: { 'data-testid': 'model-selector-trigger' } });
+  trig['__reactFiber$1'] = { memoizedProps: { value: ctxVal }, return: null };
+  env.body.appendChild(trig);
+
+  // 1) Live __agPrism cfg.effortMemoryMap MUST beat stale/empty baked opts.effortMemoryMap:{}
+  const liveCfg = { effortMemoryMap: { 'Gemini 4 Neon': 'xhigh' } };
+  const savedPatches = [];
+  env.win.__agPrism = {
+    getState: () => ({ cfg: liveCfg }),
+    saveSettingsBatch(patch) {
+      savedPatches.push(patch);
+      if (patch?.effortMemoryMap) liveCfg.effortMemoryMap = patch.effortMemoryMap;
+    },
+  };
+  const obs1 = upstreamLib.installEffortMemoryGuard({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+    effortMemoryMap: {},
+  });
+  assert.equal(obs1.getMemory().models['Gemini 4 Neon'], 'xhigh', 'Live runtime effortMemoryMap must take precedence over empty baked {}');
+  obs1.stop();
+
+  // 2) Late-mounted __agPrism: baked {} at init must NOT lock out _lateC when __agPrism mounts later
+  env.win.localStorage.removeItem('ag.prism.effortMemory.v1');
+  delete env.win.__agPrism;
+  const obsLate = upstreamLib.installEffortMemoryGuard({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+    effortMemoryMap: {},
+  });
+  env.win.__agPrism = {
+    getState: () => ({ cfg: { effortMemoryMap: { 'Gemini 4 Carbon': 'ultra' } } }),
+    saveSettingsBatch(patch) { savedPatches.push(patch); },
+  };
+  obsLate.rescan();
+  assert.equal(obsLate.getMemory().models['Gemini 4 Carbon'], 'ultra', 'Late-mounted live __agPrism effortMemoryMap must merge even when baked opts had {}');
+  obsLate.stop();
+
+  // 3) Fallback to explicit opts.effortMemoryMap when live runtime is absent
+  env.win.localStorage.removeItem('ag.prism.effortMemory.v1');
+  delete env.win.__agPrism;
+  const obsFb = upstreamLib.installEffortMemoryGuard({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+    effortMemoryMap: { 'Gemini 4 Neon': 'medium' },
+  });
+  assert.equal(obsFb.getMemory().models['Gemini 4 Neon'], 'medium', 'Explicit opts.effortMemoryMap must remain fallback when live runtime is absent');
+  obsFb.stop();
+
+  // 4) [P2-4]: Closing native model-selector-panel cross-flushes pending hostBridge.writeSharedEffortMemory
+  env.win.localStorage.removeItem('ag.prism.effortMemory.v1');
+  const hbSaves = [];
+  const hbCfg = { effortMemoryMap: { 'Gemini 4 Carbon': 'medium', 'Gemini 4 Neon': 'high' } };
+  env.win.__agPrism = {
+    getState: () => ({ cfg: hbCfg }),
+    saveSettingsBatch(patch) {
+      hbSaves.push(patch);
+      if (patch?.effortMemoryMap) hbCfg.effortMemoryMap = patch.effortMemoryMap;
+    },
+  };
+  env.win.__agPeriodicHostBridge = hostBridge;
+
+  const portal = env.makeEl('div', { attrs: { id: ':rp24:', 'data-base-ui-portal': '' } });
+  const panel = env.makeEl('div', { attrs: { 'data-testid': 'model-selector-panel' } });
+  panel['__reactFiber$1'] = { memoizedProps: { value: ctxVal }, return: null };
+  panel.appendChild(env.makeEl('div'));
+  portal.appendChild(panel);
+  env.body.appendChild(portal);
+
+  const obsPanel = upstreamLib.installAntigravityObserver({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+    rememberEffort: true,
+    effortMemoryMap: {},
+  });
+  assert.equal(hostBridge.writeSharedEffortMemory(env.win, env.doc, 'Gemini 4 Carbon (High)', 'max', false), true);
+  assert.equal(hbSaves.length, 0, 'hostBridge write must defer while native model-selector-panel is open');
+
+  portal.remove();
+  obsPanel.rescan();
+  assert.equal(hbSaves.length, 1, 'Closing native model-selector-panel must cross-flush pending hostBridge effortMemoryMap');
+  assert.equal(hbSaves[0].effortMemoryMap['Gemini 4 Carbon'], 'max');
+  obsPanel.stop();
+  env.bus.dispose(env.doc, env.win);
+});

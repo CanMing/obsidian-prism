@@ -82,7 +82,10 @@ export function syncBundleForConfigRefresh(orch, preCfg, persistentSpecs, isEnab
   const useStatEpoch = typeof cdp?.beginStatEpoch === 'function' && typeof cdp?.endStatEpoch === 'function';
   if (useStatEpoch) cdp.beginStatEpoch();
   try {
-    orch.injectExpr = cacheOpts ? cdp.buildInjectExpression(currentCfg, cacheOpts) : cdp.buildInjectExpression(currentCfg);
+    const ch1Opts = isEffortMapOnly
+      ? (cacheOpts ? { ...cacheOpts, noDiskCache: true } : { deferCacheWrite: true, noDiskCache: true })
+      : cacheOpts;
+    orch.injectExpr = ch1Opts ? cdp.buildInjectExpression(currentCfg, ch1Opts) : cdp.buildInjectExpression(currentCfg);
     const m = typeof orch.injectExpr === 'string' ? orch.injectExpr.match(/"codeHash":"([^"]+)"/) : null;
     orch.codeHash = m ? m[1] : '';
     if (cacheOpts && !isEffortMapOnly) builtAny = true;

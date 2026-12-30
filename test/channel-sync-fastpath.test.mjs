@@ -567,4 +567,50 @@ test('Issue #593: syncBundleForConfigRefresh refreshes injectExpr in memory but 
   const r3 = syncBundleForConfigRefresh(orch, cfg, PERSISTENT_SPECS, () => false);
   assert.equal(r3.fastPath, true);
   assert.equal(flushCalls, 2, 'Mixed change including another key must still call scheduleBundleCacheFlush');
+
+  // 4) [P2-4]: effortMemoryMap-only refresh passes noDiskCache:true so real cdp._pendingDiskCachePersist is never dirtied
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-p2-4-effmap-'));
+  const cachePath = path.join(tmpDir, '.bundle-cache');
+  try {
+    let realCfg = { ...cdp.DEFAULT_CONFIG, effortMemoryMap: { 'Gemini 4 Neon': 'high' } };
+    const initialExpr = cdp.buildInjectExpression(realCfg, { cachePath, deferCacheWrite: false });
+    assert.ok(fs.existsSync(path.join(cachePath, 'ch1.json')), 'Initial warm build must create ch1.json');
+    cdp.flushPendingBundleCache();
+    const writesBefore = cdp.getBundleCacheStats().diskWrites;
+    const ch1Before = fs.readFileSync(path.join(cachePath, 'ch1.json'), 'utf8');
+
+    const realOrch = {
+      _cdpFileSig: 'sig-real-p24',
+      _lastBroadcastCfg: { ...realCfg, effortMemoryMap: { ...realCfg.effortMemoryMap } },
+      injectExpr: initialExpr,
+      codeHash: 'init',
+      readCdpFileSig: () => 'sig-real-p24',
+      getChannelCacheOpts: () => ({ cachePath, deferCacheWrite: true }),
+      scheduleBundleCacheFlush: () => { throw new Error('effortMemoryMap-only must not schedule flush'); },
+      isRunning: () => true,
+      isChannelEnabled: () => false,
+      getChannelExpr: () => 'CACHED',
+      setChannelExpr: () => {},
+      buildChannelExpr: () => 'REBUILT',
+      getCdp: () => ({
+        ...cdp,
+        readConfig: () => ({ ...realCfg, effortMemoryMap: { ...realCfg.effortMemoryMap } }),
+      }),
+    };
+    realCfg = { ...realCfg, effortMemoryMap: { 'Gemini 4 Neon': 'xhigh' } };
+    const r4 = syncBundleForConfigRefresh(realOrch, realCfg, PERSISTENT_SPECS, () => false);
+    assert.equal(r4.fastPath, true);
+    assert.ok(realOrch.injectExpr.includes('"Gemini 4 Neon":"xhigh"'), 'In-memory injectExpr must include updated effortMemoryMap');
+
+    // Even if another unrelated caller subsequently flushes pending bundle cache, ch1.json must NOT be rewritten
+    const flushed = cdp.flushPendingBundleCache();
+    assert.equal(flushed, false, 'effortMemoryMap-only refresh must leave _pendingDiskCachePersist clean (not dirty)');
+    assert.equal(cdp.getBundleCacheStats().diskWrites, writesBefore, 'diskWrites must not increase after effortMemoryMap-only refresh');
+    assert.equal(fs.readFileSync(path.join(cachePath, 'ch1.json'), 'utf8'), ch1Before, 'ch1.json bytes on disk must remain untouched');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

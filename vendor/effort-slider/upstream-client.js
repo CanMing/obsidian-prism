@@ -1508,9 +1508,14 @@ return { stop: () => { obs?.disconnect(); obs = null; detach(); }, rescan: scan,
 var EFFORT_MEMORY_KEY = "ag.prism.effortMemory.v1", _EFF_V = Object.create(null), _EFF_CFG_RE = /^(?:low|medium|high|xhigh|ultra|max)$/, _BAD_EFF_KEY = /^(?:__proto__|constructor|prototype)$/, _CTRL_EFF_RE = /[\x00-\x1f\x7f]/, _EFF_CFG_CAP = 32;
 AG_EFFORT_ORDER.forEach((k) => { _EFF_V[k] = 1; });
 function _okEffKey(k) { return Boolean(k && k.length <= 120 && !_BAD_EFF_KEY.test(k) && !_CTRL_EFF_RE.test(k)); }
-function _readCfgEffMem(w, explicitMap) {
-if (explicitMap && typeof explicitMap === "object" && !Array.isArray(explicitMap)) return explicitMap;
+function _readLiveCfgEffMem(w) {
 try { var c = (w?.__agPrism || w?.__agClaudeStyle)?.getState?.()?.cfg?.effortMemoryMap; if (c && typeof c === "object" && !Array.isArray(c)) return c; } catch {}
+return null;
+}
+function _readCfgEffMem(w, explicitMap) {
+var live = _readLiveCfgEffMem(w);
+if (live) return live;
+if (explicitMap && typeof explicitMap === "object" && !Array.isArray(explicitMap)) return explicitMap;
 return null;
 }
 function _toFlatEffMem(m1, m2) {
@@ -1609,10 +1614,19 @@ if (!memOnly) installStyles(doc);
 var rememberEffort = memOnly ? true : opts.rememberEffort !== false;
 var _loadedMem = rememberEffort ? _loadEffMem(win, opts.effortMemoryMap) : { models: new Map(), orch: new Map() };
 var _effMap = _loadedMem.models, _orchEffMap = _loadedMem.orch, _lastHostEff = new Map();
-var _cfgMemRef = { j: JSON.stringify(_toFlatEffMem(_effMap, _orchEffMap)), h: Boolean(_readCfgEffMem(win, opts.effortMemoryMap)), p: false };
+var _cfgMemRef = { j: JSON.stringify(_toFlatEffMem(_effMap, _orchEffMap)), h: Boolean(_readLiveCfgEffMem(win)), p: false };
 var _curEffMap = () => (rememberEffort ? _effMap : null);
 var _isPanelOpen = () => Boolean(findAntigravityPanel(doc) || doc?.documentElement?.getAttribute?.("data-ag-pp-open") === "1");
-var _flushEffMem = () => { if (_cfgMemRef.p) _flushCfgEffMem(win, _effMap, _orchEffMap, _cfgMemRef); };
+var _flushEffMem = () => {
+var hbFlushed = false;
+try { hbFlushed = Boolean((win?.__agPeriodicHostBridge || globalThis?.__agPeriodicHostBridge)?.flushPendingEffortMemory?.(win, doc)); } catch {}
+if (hbFlushed) {
+var synced = _loadEffMem(win);
+synced.models.forEach((v, k) => _effMap.set(k, v));
+synced.orch.forEach((v, k) => _orchEffMap.set(k, v));
+}
+if (_cfgMemRef.p) _flushCfgEffMem(win, _effMap, _orchEffMap, _cfgMemRef);
+};
 var _recEff = (m, b, e) => { if (!rememberEffort || !b || !e || !_EFF_V[e] || m.get(b) === e) return; m.delete(b); m.set(b, e); _saveEffMem(win, _effMap, _orchEffMap, _cfgMemRef, _isPanelOpen()); };
 var _syncHostEff = (isO, b, e, m) => {
 if (!rememberEffort || !b || !e || !_EFF_V[e]) return;
@@ -2166,7 +2180,7 @@ _withMut(() => { var liveCtx = getLiveContext(); if (liveCtx) _syncAgDom(liveCtx
 function scan() {
 if (_intMutDepth > 0) return;
 if (rememberEffort && !_cfgMemRef.h) {
-var _lateC = _readCfgEffMem(win, opts.effortMemoryMap);
+var _lateC = _readLiveCfgEffMem(win);
 if (_lateC) {
 var _lateLd = _loadEffMem(null, _lateC);
 _lateLd.models.forEach((v, k) => { if (!_effMap.has(k)) _effMap.set(k, v); });
