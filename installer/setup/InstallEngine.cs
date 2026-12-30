@@ -31,7 +31,7 @@ namespace AgyClaudeStyle.Installer
         private static void BackupUserConfigBeforeUninstall(string installDir, string pluginDir)
         {
             string hostCfgDir = CdpHelper.ResolveHostGeminiConfigDir(pluginDir);
-            if (string.IsNullOrEmpty(hostCfgDir) || IsReparsePoint(hostCfgDir)) return;
+            if (string.IsNullOrEmpty(hostCfgDir) || CdpHelper.IsUnsafeDirectoryChain(hostCfgDir)) return;
 
             string installCfg = !string.IsNullOrEmpty(installDir) ? Path.Combine(installDir, "config.json") : null;
             string pluginCfg = !string.IsNullOrEmpty(pluginDir) ? Path.Combine(pluginDir, "config.json") : null;
@@ -55,13 +55,21 @@ namespace AgyClaudeStyle.Installer
             try
             {
                 Directory.CreateDirectory(hostCfgDir);
-                if (IsReparsePoint(hostCfgDir)) return;
+                if (CdpHelper.IsUnsafeDirectoryChain(hostCfgDir)) return;
                 string backupPath = Path.Combine(hostCfgDir, "obsidian-prism-config.backup.json");
                 if (IsReparsePoint(backupPath)) return;
-                string tmpPath = backupPath + ".tmp." + Process.GetCurrentProcess().Id;
-                File.Copy(chosen, tmpPath, true);
-                if (File.Exists(backupPath)) File.Delete(backupPath);
-                File.Move(tmpPath, backupPath);
+                string tmpPath = backupPath + ".tmp." + Process.GetCurrentProcess().Id + "." + Guid.NewGuid().ToString("N");
+                if (IsReparsePoint(tmpPath)) return;
+                try
+                {
+                    File.Copy(chosen, tmpPath, true);
+                    CdpHelper.AtomicReplaceFile(tmpPath, backupPath);
+                }
+                finally
+                {
+                    try { if (File.Exists(tmpPath) && !IsReparsePoint(tmpPath)) File.Delete(tmpPath); }
+                    catch (Exception cleanupEx) { DiagnosticLog.SwallowExpected("install.backup-config-tmp-cleanup", cleanupEx); }
+                }
             }
             catch (Exception ex)
             {
@@ -79,7 +87,7 @@ namespace AgyClaudeStyle.Installer
                 return false;
             }
             string hostCfgDir = CdpHelper.ResolveHostGeminiConfigDir(pluginDir);
-            if (string.IsNullOrEmpty(hostCfgDir) || IsReparsePoint(hostCfgDir)) return false;
+            if (string.IsNullOrEmpty(hostCfgDir) || CdpHelper.IsUnsafeDirectoryChain(hostCfgDir)) return false;
             string backupPath = Path.Combine(hostCfgDir, "obsidian-prism-config.backup.json");
             if (!IsValidConfigJsonFile(backupPath) || string.IsNullOrEmpty(installCfg)) return false;
             try

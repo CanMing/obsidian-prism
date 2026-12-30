@@ -123,7 +123,7 @@ namespace AgyClaudeStyle.Installer
                 try { AssertNoReparsePointChain(dir, stopRoot); SafeDeleteDirectory(dir); }
                 catch (Exception ex) { DiagnosticLog.SwallowExpected("uninstall.purge-dir", ex); }
             };
-            if (!string.IsNullOrEmpty(hostCfgDir) && Directory.Exists(hostCfgDir) && !IsReparsePoint(hostCfgDir))
+            if (!string.IsNullOrEmpty(hostCfgDir) && Directory.Exists(hostCfgDir) && !CdpHelper.IsUnsafeDirectoryChain(hostCfgDir))
             {
                 // SSOT: GeneratedSsot.PurgeDataFiles (generated from src/platform/install-manifest.cjs; includes obsidian-prism-thought.json, obsidian-prism-storage-guard-state.json, obsidian-prism-drafts.json, obsidian-prism-mascot-bond.json)
                 foreach (string f in GeneratedSsot.PurgeDataFiles) SafeDeleteFileNoReparsePoint(Path.Combine(hostCfgDir, f));
@@ -131,13 +131,18 @@ namespace AgyClaudeStyle.Installer
 
                 string sidecarPluginDir = !string.IsNullOrEmpty(geminiRoot) ? Path.Combine(geminiRoot, "antigravity", "sidecar_data", "obsidian-prism") : null;
                 string envTel = Environment.GetEnvironmentVariable("AG_PRISM_TELEMETRY_DIR");
-                string telemetryDir = null;
+                string telemetryDir = null, telStopRoot = geminiRoot;
                 if (!string.IsNullOrEmpty(envTel) && !string.IsNullOrEmpty(envTel.Trim()))
                 {
-                    if (IsAllowedTelemetryOverrideDir(envTel, geminiRoot)) telemetryDir = NormalizeDirPath(envTel.Trim());
+                    string matchedTelRoot;
+                    if (IsAllowedTelemetryOverrideDir(envTel, geminiRoot, out matchedTelRoot))
+                    {
+                        telemetryDir = NormalizeDirPath(envTel.Trim());
+                        telStopRoot = matchedTelRoot;
+                    }
                 }
                 else if (!string.IsNullOrEmpty(sidecarPluginDir)) telemetryDir = Path.Combine(sidecarPluginDir, "telemetry");
-                delProtectedDir(telemetryDir, geminiRoot);
+                delProtectedDir(telemetryDir, telStopRoot);
 
                 string envAddons = Environment.GetEnvironmentVariable("AG_PRISM_ADDONS_DIR");
                 string addonsDir = null, addonsStopRoot = geminiRoot;
@@ -380,7 +385,11 @@ namespace AgyClaudeStyle.Installer
             if (!string.IsNullOrEmpty(pluginDir) && Directory.Exists(pluginDir))
             {
                 report(80, InstallerI18n.TrFormat("正在清理本地插件目录: {0}", "Removing local plugin directory: {0}", pluginDir));
-                try { InstallManifestHelper.UninstallDirPreservingUserAssets(pluginDir, opts.PurgeData, IsReparsePoint, SafeDeleteDirectory); }
+                try
+                {
+                    AssertNoReparsePointChain(pluginDir, ResolveInstallChainStopRoot(pluginDir));
+                    InstallManifestHelper.UninstallDirPreservingUserAssets(pluginDir, opts.PurgeData, IsReparsePoint, SafeDeleteDirectory);
+                }
                 catch (Exception ex) { DiagnosticLog.SwallowExpected("uninstall.remove-plugin-dir", ex); }
             }
 
@@ -394,7 +403,11 @@ namespace AgyClaudeStyle.Installer
             {
                 if (!runningInsideInstallDir)
                 {
-                    try { SafeDeleteDirectory(installDir); }
+                    try
+                    {
+                        AssertNoReparsePointChain(installDir, ResolveInstallChainStopRoot(installDir));
+                        SafeDeleteDirectory(installDir);
+                    }
                     catch (Exception ex) { DiagnosticLog.SwallowExpected("uninstall.remove-install-dir", ex); }
                 }
                 else
@@ -407,6 +420,7 @@ namespace AgyClaudeStyle.Installer
                             installDir
                         ));
                     }
+                    AssertNoReparsePointChain(installDir, ResolveInstallChainStopRoot(installDir));
                     CleanInstallDirKeepingSelfExe(installDir, Path.GetFullPath(selfExe));
                     result.SelfDeleteScheduled = true;
                 }

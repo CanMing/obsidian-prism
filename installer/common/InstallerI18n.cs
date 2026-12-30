@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace AgyClaudeStyle
 {
@@ -135,11 +136,69 @@ namespace AgyClaudeStyle
         private static int _writeIndex = 0;
         private static int _count = 0;
 
+        private static readonly Regex UrlUserInfoRegex = new Regex(
+            @"(https?|wss?|plugin)://[^\s/@""'<>]+:[^\s/@""'<>]+@",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled
+        );
+
+        private static readonly Regex SensitiveQueryParamRegex = new Regex(
+            @"([?&](?:token|access_token|refresh_token|id_token|auth|authorization|signature|sig|key|api_key|apikey|secret|password|passwd|pwd|csrf|session|cookie|_workstationAccessToken|_cloudshellAccessToken)=)[^&\s#""'<>]+",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled
+        );
+
+        private static readonly Regex SensitiveUrlFragmentRegex = new Regex(
+            @"((?:https?|wss?|plugin)://[^\s#""'<>]+)#[^\s""'<>]+",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled
+        );
+
+        private static readonly Regex BearerTokenRegex = new Regex(
+            @"\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled
+        );
+
+        private static readonly Regex ApiKeyRegex = new Regex(
+            @"\bsk-[A-Za-z0-9_-]{12,}",
+            RegexOptions.Compiled
+        );
+
+        private static string RedactHomePrefix(string text, string homeRaw)
+        {
+            if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(homeRaw)) return text;
+            string norm = homeRaw.Trim().TrimEnd('\\', '/');
+            if (norm.Length < 3) return text;
+            string backslashForm = norm.Replace('/', '\\');
+            string doubleBackslashForm = backslashForm.Replace("\\", "\\\\");
+            string slashForm = backslashForm.Replace('\\', '/');
+            string s = Regex.Replace(text, Regex.Escape(doubleBackslashForm), "<USER_HOME>", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, Regex.Escape(backslashForm), "<USER_HOME>", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, Regex.Escape(slashForm), "<USER_HOME>", RegexOptions.IgnoreCase);
+            return s;
+        }
+
+        public static string SanitizeDiagnosticText(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "";
+            string s = raw.Replace("\r\n", " ")
+                .Replace("\r", " ")
+                .Replace("\n", " ")
+                .Replace("\u2028", " ")
+                .Replace("\u2029", " ");
+            try { s = RedactHomePrefix(s, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)); } catch { }
+            try { s = RedactHomePrefix(s, Environment.GetEnvironmentVariable("USERPROFILE")); } catch { }
+            s = SensitiveUrlFragmentRegex.Replace(s, "$1#<REDACTED>");
+            s = UrlUserInfoRegex.Replace(s, "$1://<REDACTED>@");
+            s = SensitiveQueryParamRegex.Replace(s, "$1<REDACTED>");
+            s = BearerTokenRegex.Replace(s, "$1<REDACTED>");
+            s = ApiKeyRegex.Replace(s, "<REDACTED>");
+            return s;
+        }
+
         public static void SwallowExpected(string tag, Exception ex)
         {
-            string safeTag = string.IsNullOrEmpty(tag) ? "diag" : tag;
+            string safeTag = SanitizeDiagnosticText(string.IsNullOrEmpty(tag) ? "diag" : tag).Trim();
+            if (string.IsNullOrEmpty(safeTag)) safeTag = "diag";
             string exSummary = ex != null
-                ? (ex.GetType().Name + ": " + (ex.Message ?? ""))
+                ? (ex.GetType().Name + ": " + SanitizeDiagnosticText(ex.Message ?? ""))
                 : "none";
             string line = "[" + DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture) + "] " + safeTag + ": " + exSummary;
             lock (_lock)

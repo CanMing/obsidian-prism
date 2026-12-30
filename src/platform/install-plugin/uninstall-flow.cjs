@@ -150,6 +150,7 @@ function purgeHostAndSidecarData({ hostConfigDir, opts, purgedPaths }) {
     try {
       const pluginDataDir = path.dirname(telemetryDir);
       const sidecarDataDir = path.dirname(pluginDataDir);
+      assertNoSymbolicLinkInChain(telemetryDir, null, "telemetry directory");
       assertNotSymbolicLink(sidecarDataDir, "sidecar_data directory");
       assertNotSymbolicLink(pluginDataDir, "sidecar_data/obsidian-prism directory");
       const telStat = assertNotSymbolicLink(telemetryDir, "telemetry directory");

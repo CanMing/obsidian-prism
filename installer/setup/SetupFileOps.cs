@@ -190,19 +190,38 @@ namespace AgyClaudeStyle.Installer
             return false;
         }
 
-        private static bool IsAllowedTelemetryOverrideDir(string candidate, string geminiRoot)
+        private static bool IsAllowedTelemetryOverrideDir(string candidate, string geminiRoot, out string matchedRoot)
         {
+            matchedRoot = null;
             if (string.IsNullOrEmpty(candidate) || string.IsNullOrEmpty(candidate.Trim())) return false;
             string norm;
             try { norm = NormalizeDirPath(candidate.Trim()); }
             catch { return false; }
             if (IsDangerousRootPath(norm)) return false;
 
+            string[] segs = norm.Split(new char[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+            bool owned = false;
+            for (int i = 0; i < segs.Length; i++)
+            {
+                if (string.Equals(segs[i], "conversations_archive", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(segs[i], "prism-knowledge-space", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(segs[i], "antigravity-spark", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                if (string.Equals(segs[i], "telemetry", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(segs[i], "obsidian-prism", StringComparison.OrdinalIgnoreCase))
+                {
+                    owned = true;
+                }
+            }
+            if (!owned) return false;
+
             List<string> allowedRoots = new List<string>();
             Action<string> addBase = (b) =>
             {
                 if (string.IsNullOrEmpty(b)) return;
-                try { allowedRoots.Add(NormalizeDirPath(b).TrimEnd('\\', '/') + Path.DirectorySeparatorChar); } catch { }
+                try { allowedRoots.Add(NormalizeDirPath(b)); } catch { }
             };
             if (!string.IsNullOrEmpty(geminiRoot)) addBase(geminiRoot);
             string userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -210,23 +229,13 @@ namespace AgyClaudeStyle.Installer
             if (!string.IsNullOrEmpty(userHome)) addBase(Path.Combine(userHome, ".gemini"));
             addBase(Path.GetTempPath());
 
-            bool underAllowed = false;
             for (int i = 0; i < allowedRoots.Count; i++)
             {
-                if (norm.StartsWith(allowedRoots[i], StringComparison.OrdinalIgnoreCase))
+                string root = allowedRoots[i];
+                string prefix = root.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                if (norm.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 {
-                    underAllowed = true;
-                    break;
-                }
-            }
-            if (!underAllowed) return false;
-
-            string[] segs = norm.Split(new char[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
-            for (int i = 0; i < segs.Length; i++)
-            {
-                if (string.Equals(segs[i], "telemetry", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(segs[i], "obsidian-prism", StringComparison.OrdinalIgnoreCase))
-                {
+                    matchedRoot = root;
                     return true;
                 }
             }

@@ -1155,3 +1155,174 @@ test(
   }
 );
 
+test(
+  'P0-3 regression (Windows C#): IsUnsafeDirectoryChain walks non-.gemini ancestors, PurgeUserPluginData/RunUninstall/Backup block ancestor junctions & backup writes atomically',
+  { skip: process.platform !== 'win32' ? 'Windows-only NTFS ancestor-chain probe' : false },
+  () => {
+    const csc = findCsc();
+    assert.ok(csc, 'Expected .NET Framework csc.exe on Windows');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-p0-3-chain-'));
+    const cleanupJunctions = [];
+    try {
+      const victimDir = path.join(tmpDir, 'victim');
+      const victimTelemetry = path.join(victimDir, 'obsidian-prism', 'telemetry');
+      const victimPlugin = path.join(victimDir, 'nested', 'obsidian-prism-plugin');
+      const victimInstall = path.join(victimDir, 'nested', 'obsidian-prism-install');
+      const victimHostCfg = path.join(victimDir, 'host-cfg');
+      for (const d of [victimTelemetry, victimPlugin, victimInstall, victimHostCfg]) {
+        fs.mkdirSync(d, { recursive: true });
+      }
+      const victimTelFile = path.join(victimTelemetry, 'keep-tel.json');
+      const victimPlugFile = path.join(victimPlugin, 'keep-plug.txt');
+      const victimInstFile = path.join(victimInstall, 'keep-inst.txt');
+      fs.writeFileSync(victimTelFile, 'KEEP_TEL', 'utf8');
+      fs.writeFileSync(victimPlugFile, 'KEEP_PLUG', 'utf8');
+      fs.writeFileSync(victimInstFile, 'KEEP_INST', 'utf8');
+
+      const evilAncestor = path.join(tmpDir, 'evil-ancestor');
+      execFileSync('cmd.exe', ['/c', 'mklink', '/J', evilAncestor, victimDir], { stdio: 'ignore' });
+      cleanupJunctions.push(evilAncestor);
+
+      const safeRoot = path.join(tmpDir, 'safe-root');
+      const safeGeminiCfg = path.join(safeRoot, '.gemini', 'config');
+      const safePluginDir = path.join(safeGeminiCfg, 'plugins', 'obsidian-prism');
+      const safeInstallDir = path.join(safeRoot, 'install-dir');
+      for (const d of [safePluginDir, safeInstallDir]) fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(safeInstallDir, 'config.json'), '{"palette":"warm"}', 'utf8');
+
+      const probeCs = path.join(tmpDir, 'P03ChainProbe.cs');
+      const probeExe = path.join(tmpDir, 'P03ChainProbe.exe');
+      fs.writeFileSync(
+        probeCs,
+        [
+          'using System;',
+          'using System.Collections.Generic;',
+          'using System.IO;',
+          'using System.Reflection;',
+          'using AgyClaudeStyle;',
+          'using AgyClaudeStyle.Installer;',
+          'class P03ChainProbe {',
+          '  static void Main(string[] args) {',
+          '    string evilNonGeminiSub = args[0];',
+          '    string safeSub = args[1];',
+          '    string evilTelDir = args[2];',
+          '    string evilPlugDir = args[3];',
+          '    string evilInstDir = args[4];',
+          '    string evilHostCfgDir = args[5];',
+          '    string safeInstallDir = args[6];',
+          '    string safePluginDir = args[7];',
+          '    string safeHostCfgDir = args[8];',
+          '',
+          '    bool nonGeminiChainUnsafe = CdpHelper.IsUnsafeDirectoryChain(evilNonGeminiSub);',
+          '    bool safeChainUnsafe = CdpHelper.IsUnsafeDirectoryChain(safeSub);',
+          '',
+          '    // Test PurgeUserPluginData rejects AG_PRISM_TELEMETRY_DIR traversing evil ancestor junction under TEMP',
+          '    Environment.SetEnvironmentVariable("AG_PRISM_GEMINI_CONFIG_DIR", safeHostCfgDir);',
+          '    Environment.SetEnvironmentVariable("AG_PRISM_TELEMETRY_DIR", evilTelDir);',
+          '    var purgeMi = typeof(InstallerCore).GetMethod("PurgeUserPluginData", BindingFlags.Static | BindingFlags.NonPublic);',
+          '    purgeMi.Invoke(null, new object[] { safePluginDir });',
+          '',
+          '    // Test BackupUserConfigBeforeUninstall refuses evil ancestor hostCfgDir, and succeeds atomically on safe hostCfgDir',
+          '    var backupMi = typeof(InstallerCore).GetMethod("BackupUserConfigBeforeUninstall", BindingFlags.Static | BindingFlags.NonPublic);',
+          '    Environment.SetEnvironmentVariable("AG_PRISM_GEMINI_CONFIG_DIR", evilHostCfgDir);',
+          '    backupMi.Invoke(null, new object[] { safeInstallDir, safePluginDir });',
+          '    bool wroteToEvilHostCfg = File.Exists(Path.Combine(evilHostCfgDir, "obsidian-prism-config.backup.json"));',
+          '',
+          '    Environment.SetEnvironmentVariable("AG_PRISM_GEMINI_CONFIG_DIR", safeHostCfgDir);',
+          '    backupMi.Invoke(null, new object[] { safeInstallDir, safePluginDir });',
+          '    bool wroteToSafeHostCfg = File.Exists(Path.Combine(safeHostCfgDir, "obsidian-prism-config.backup.json"));',
+          '    int tmpLeftovers = Directory.GetFiles(safeHostCfgDir, "obsidian-prism-config.backup.json.tmp.*").Length;',
+          '',
+          '    // Test RunUninstall refuses deleting pluginDir and installDir traversing evil ancestor junction',
+          '    Environment.SetEnvironmentVariable("AG_PRISM_TELEMETRY_DIR", null);',
+          '    var opts = new InstallerOptions();',
+          '    opts.InstallDir = evilInstDir;',
+          '    opts.PluginDir = evilPlugDir;',
+          '    opts.NoKillLegacy = true;',
+          '    opts.NoAutostart = true;',
+          '    opts.NoNativeDaemon = true;',
+          '    opts.NoRelaunchPrompt = true;',
+          '    opts.PurgeData = false;',
+          '    InstallerCore.RunUninstall(opts, null);',
+          '',
+          '    var res = new Dictionary<string, object>(StringComparer.Ordinal) {',
+          '      { "nonGeminiChainUnsafe", nonGeminiChainUnsafe },',
+          '      { "safeChainUnsafe", safeChainUnsafe },',
+          '      { "wroteToEvilHostCfg", wroteToEvilHostCfg },',
+          '      { "wroteToSafeHostCfg", wroteToSafeHostCfg },',
+          '      { "tmpLeftovers", tmpLeftovers }',
+          '    };',
+          '    Console.Write(MiniJson.Stringify(res, false));',
+          '  }',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+
+      execFileSync(
+        csc,
+        [
+          '/nologo',
+          '/utf8output',
+          '/codepage:65001',
+          '/warnaserror',
+          '/target:exe',
+          '/main:P03ChainProbe',
+          `/out:${probeExe}`,
+          '/r:System.dll',
+          '/r:System.Core.dll',
+          '/r:System.Drawing.dll',
+          '/r:System.IO.Compression.dll',
+          '/r:System.IO.Compression.FileSystem.dll',
+          '/r:System.Net.Http.dll',
+          '/r:System.Windows.Forms.dll',
+          ...listCommonCsFiles({ root: ROOT_DIR, includeInstallManifest: true }),
+          ...listSetupCsFiles({ root: ROOT_DIR }),
+          probeCs,
+        ],
+        { stdio: 'pipe' }
+      );
+
+      const probeEnv = {
+        ...process.env,
+        APPDATA: path.join(tmpDir, 'appdata'),
+        AG_PRISM_SHORTCUT_DIRS: path.join(tmpDir, 'shortcuts'),
+        PRISM_NO_RELAUNCH_PROMPT: '1',
+      };
+      delete probeEnv.AG_CDP_PORT;
+      const out = JSON.parse(
+        execFileSync(
+          probeExe,
+          [
+            path.join(evilAncestor, 'nested', 'obsidian-prism-plugin'),
+            safeInstallDir,
+            path.join(evilAncestor, 'obsidian-prism', 'telemetry'),
+            path.join(evilAncestor, 'nested', 'obsidian-prism-plugin'),
+            path.join(evilAncestor, 'nested', 'obsidian-prism-install'),
+            path.join(evilAncestor, 'host-cfg'),
+            safeInstallDir,
+            safePluginDir,
+            safeGeminiCfg,
+          ],
+          { encoding: 'utf8', env: probeEnv }
+        )
+      );
+
+      assert.equal(out.nonGeminiChainUnsafe, true, 'IsUnsafeDirectoryChain must walk ancestors even on non-.gemini paths');
+      assert.equal(out.safeChainUnsafe, false, 'Normal non-.gemini directory under TEMP must be accepted');
+      assert.equal(out.wroteToEvilHostCfg, false, 'BackupUserConfigBeforeUninstall must refuse ancestor junction hostCfgDir');
+      assert.equal(out.wroteToSafeHostCfg, true, 'BackupUserConfigBeforeUninstall must atomically write backup on safe dir');
+      assert.equal(out.tmpLeftovers, 0, 'Atomic backup must leave zero .tmp.* leftovers');
+      assert.equal(fs.readFileSync(victimTelFile, 'utf8'), 'KEEP_TEL', 'PurgeUserPluginData must NOT delete AG_PRISM_TELEMETRY_DIR behind ancestor junction');
+      assert.equal(fs.readFileSync(victimPlugFile, 'utf8'), 'KEEP_PLUG', 'RunUninstall must NOT delete pluginDir behind ancestor junction');
+      assert.equal(fs.readFileSync(victimInstFile, 'utf8'), 'KEEP_INST', 'RunUninstall must NOT delete installDir behind ancestor junction');
+    } finally {
+      for (const j of cleanupJunctions) {
+        try { execFileSync('cmd.exe', ['/c', 'rmdir', j], { stdio: 'ignore' }); } catch {}
+      }
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+);
+
+

@@ -528,22 +528,7 @@ namespace AgyClaudeStyle
                 }
                 if (string.IsNullOrEmpty(stopRoot))
                 {
-                    string scan = cur;
-                    for (int depth = 0; depth < 64 && !string.IsNullOrEmpty(scan); depth++)
-                    {
-                        if (string.Equals(Path.GetFileName(scan), ".gemini", StringComparison.OrdinalIgnoreCase))
-                        {
-                            stopRoot = scan;
-                            break;
-                        }
-                        string up = Path.GetDirectoryName(scan);
-                        if (string.IsNullOrEmpty(up) || string.Equals(up, scan, StringComparison.OrdinalIgnoreCase)) break;
-                        scan = NormalizeChainPath(up);
-                    }
-                }
-                if (string.IsNullOrEmpty(stopRoot))
-                {
-                    stopRoot = cur;
+                    stopRoot = ResolveInstallChainStopRoot(cur);
                 }
 
                 string walk = cur;

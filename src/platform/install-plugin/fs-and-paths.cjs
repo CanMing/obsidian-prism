@@ -184,7 +184,13 @@ function isAllowedTelemetryOverrideDir(candidatePath, hostConfigDir = null) {
 }
 
 function resolveTelemetryDir(hostConfigDir, explicitTelemetryDir = null) {
-  if (explicitTelemetryDir) return path.resolve(explicitTelemetryDir);
+  if (explicitTelemetryDir !== null && explicitTelemetryDir !== undefined) {
+    const explicitStr = typeof explicitTelemetryDir === "string" ? explicitTelemetryDir.trim() : "";
+    if (!explicitStr || !isAllowedTelemetryOverrideDir(explicitStr, hostConfigDir)) {
+      return null;
+    }
+    return path.resolve(explicitStr);
+  }
   if (process.env.AG_PRISM_TELEMETRY_DIR) {
     const envDir = process.env.AG_PRISM_TELEMETRY_DIR.trim();
     if (!envDir || !isAllowedTelemetryOverrideDir(envDir, hostConfigDir)) {
@@ -287,6 +293,7 @@ function resolveSafeUsageCacheOverridePath(hostConfigDir, explicitPath = null) {
   if (!matchedRoot) return null;
   let cur = parentDir;
   const stopNorm = norm(matchedRoot);
+  let reachedStop = false;
   for (let depth = 0; depth < 64; depth++) {
     try {
       const st = fs.lstatSync(cur);
@@ -294,11 +301,15 @@ function resolveSafeUsageCacheOverridePath(hostConfigDir, explicitPath = null) {
     } catch (err) {
       if (err && err.code !== "ENOENT") return null;
     }
-    if (norm(cur) === stopNorm) break;
+    if (norm(cur) === stopNorm) {
+      reachedStop = true;
+      break;
+    }
     const up = path.dirname(cur);
     if (!up || up === cur) break;
     cur = up;
   }
+  if (!reachedStop) return null;
   return resolved;
 }
 

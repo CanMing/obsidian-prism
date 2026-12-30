@@ -1121,3 +1121,53 @@ test('purgeData removes all hostConfigDir & sidecar_data/obsidian-prism artifact
     fs.rmSync(rootTmp, { recursive: true, force: true });
   }
 });
+
+test('P0-3 regression (Node): resolveTelemetryDir validates explicit override, uninstallPlugin refuses telemetry ancestor symlink/junction, and usage cache depth > 64 fails closed', async () => {
+  const rootTmp = mkTempDir('prism-p0-3-node-');
+  const cleanupLinks = [];
+  try {
+    const geminiDir = path.join(rootTmp, '.gemini');
+    const hostConfigDir = path.join(geminiDir, 'config');
+    const targetDir = path.join(hostConfigDir, 'plugins', 'obsidian-prism');
+    const victimDir = path.join(rootTmp, 'victim');
+    const victimTel = path.join(victimDir, 'obsidian-prism', 'telemetry');
+    const evilLink = path.join(rootTmp, 'evil-ancestor');
+    for (const d of [hostConfigDir, targetDir, victimTel]) fs.mkdirSync(d, { recursive: true });
+    const victimKeep = path.join(victimTel, 'keep.json');
+    fs.writeFileSync(victimKeep, 'KEEP_VICTIM', 'utf8');
+
+    // 1) resolveTelemetryDir must validate explicitTelemetryDir against allowlist
+    const unallowlisted = path.join(rootTmp, 'random-user-workspace');
+    fs.mkdirSync(unallowlisted, { recursive: true });
+    assert.equal(installTool.resolveTelemetryDir(hostConfigDir, unallowlisted), null, 'Unallowlisted explicit telemetryDir must be rejected');
+    assert.equal(installTool.resolveTelemetryDir(hostConfigDir, '   '), null, 'Blank explicit telemetryDir must be rejected');
+    const validExplicitTel = path.join(rootTmp, 'obsidian-prism', 'telemetry');
+    assert.equal(installTool.resolveTelemetryDir(hostConfigDir, validExplicitTel), path.resolve(validExplicitTel));
+
+    // 2) Ancestor junction/symlink on telemetryDir must be refused by assertNoSymbolicLinkInChain during --purge-data
+    fs.symlinkSync(victimDir, evilLink, process.platform === 'win32' ? 'junction' : 'dir');
+    cleanupLinks.push(evilLink);
+    const linkedTel = path.join(evilLink, 'obsidian-prism', 'telemetry');
+    const un = await installTool.uninstallPlugin({
+      targetDir,
+      hostConfigDir,
+      telemetryDir: linkedTel,
+      noCdp: true,
+      syncShortcuts: false,
+      purgeData: true,
+    });
+    assert.equal(un.ok, true);
+    assert.equal(fs.readFileSync(victimKeep, 'utf8'), 'KEEP_VICTIM', 'Victim telemetry behind ancestor symlink/junction must never be purged');
+
+    // 3) resolveSafeUsageCacheOverridePath must fail closed if depth exceeds 64 without reaching stopRoot
+    const { resolveSafeUsageCacheOverridePath } = require(path.join(ROOT, 'src', 'platform', 'install-plugin', 'fs-and-paths.cjs'));
+    const deepSegments = Array.from({ length: 70 }, (_, i) => `d${i}`);
+    const deepOverride = path.join(rootTmp, ...deepSegments, 'obsidian-prism-usage-rollup-cache.json');
+    assert.equal(resolveSafeUsageCacheOverridePath(hostConfigDir, deepOverride), null, 'Depth > 64 without reaching stopRoot must fail closed');
+  } finally {
+    for (const lnk of cleanupLinks) {
+      try { fs.rmSync(lnk, { recursive: true, force: true }); } catch {}
+    }
+    fs.rmSync(rootTmp, { recursive: true, force: true });
+  }
+});

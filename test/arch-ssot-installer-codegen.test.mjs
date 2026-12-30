@@ -483,6 +483,70 @@ test('Windows DiagnosticLog.SwallowExpected records bounded ring entries, stays 
     });
     assert.equal(debugRun.status, 0, debugRun.stderr);
     assert.match(debugRun.stderr, /\[obsidian-prism\]\[diag\].*config\.read:/);
+
+    // P1-7 regression: redact UserProfile (\, /, \\, case-insensitive), URL credentials/query/fragment, Bearer/sk- tokens, and flatten CR/LF
+    const redactCs = path.join(tmp, 'DiagRedactProbe.cs');
+    const redactExe = path.join(tmp, 'DiagRedactProbe.exe');
+    fs.writeFileSync(
+      redactCs,
+      [
+        'using System;',
+        'using AgyClaudeStyle;',
+        'class DiagRedactProbe {',
+        '  static int Main() {',
+        '    DiagnosticLog.Clear();',
+        '    string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);',
+        '    string homeSlash = home.Replace("\\\\", "/");',
+        '    string homeDouble = home.Replace("\\\\", "\\\\\\\\");',
+        '    string rawMsg = "Paths " + home.ToLowerInvariant() + "\\\\secret\\\\a.json " + homeSlash + "/b.json " + homeDouble + "\\\\\\\\c.json " +',
+        '      "url=https://alice:topsecret@example.com/cb?token=tok123&sig=sig456#t=boot789 " +',
+        '      "auth=Bearer secretBearer9999 key=sk-proj-secret1234567890\\r\\nFORGED_LINE";',
+        '    DiagnosticLog.SwallowExpected("red\\r\\ntag", new InvalidOperationException(rawMsg));',
+        '    var entries = DiagnosticLog.GetRecentEntries();',
+        '    Console.WriteLine("ENTRY=" + entries[0]);',
+        '    Console.WriteLine("HAS_NEWLINE=" + (entries[0].Contains("\\n") || entries[0].Contains("\\r")));',
+        '    return 0;',
+        '  }',
+        '}',
+      ].join('\n'),
+      'utf8'
+    );
+    execFileSync(
+      csc,
+      [
+        '/nologo',
+        '/utf8output',
+        '/codepage:65001',
+        '/warnaserror',
+        '/target:exe',
+        `/out:${redactExe}`,
+        '/r:System.dll',
+        '/r:System.Core.dll',
+        '/r:System.Net.Http.dll',
+        ...listCommonCsFiles({ root: ROOT }),
+        redactCs,
+      ],
+      { stdio: 'pipe' }
+    );
+    const redactRun = spawnSync(redactExe, [], {
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, PRISM_DEBUG_INSTALLER: '1' },
+    });
+    assert.equal(redactRun.status, 0, redactRun.stderr);
+    const combined = `${redactRun.stdout}\n${redactRun.stderr}`;
+    const realHome = os.homedir();
+    assert.equal(combined.toLowerCase().includes(realHome.toLowerCase()), false, 'DiagnosticLog must redact UserProfile in all path encodings');
+    assert.equal(combined.includes(realHome.replace(/\\/g, '/')), false, 'DiagnosticLog must redact forward-slash UserProfile');
+    assert.equal(combined.includes(realHome.replace(/\\/g, '\\\\')), false, 'DiagnosticLog must redact JSON-escaped UserProfile');
+    for (const secret of ['topsecret', 'tok123', 'sig456', 'boot789', 'secretBearer9999', 'sk-proj-secret1234567890']) {
+      assert.equal(combined.includes(secret), false, `DiagnosticLog must redact secret: ${secret}`);
+    }
+    assert.match(redactRun.stdout, /ENTRY=.*<USER_HOME>\\secret\\a\.json <USER_HOME>\/b\.json <USER_HOME>\\\\c\.json/);
+    assert.match(redactRun.stdout, /https:\/\/<REDACTED>@example\.com\/cb\?token=<REDACTED>&sig=<REDACTED>#<REDACTED>/);
+    assert.match(redactRun.stdout, /Bearer <REDACTED>/);
+    assert.match(redactRun.stdout, /HAS_NEWLINE=False/);
+    assert.equal(redactRun.stderr.trim().split(/\r?\n/).length, 1, 'PRISM_DEBUG_INSTALLER stderr output must be single-line');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
