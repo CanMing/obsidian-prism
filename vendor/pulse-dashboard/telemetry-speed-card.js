@@ -599,7 +599,7 @@
   function mergeCarrySnap(snap, prevSnap, quotaContext, quotaBox, cid) {
     const sameContext = prevSnap?.quotaContext === quotaContext;
     const prevSpeed = sameContext && !snap.speed && prevSnap?.speed;
-    const keepSpeed = Boolean(prevSpeed && prevSpeed.conversationId && prevSpeed.conversationId === cid);
+    const keepSpeed = Boolean(prevSpeed && (prevSpeed.conversationId || null) === (cid || null));
     const keepConvs = Boolean(sameContext && !snap.conversations?.length && prevSnap?.conversations?.length);
     const merged = keepSpeed || keepConvs
       ? {

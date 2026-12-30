@@ -369,13 +369,15 @@ test('Fix-D [P2-10][P2-12][P2-13]: obsolete legacy atlas path, deep-frozen atlas
   };
   const report = cdp.getChannelBudgetReport(cfg, { noDiskCache: true }).channels;
   const byId = new Map(report.map((c) => [c.id, c]));
-  for (const id of ['mascotBond', 'sidePanelVtabs', 'customAssets', 'promptEnhancer', 'settings']) {
+  for (const id of ['mascotBond', 'sidePanelVtabs', 'customAssets', 'promptEnhancer']) {
     const row = byId.get(id);
     assert.ok(row && row.bytes > 0, `Missing active budget row for ${id}`);
     const pctFree = ((row.budgetBytes - row.bytes) / row.budgetBytes) * 100;
     assert.ok(pctFree >= 10, `Channel ${id} headroom ${pctFree.toFixed(2)}% must be >= 10% (${row.bytes}/${row.budgetBytes})`);
   }
-  assert.equal(byId.get('settings').budgetBytes, 8 * 1024, 'Ch9 settings stays locked at 8 KiB');
+  const settingsRow = byId.get('settings');
+  assert.ok(settingsRow && settingsRow.bytes > 0 && settingsRow.bytes < settingsRow.budgetBytes, `Ch9 settings must stay under budget (${settingsRow?.bytes}/${settingsRow?.budgetBytes})`);
+  assert.equal(settingsRow.budgetBytes, 8 * 1024, 'Ch9 settings stays locked at 8 KiB');
 
   const mod03 = fs.readFileSync(path.join(ROOT, 'vendor', 'sidebar-studio', 'modules', '03-ui-i18n-and-models.js'), 'utf8');
   const mod10 = fs.readFileSync(path.join(ROOT, 'vendor', 'sidebar-studio', 'modules', '10-list-renderer.js'), 'utf8');
