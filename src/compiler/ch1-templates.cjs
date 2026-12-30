@@ -497,8 +497,9 @@ const w = (x, b, r) => { W['__agPrism' + x + 'Bridge'] = b; W['__agPrism' + x + 
         });
         j('Repo,Thought,Usage,Omni', (x) => T(() => W['__agPrism' + x + 'Bridge']?.dispose?.()));
         T(() => W.__agHostBridge?.dispose?.());
+        T(() => W.__agPrismHostThemeBridge?.dispose?.());
         [I, L, ...j('st,settings-v101,studio-v101,omni,inline-diff,periodic-stub,periodic-picker', (x) => 'ag-prism-' + x + '-css')].forEach((i) => T(() => g(i)?.remove()));
-        [...j('CssMgr,StGuard,PeriodicStub,PeriodicStubFactory,Thought,ThoughtSettingsUi,InlineDiff,InlineDiffFactory,InlineDiffResolve,Omni,ContextMenu,SidebarParts', (x) => '__agPrism' + x), ...j('PeriodicPendingOpen,PeriodicFullLoaded,PeriodicStubHash,Prism,ClaudeStyle,B91,HostBridge,PrismStoreRef,PrismBootCfg,DualMascotRigParts', (x) => '__ag' + x), ...j(',Factory,Ui,Host', (x) => '__agPrismProjectPartitions' + x)].forEach((k) => { delete W[k]; delete G[k]; });
+        [...j('CssMgr,StGuard,PeriodicStub,PeriodicStubFactory,Thought,ThoughtSettingsUi,InlineDiff,InlineDiffFactory,InlineDiffResolve,Omni,ContextMenu,SidebarParts,HostThemeBridge', (x) => '__agPrism' + x), ...j('PeriodicPendingOpen,PeriodicFullLoaded,PeriodicStubHash,Prism,ClaudeStyle,B91,HostBridge,PrismStoreRef,PrismBootCfg,DualMascotRigParts', (x) => '__ag' + x), ...j(',Factory,Ui,Host', (x) => '__agPrismProjectPartitions' + x)].forEach((k) => { delete W[k]; delete G[k]; });
       };
       const r = () => String(D.readyState || '');
       const h = () => T(() => {

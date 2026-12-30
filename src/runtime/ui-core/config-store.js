@@ -413,14 +413,22 @@ const getThoughtTranslateMode = () => cfg.thoughtTranslate || 'off';
 const getAccentTone = () => cfg.accentTone || 'follow';
 const getCornerStyle = () => cfg.cornerStyle || 'balanced';
 const getAmbientFloat = () => Number(cfg[K_AI] || '100') / 100;
+const hostThBr = () => wMod('__agPrismHostThemeBridge');
 const thOv = () => cfg.themeOverride || 'auto';
 const isDarkTheme = () => {
+  const htb = hostThBr();
+  if (htb?.isAvailable?.(D, W)) {
+    const resolved = htb.getResolvedDark?.(D, W);
+    if (typeof resolved === 'boolean') return resolved;
+  }
   const ov = thOv();
   if (ov !== 'auto') return ov === 'dark';
+  const hasC = (el, s) => !!el && spB(s).some((c) => clHas(el, c));
+  if (hasC(D.body, 'theme-light|light-theme|light')) return false;
+  if (hasC(D.body, 'theme-dark|dark-theme|dark')) return true;
+  if (hasC(de(), 'theme-light|light-theme|light')) return false;
+  if (hasC(de(), 'theme-dark|dark-theme|dark')) return true;
   const es = [D.body, de()];
-  const hasC = (s) => es.some((e) => spB(s).some((c) => clHas(e, c)));
-  if (hasC('theme-light|light-theme|light')) return false;
-  if (hasC('theme-dark|dark-theme|dark')) return true;
   const ss = es.map((e) => csOf(e));
   const cs = es
     .map((e, i) => lcw(e?.style?.colorScheme || gp(e, 'color-scheme') || ss[i]?.getPropertyValue?.('color-scheme')))
@@ -485,7 +493,7 @@ void [pWR, onWRes, syncDock, sendWire, emitWire, applyLocalPatch, persistAndAppl
 void [saveSettingsBatch, saveSettingsBatchWithAck, natT, natV, N_EN, trS, readNatI18n, getLang, uiText];
 void [isZh, getEffPal, getLightPreset, getBaseMotLvl, getMotLvl, curPm, effPm, syncEffBlurCss];
 void [getTargetFps, getMinFrameGapMs, telCfg, aoMode, onOffMode, vmOf, tvOf, ltOf, getTelemetryMode];
-void [getThoughtTranslateMode, getAccentTone, getCornerStyle, getAmbientFloat, thOv, isDarkTheme];
+void [getThoughtTranslateMode, getAccentTone, getCornerStyle, getAmbientFloat, hostThBr, thOv, isDarkTheme];
 void [resolveAuraSpectrumMode, _extT, isExtTheme, isMascotEnabled, isStudioHome, isCompOn];
 void [getPrismRimMode, isPrismRimOn, isCaretOn, _rmFn, _rmMql, motionReduced, isMotionStandardOrUltra];
 void [isMotionUltra, getThemeKey, (_v) => (cfg = _v), (_v) => (wSq = _v), (_v) => (natT = _v)];

@@ -108,12 +108,16 @@ const ATTR_OBSERVED_TIDS = new Set([
   ...OV_TIDS,
 ]);
 const ROOT_ATTR_FILTER = spB(
-  'class|dir|lang|hidden|aria-expanded|data-state|data-ag-queued-act|data-selected|data-cascade-id|data-ag-prism|data-ag-prism-lang-owned|data-ag-theme-id|data-ag-cs-theme|data-ag-cs-corners|data-ag-prism-host-i18n|data-ag-prism-mode|data-ag-pp-open|data-ag-prism-wallpaper|data-ag-wp-live|data-ag-prism-wallpaper-hole|data-ag-wp-tint|data-has-browser-hole|data-has-drawer-browser-hole'
+  'class|style|dir|lang|hidden|aria-expanded|data-state|data-ag-queued-act|data-selected|data-cascade-id|data-ag-prism|data-ag-prism-lang-owned|data-ag-theme-id|data-ag-cs-theme|data-ag-cs-corners|data-ag-prism-host-i18n|data-ag-prism-mode|data-ag-pp-open|data-ag-prism-wallpaper|data-ag-wp-live|data-ag-prism-wallpaper-hole|data-ag-wp-tint|data-has-browser-hole|data-has-drawer-browser-hole'
 );
 const isHoleA = (an) => an?.charCodeAt(0) === 100 && /^data-has-(?:drawer-)?browser-hole$/.test(an);
 const isSkipNode = (n, pS) => isThoughtIsolatedNode(n) || isOwnPluginNode(n, pS) || isHoverCardNode(n);
 const syncThAttr = () => {
-  if ((ga(de(), 'data-ag-cs-theme') === 'dark') !== isDarkTheme()) applyRootAttrs();
+  if ((ga(de(), 'data-ag-cs-theme') === 'dark') !== isDarkTheme()) {
+    applyRootAttrs();
+    return true;
+  }
+  return false;
 };
 const isTkOrQHit = (el) => {
   if (!isElementLike(el)) return false;
@@ -351,6 +355,10 @@ const handleRootAttrMutation = (an, tgt, hit) => {
     invRim();
     hit('cr');
   }
+  if (an === 'style') {
+    if (syncThAttr()) hit('t');
+    return;
+  }
   if (an === 'class') syncThAttr();
   hit('t');
 };
@@ -375,6 +383,7 @@ const handleAttrMutation = (an, tgt, hit, out) => {
     else if (an === 'style') maybeBumpAuxResize();
     return;
   }
+  if (an === 'style') return;
   if (an === A_QA) {
     if (!isThoughtIsolatedNode(tgt) && !isHoverCardNode(tgt)) hit('c');
     return;

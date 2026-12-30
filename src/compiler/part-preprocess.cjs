@@ -49,6 +49,7 @@ function getCh1CssFiles(rootDir) {
 
 const RUNTIME_PARTS = [
   'src/runtime/dom-bus.js',
+  'src/runtime/host-theme-bridge.js',
   'src/runtime/reduced-motion-guard.js',
   'src/runtime/markdown-single-tilde-guard.js',
   'src/runtime/font-customizer.js',

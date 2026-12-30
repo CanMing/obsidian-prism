@@ -57,6 +57,7 @@ ${Object.values(channelTeardowns.CHANNEL_TEARDOWN_MAP).map((expr) => `  try { ${
     try { window[b]?.dispose?.(); } catch {}
   }
   try { (window.__agHostBridge || globalThis.__agHostBridge)?.dispose?.(); } catch {}
+  try { (window.__agPrismHostThemeBridge || globalThis.__agPrismHostThemeBridge)?.dispose?.(); } catch {}
   delete globalThis.__agCsUiMain;
   for (const k of [
     '__agPrism', '__agPrismBootCore', '__agClaudeStyle', '__agCsI18n', '__agSP', '__agM', '__agCsLocales',
@@ -69,7 +70,7 @@ ${Object.values(channelTeardowns.CHANNEL_TEARDOWN_MAP).map((expr) => `  try { ${
     '__agMotionEngine', '__agAnimatedIcons', '__agCsRippleCore', '__agCsUsageCore', '__agCsI18nCore',
     '__agPrismDomBus', '__agPrismPerfCaps', '__agPrismReducedMotion', '__agPrismApplyIgnoreReducedMotion',
     '__agPrismReducedMotionGuard', '__agPrismBatteryPowerGuard', '__agPrismFontCustomizer', '__agPrismStrictInputFocus', '__agPrismThirdPartyGuard', '__agPrismCompatSeededDone', '__agPrismI18nExtBeta4', '__agPrismT2OwnIg',
-    '__agPrismSettingsExtBeta4', '__agPrismSettingsPanel', '__agSettingsReady', '__agOpenSettings', '__agToggleSettings', '__agPrismRippleWorker', '__agPrismThemeToggle', '__agPrismToggleTheme', '__agPrismHostLsBridge', '__agPrismAnnotationBasket', '__agHostBridge', '__agPrismStoreRef', '__agPrismSyncSnowEnh',
+    '__agPrismSettingsExtBeta4', '__agPrismSettingsPanel', '__agSettingsReady', '__agOpenSettings', '__agToggleSettings', '__agPrismRippleWorker', '__agPrismThemeToggle', '__agPrismToggleTheme', '__agPrismHostThemeBridge', '__agPrismHostLsBridge', '__agPrismAnnotationBasket', '__agHostBridge', '__agPrismStoreRef', '__agPrismSyncSnowEnh',
   ]) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}

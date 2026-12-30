@@ -57,9 +57,12 @@ const teardownCore = () => {
   prismRimCtl.cancelPendingRaf?.();
   safe(() => {
     storeUnsub?.();
+    hostThemeUnsub?.();
     rootObsHandle?.disconnect?.();
     motionBinding?.unbind?.();
   });
+  hostThemeUnsub = null;
+  hostThemeHealed = false;
   rstAx(true);
   syncCaretListeners(false);
   evOp(D, false, DOC_LISTENERS);
@@ -127,7 +130,9 @@ const destroyRuntime = () => {
   for (const m of [
     getDomBus(),
     getMascotHop(),
-    ...spB('FontCustomizer|ReducedMotionGuard|StrictInputFocus|BatteryPowerGuard').map((k) => wMod('__agPrism' + k)),
+    ...spB('FontCustomizer|ReducedMotionGuard|StrictInputFocus|BatteryPowerGuard|HostThemeBridge').map((k) =>
+      wMod('__agPrism' + k)
+    ),
   ])
     safe(() => m?.dispose?.(D, W));
   safe(() => {

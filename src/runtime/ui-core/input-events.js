@@ -447,14 +447,24 @@ const startLifecycle = () => {
   const obsOpts = getObsO(ROOT_ATTR_FILTER, 1);
   domBus?.attach?.(D, W);
   hostBr()?.attachDomBus?.(domBus);
+  initHostThemeSync();
   if (isFn(domBus?.subscribe)) {
     const subO = (pri, o) => ({ doc: D, win: W, priority: pri, ignoreEditor: true, observeOptions: o });
+    const rootSubOpts = getObsO(ROOT_ATTR_FILTER.filter((a) => a !== 'style'), 1);
     const unR = domBus.subscribe('ui-runtime-route', onRouteMutations, subO('normal', getObsO([K_CID], 1)));
-    const unM = domBus.subscribe('ui-runtime-root', onRootMutations, subO('low', obsOpts));
+    const unM = domBus.subscribe('ui-runtime-root', onRootMutations, subO('low', rootSubOpts));
+    const unS = domBus.subscribe('ui-runtime-root-style', onRootMutations, {
+      doc: D,
+      win: W,
+      priority: 'high',
+      observeBody: true,
+      observeOptions: { childList: false, subtree: false, attributes: true, attributeFilter: ['style', 'class'] },
+    });
     rootObsHandle = mainObserver = {
       disconnect: () => {
         unR();
         unM();
+        unS();
       },
       takeRecords: () => (isFn(domBus.discardMutations) ? domBus.discardMutations() : domBus.drainMutations?.()),
     };

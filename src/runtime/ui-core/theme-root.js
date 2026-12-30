@@ -126,6 +126,8 @@ let batteryPowerCtl = null;
 let batterySyncDepth = 0;
 let pollTimer = null;
 let activePollMs = 0;
+let hostThemeUnsub = null;
+let hostThemeHealed = false;
 const MOTION_OFF_STYLE_ID = 'ag-prism-motion-off-css';
 const CS_BASE_S =
   'style|theme|theme-override|palette|light-preset|motion|perf-mode|target-fps|telemetry|telemetry-quota|effort-slider|effort-memory|thought-translate|accent|corners|scroll-bottom|code-font|ligatures|ambient|dark-aura|dark-aura-style|home|composer|prism-rim|spinner-tone|tb-icon-blend|logo-ink|sidebar|sidebar-compact|sb-fold|lang|telemetry-metrics|telemetry-speed-card|telemetry-card-order|telemetry-vial-mode|telemetry-vial';
@@ -336,9 +338,83 @@ const refreshOpenUiForLanguage = () => {
 };
 
 const bindMot = () => safe(() => motionEngine?.bindMicroInteractions?.(W)) || null;
+const isWallpaperForcedDark = () => {
+  const h = de();
+  if (!h || thOv() !== 'dark') return false;
+  const wpLive = ga(h, 'data-ag-wp-live');
+  return ga(h, 'data-ag-prism-wallpaper') === 'on' || wpLive === '1' || wpLive === 'dark';
+};
+const unlockStickyThemeOverride = () => {
+  if (thOv() === 'auto') return false;
+  baseCfg.themeOverride = 'auto';
+  cfg.themeOverride = 'auto';
+  writeLsPatch({ themeOverride: 'auto' });
+  emitWire('themeOverride', 'auto');
+  return true;
+};
+const healLegacyHostTheme = () => {
+  const htb = hostThBr();
+  if (!htb) return false;
+  safe(() => htb.cleanHtmlLegacyClasses?.(D));
+  if (hostThemeHealed || !htb.isAvailable?.(D, W)) return false;
+  hostThemeHealed = true;
+  safe(() => htb.ensureAttached?.(D, W));
+  if (!isWallpaperForcedDark()) unlockStickyThemeOverride();
+  return true;
+};
+const onHostThemeBridgeChange = (info) => {
+  if (destroyed || !info) return;
+  const htb = hostThBr();
+  safe(() => htb?.cleanHtmlLegacyClasses?.(D));
+  const wantDark = typeof info.resolvedDark === 'boolean' ? info.resolvedDark : isDarkTheme();
+  const resolvedTheme = wantDark ? 'dark' : 'light';
+  if (info.source === 'plugin') {
+    if ((ga(de(), 'data-ag-cs-theme') === 'dark') !== wantDark) {
+      lastRootSig = '';
+      applyRootAttrs(true);
+    }
+    return;
+  }
+  unlockStickyThemeOverride();
+  lastRootSig = '';
+  applyRootAttrs(true);
+  syncDock();
+  safe(() => wp('VisualAccents')?.sync?.(cfg));
+  safe(() => wp('NativeSkin')?.sync?.(cfg));
+  for (const k of ['PeriodicPicker', 'PeriodicStub']) safe(() => wp(k)?.onHostTriggerChanged?.());
+  safe(() => notifyMascot('theme-change', { theme: resolvedTheme }));
+  if (typeof W.CustomEvent === 'function') {
+    safe(() =>
+      W.dispatchEvent?.(
+        new W.CustomEvent('ag-prism-theme-switch', {
+          detail: {
+            mode: info.mode || 'auto',
+            resolvedTheme,
+            themeOverride: 'auto',
+            effectiveTheme: resolvedTheme,
+            hostMode: info.mode || 'auto',
+            source: info.source || 'host',
+            unifiedHostTheme: true,
+            forceSlotSync: true,
+          },
+        })
+      )
+    );
+  }
+  qSync('t');
+};
+const initHostThemeSync = () => {
+  const htb = hostThBr();
+  if (!htb) return;
+  healLegacyHostTheme();
+  if (!hostThemeUnsub && isFn(htb.subscribe)) {
+    hostThemeUnsub = safe(() => htb.subscribe(onHostThemeBridgeChange, { doc: D, win: W })) || null;
+  }
+};
 function applyRootAttrs(forceAbsorbed) {
   const html = de();
   if (!html) return;
+  if (!hostThemeHealed) healLegacyHostTheme();
   const lang = getLang();
   const natL = readNatI18n();
   const mLv = getMotLvl();
@@ -443,7 +519,8 @@ function applyRootAttrs(forceAbsorbed) {
     tA(html, 'data-ag-native-i18n', !!natL, natL);
     if (D.body) {
       setAttrIfChanged(D.body, 'data-ag-cs-theme', thStr);
-      setAttrIfChanged(D.body, 'data-ag-cs-theme-override', themeOv);
+      if (extThNow) ra(D.body, 'data-ag-cs-theme-override');
+      else setAttrIfChanged(D.body, 'data-ag-cs-theme-override', themeOv);
     }
     for (const [k, v] of [
       ['', VERSION],
@@ -483,6 +560,7 @@ function applyRootAttrs(forceAbsorbed) {
           motionBinding = null;
           rmAll('.ag-cs-sidebar-glide-pill');
           raCs('sidebar-collapsed|theme-override', html);
+          if (D.body) raCs('theme-override', D.body);
           raAll('data-ag-cs-row-running');
           raAll('data-ag-cs-row-camp');
           scCtl.flushAllStreamArtifacts?.(true);
@@ -553,6 +631,7 @@ const cPoll = () => {
 };
 const checkThemeAndHomeHealth = () => {
   if (destroyed || D.hidden) return;
+  if (!hostThemeHealed) healLegacyHostTheme();
   if (getThemeKey() !== lastThemeKey || !ha(de(), 'data-ag-prism')) applyRootAttrs();
   else if (
     (W.electronNative?.customWindowControls === true || qsD(_ts('custom-window-controls'))) &&
@@ -577,6 +656,8 @@ const restartPollTimer = () => {
 void [motionBinding, flattenMainStyleSheet, lastThemeKey, lastAppliedLang, lastAppliedMotion];
 void [lastAppliedTelemetry, lastMetricsKey, lastAbsorbedSyncKey, lastCrystalPrismCore, lastRootSig];
 void [lastExtTheme, tbOvTm, strictFocusCtl, batteryPowerCtl, batterySyncDepth, pollTimer, activePollMs];
+void [hostThemeUnsub, hostThemeHealed, isWallpaperForcedDark, unlockStickyThemeOverride, healLegacyHostTheme];
+void [onHostThemeBridgeChange, initHostThemeSync];
 void [MOTION_OFF_STYLE_ID, CS_BASE_S, CS_BASE_K, syncOwnedStyle, syncMotionOffStyle];
 void [syncMotionSpringTokens, syncTitleBarOv, syncStrictInputFocus, isBatterySaverOn];
 void [isBatterySavingActive, onBatterySaverStateChange, syncBatteryPowerGuard, syncSnowEnh];
@@ -587,4 +668,4 @@ void [(_v) => (lastAppliedTelemetry = _v), (_v) => (lastMetricsKey = _v)];
 void [(_v) => (lastAbsorbedSyncKey = _v), (_v) => (lastCrystalPrismCore = _v), (_v) => (lastRootSig = _v)];
 void [(_v) => (lastExtTheme = _v), (_v) => (tbOvTm = _v), (_v) => (strictFocusCtl = _v)];
 void [(_v) => (batteryPowerCtl = _v), (_v) => (batterySyncDepth = _v), (_v) => (pollTimer = _v)];
-void [(_v) => (activePollMs = _v)];
+void [(_v) => (activePollMs = _v), (_v) => (hostThemeUnsub = _v), (_v) => (hostThemeHealed = _v)];
