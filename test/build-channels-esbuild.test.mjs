@@ -30,6 +30,9 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const { extractTaggedChannelHash } = require(path.join(ROOT, 'src', 'channels', 'channel-spec.cjs'));
 const { PACK_DEFLATE_B91_DEC } = require(path.join(ROOT, 'src', 'compiler', 'pack-deflate-b91.cjs'));
 const {
+  EXTRA_SOURCE_DIGEST_FILES,
+  computeChannelRuntimeSignature,
+  computeManifestSourceHash,
   loadVerifiedPrecompiledChannel,
   readPrecompiledManifest,
   verifyPrecompiledChannelSet,
@@ -386,9 +389,19 @@ test('build-channels.mjs preserves Law 1 zero-dependency native fallback (--no-e
     assert.equal(verifiedSet.verifiedCount, 33);
 
     const ch13Entry = manifestOnDisk.channels.find((c) => c.id === 'telemetry');
+    // Default Fail-Closed on non-static channel without expectedRuntimeSignature / expectedConfig
+    assert.equal(
+      loadVerifiedPrecompiledChannel('telemetry', {
+        precompiledDir: tmpDir,
+        expectedCodeHash: ch13Entry.codeHash,
+        expectedPluginVersion: cdp.PLUGIN_VERSION,
+      }).reason,
+      'non_static_requires_runtime_binding'
+    );
     const hit = loadVerifiedPrecompiledChannel('telemetry', {
       precompiledDir: tmpDir,
       expectedCodeHash: ch13Entry.codeHash,
+      expectedRuntimeSignature: ch13Entry.runtimeSignature,
       expectedPluginVersion: cdp.PLUGIN_VERSION,
     });
     assert.equal(hit.hit, true);
@@ -493,7 +506,24 @@ test('P1-6: detectForbiddenEvalConstructs uses js-tokenizer to catch eval/new Fu
   assert.equal(detectForbiddenEvalConstructs('const s = `prefix ${new Function("return 1")()} suffix`;').clean, false);
   assert.equal(detectForbiddenEvalConstructs('(0, eval)("1");').clean, false);
   assert.equal(detectForbiddenEvalConstructs('new globalThis.Function("return 1")();').clean, false);
-  assert.equal(detectForbiddenEvalConstructs('const ok = "eval(1)"; /* new Function(1) */ const re = /eval\\(/;').clean, true);
+  // R2-P1-6: bare Function(, bracket ["eval"]/['Function'], parenthesized (eval)( / (0, obj.eval)(, tagged templates
+  assert.equal(detectForbiddenEvalConstructs('Function("return 1")();').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('window.Function("return 1")();').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('Function`return 1`();').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('globalThis["eval"]("1");').clean, false);
+  assert.equal(detectForbiddenEvalConstructs("globalThis['eval']?.('1');").clean, false);
+  assert.equal(detectForbiddenEvalConstructs('globalThis["\\x65val"]("1");').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('new globalThis["Function"]("return 1");').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('globalThis[`Function`]("return 1")();').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('(eval)("1");').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('((eval))("1");').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('(0, window.eval)("1");').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('(0, globalThis["eval"])("1");').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('(Function)("return 1")();').clean, false);
+  assert.equal(
+    detectForbiddenEvalConstructs('const ok = "eval(1)"; const x = fn instanceof Function; const p = Function.prototype;').clean,
+    true
+  );
 
   // 2) Appending ;eval("x") to EVERY ONE of the 33 real channels must be caught (0/33 blind spots)
   const { channels } = await buildAllChannels({ rootDir: ROOT, useEsbuild: true, write: false, cold: false });
@@ -617,19 +647,64 @@ test('P1-4 & P2-8: manifest pins buildLocale/sourceHash/runtimeSignature, blocks
     assert.equal(hostI18nEntry.staticCompatible, false);
     assert.equal(wallpaperEntry.staticCompatible, true);
 
-    // 1) Empty codeHash fail-open is blocked on untagged ch1 unless sourceHash or sha256 is pinned
+    // 1) Empty codeHash fail-open is blocked on untagged ch1 unless sourceHash or sha256 AND runtime binding are pinned
     assert.equal(
       loadVerifiedPrecompiledChannel('ch1', { precompiledDir: tmpDir, expectedPluginVersion: cdp.PLUGIN_VERSION }).reason,
       'untagged_requires_source_or_sha256'
+    );
+    assert.equal(
+      loadVerifiedPrecompiledChannel('ch1', {
+        precompiledDir: tmpDir,
+        expectedPluginVersion: cdp.PLUGIN_VERSION,
+        expectedSourceHash: ch1Entry.sourceHash,
+      }).reason,
+      'non_static_requires_runtime_binding'
     );
     const ch1Pinned = loadVerifiedPrecompiledChannel('ch1', {
       precompiledDir: tmpDir,
       expectedPluginVersion: cdp.PLUGIN_VERSION,
       expectedSourceHash: ch1Entry.sourceHash,
+      expectedRuntimeSignature: ch1Entry.runtimeSignature,
     });
     assert.equal(ch1Pinned.hit, true);
 
-    // 2) runtimeSignature / expectedConfig / requireStaticCompatible boundaries reject mismatched configs
+    // 2) R2-P1-5: dynamic runtime channels (omni/sidebar/projectPartitions/themePack/customAssets) always fail closed
+    for (const dynId of ['omni', 'sidebar', 'projectPartitions', 'themePack', 'customAssets']) {
+      const dynEntry = manifest.channels.find((c) => c.id === dynId);
+      assert.ok(dynEntry, `Missing dynamic channel ${dynId}`);
+      assert.equal(
+        loadVerifiedPrecompiledChannel(dynId, {
+          precompiledDir: tmpDir,
+          expectedCodeHash: dynEntry.codeHash,
+          expectedRuntimeSignature: dynEntry.runtimeSignature,
+        }).reason,
+        'requires_dynamic_runtime_data',
+        `${dynId} must reject direct precompiled runtime consumption`
+      );
+    }
+
+    // R2-P1-5: themePack runtimeSignature binds actual baked sample-ext (not classic), and 7 channels + 5 extra files are covered
+    const themePackEntry = manifest.channels.find((c) => c.id === 'themePack');
+    const sampleSig = computeChannelRuntimeSignature({
+      id: 'themePack',
+      locale: 'zh-CN',
+      configKeys: themePackEntry.configKeys,
+      config: { ...cdp.DEFAULT_CONFIG, language: 'zh-CN', perfModeExplicit: true, themeId: 'sample-ext', omniModule: 'on', sidebarStudio: 'on', hostLocalization: 'on', thoughtTranslate: 'ai', periodicModelPicker: 'on', mascot: 'crab', homeLayout: 'studio', telemetryModule: 'auto', effortSliderModule: 'on', contextMenu: true, sidebarNavFold: true, projectPartitions: 'on', userBubbleStyle: 'prism', permissionIconTone: 'duotone', scrollBottomMotion: 'on', sidebarRestyle: true, sidePanelVerticalTabs: 'on', customCss: 'on', promptEnhancer: 'on', contextGuard: 'on', composerDrafts: 'on', hostPerf: 'on', codexFlow: 'on', sideStage: 'on', nativeSkin: 'on', convReorder: 'on', holidaySnow: 'on' },
+      staticCompatible: false,
+      requiresDynamicServerMeta: false,
+      requiresDynamicUserData: true,
+    });
+    assert.equal(themePackEntry.runtimeSignature, sampleSig, 'themePack runtimeSignature must match baked sample-ext config');
+    assert.ok(manifest.channels.find((c) => c.id === 'promptEnhancer').configKeys.includes('features'));
+    assert.ok(manifest.channels.find((c) => c.id === 'ch1').configKeys.includes('__pmAuto'));
+    assert.ok(manifest.channels.find((c) => c.id === 'effortSlider').configKeys.includes('effortMemoryMap'));
+    assert.ok(manifest.channels.find((c) => c.id === 'thought').configKeys.includes('translateTitles'));
+    assert.ok(manifest.channels.find((c) => c.id === 'contextMenu').configKeys.includes('codexFlow'));
+    for (const [cid, extras] of Object.entries(EXTRA_SOURCE_DIGEST_FILES)) {
+      for (const rel of extras) assert.equal(fs.existsSync(path.join(ROOT, ...rel.split('/'))), true, `Missing extra digest file ${rel} for ${cid}`);
+    }
+
+    // 3) runtimeSignature / expectedConfig / requireStaticCompatible boundaries reject mismatched configs
     assert.equal(
       loadVerifiedPrecompiledChannel('hostI18n', {
         precompiledDir: tmpDir,
@@ -660,7 +735,7 @@ test('P1-4 & P2-8: manifest pins buildLocale/sourceHash/runtimeSignature, blocks
       'locale_mismatch'
     );
 
-    // 3) Stripping entry.codeHash to '' on a tagged channel must fail closed
+    // 4) Stripping entry.codeHash to '' on a tagged channel must fail closed
     const manifestPath = path.join(tmpDir, 'manifest.json');
     const origManifestText = fs.readFileSync(manifestPath, 'utf8');
     const stripped = JSON.parse(origManifestText);
@@ -671,16 +746,23 @@ test('P1-4 & P2-8: manifest pins buildLocale/sourceHash/runtimeSignature, blocks
       'manifest_codehash_mismatch'
     );
 
-    // 4) channelCount mismatch must fail verifyPrecompiledChannelSet
+    // 5) Tampering top-level manifest.sourceHash must fail verifyPrecompiledChannelSet
+    const badTopHash = JSON.parse(origManifestText);
+    badTopHash.sourceHash = '0'.repeat(64);
+    fs.writeFileSync(manifestPath, JSON.stringify(badTopHash), 'utf8');
+    assert.equal(verifyPrecompiledChannelSet({ precompiledDir: tmpDir }).reason, 'manifest_sourcehash_mismatch');
+
+    // 6) channelCount mismatch must fail verifyPrecompiledChannelSet
     const badCount = JSON.parse(origManifestText);
     badCount.channelCount = 99;
     fs.writeFileSync(manifestPath, JSON.stringify(badCount), 'utf8');
     assert.equal(verifyPrecompiledChannelSet({ precompiledDir: tmpDir }).reason, 'channel_count_mismatch');
 
-    // 5) Duplicate channel id must fail verifyPrecompiledChannelSet & loadVerifiedPrecompiledChannel
+    // 7) Duplicate channel id must fail verifyPrecompiledChannelSet & loadVerifiedPrecompiledChannel
     const dupManifest = JSON.parse(origManifestText);
     dupManifest.channels.push({ ...wallpaperEntry });
     dupManifest.channelCount = dupManifest.channels.length;
+    dupManifest.sourceHash = computeManifestSourceHash(dupManifest.channels);
     fs.writeFileSync(manifestPath, JSON.stringify(dupManifest), 'utf8');
     const dupVerify = verifyPrecompiledChannelSet({ precompiledDir: tmpDir });
     assert.equal(dupVerify.ok, false);

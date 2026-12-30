@@ -21,16 +21,20 @@ const CH1_HARD_LIMIT = 512000;
 const SOFT_WARN_RATIO = 0.8;
 const DEFAULT_OUT_REL = 'dist/precompiled-channels';
 const DEFAULT_BUILD_LOCALE = 'zh-CN';
-const DYNAMIC_SERVER_META_CHANNELS = new Set(['omni', 'sidebar']);
-const DYNAMIC_USER_DATA_CHANNELS = new Set(['projectPartitions', 'themePack']);
 const SAMPLE_EXT_THEME_CSS = ':root{--ag-sample-theme:1;}';
 const ESBUILD_CSS_OPTS = { loader: 'css', minify: true, target: 'chrome120', legalComments: 'none', charset: 'utf8' };
 const ESBUILD_JS_OPTS = { loader: 'js', minify: true, target: 'chrome120', legalComments: 'none', charset: 'utf8' };
 
 const {
+  DYNAMIC_SERVER_META_CHANNELS,
+  DYNAMIC_USER_DATA_CHANNELS,
+  FULL_CONFIG_SIGNATURE_CHANNELS,
+  EXTRA_SIGNATURE_CONFIG_KEYS,
+  EXTRA_SOURCE_DIGEST_FILES,
   detectForbiddenEvalConstructs: detectForbiddenEvalConstructsImpl,
   computeCompilerSelfDigest,
   computeChannelSourceDigest,
+  computeManifestSourceHash,
   computeChannelRuntimeSignature,
 } = require(path.join(DEFAULT_ROOT_DIR, 'src', 'compiler', 'precompiled-channels.cjs'));
 
@@ -38,6 +42,7 @@ function buildAllEnabledConfig(cdp, locale = DEFAULT_BUILD_LOCALE) {
   return {
     ...cdp.DEFAULT_CONFIG,
     language: String(locale || DEFAULT_BUILD_LOCALE),
+    perfModeExplicit: true,
     themeId: 'classic',
     omniModule: 'on', sidebarStudio: 'on', hostLocalization: 'on', thoughtTranslate: 'ai',
     periodicModelPicker: 'on', mascot: 'crab', homeLayout: 'studio', telemetryModule: 'auto',
@@ -565,7 +570,9 @@ export async function buildAllChannels({
   const pluginVersion = String(cdp.PLUGIN_VERSION || '');
   const selfDigest = computeCompilerSelfDigest(rootDir);
   const ch1SourceHash = cdp.computeBundleSourceHash();
-  const allCh1ConfigKeys = Object.keys(allEnabledCfg).sort();
+  const allFullConfigKeys = Object.keys(allEnabledCfg).sort();
+  const sampleThemeCfg = buildSampleThemePackArgs(allEnabledCfg).cfg;
+  const ch1SigConfig = { ...allEnabledCfg, __pmAuto: 0 };
 
   const tTransform0 = performance.now();
   const compiled = await Promise.all(
@@ -583,20 +590,25 @@ export async function buildAllChannels({
       const softWarn = withinBudget && item.budgetBytes > 0 && bytes >= item.budgetBytes * SOFT_WARN_RATIO;
 
       const regCh = item.id === 'ch1' ? null : cdp.findChannel(item.id);
-      const configKeys = item.id === 'ch1' ? allCh1ConfigKeys : [...(regCh?.configKeys || [])];
+      const baseConfigKeys = FULL_CONFIG_SIGNATURE_CHANNELS.has(item.id)
+        ? allFullConfigKeys
+        : [...(regCh?.configKeys || [])];
+      const configKeys = [...new Set([...baseConfigKeys, ...(EXTRA_SIGNATURE_CONFIG_KEYS[item.id] || [])])].sort();
       const requiresDynamicServerMeta = DYNAMIC_SERVER_META_CHANNELS.has(item.id);
       const requiresDynamicUserData = DYNAMIC_USER_DATA_CHANNELS.has(item.id);
       const staticCompatible =
         item.id !== 'ch1' && configKeys.length === 0 && !requiresDynamicServerMeta && !requiresDynamicUserData;
+      const digestFiles = [...new Set([...(regCh?.files || []), ...(EXTRA_SOURCE_DIGEST_FILES[item.id] || [])])];
       const sourceHash =
         item.id === 'ch1'
           ? ch1SourceHash
-          : computeChannelSourceDigest(rootDir, pluginVersion, item.id, regCh?.files || [], selfDigest);
+          : computeChannelSourceDigest(rootDir, pluginVersion, item.id, digestFiles, selfDigest);
+      const sigConfig = item.id === 'themePack' ? sampleThemeCfg : item.id === 'ch1' ? ch1SigConfig : allEnabledCfg;
       const runtimeSignature = computeChannelRuntimeSignature({
         id: item.id,
         locale: buildLocale,
         configKeys,
-        config: allEnabledCfg,
+        config: sigConfig,
         staticCompatible,
         requiresDynamicServerMeta,
         requiresDynamicUserData,
@@ -636,10 +648,7 @@ export async function buildAllChannels({
   );
   const transformMs = performance.now() - tTransform0;
 
-  const manifestSourceHash = crypto
-    .createHash('sha256')
-    .update(compiled.map((c) => `${c.id}:${c.sourceHash}`).join('\n'), 'utf8')
-    .digest('hex');
+  const manifestSourceHash = computeManifestSourceHash(compiled);
 
   const totalLegacyBytes = compiled.reduce((s, c) => s + c.legacyBytes, 0);
   const totalBytes = compiled.reduce((s, c) => s + c.bytes, 0);

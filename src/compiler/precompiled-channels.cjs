@@ -9,11 +9,43 @@ const fs = require('fs');
 const path = require('path');
 const { extractTaggedChannelHash } = require('../channels/channel-spec.cjs');
 const { listSelfFingerprintFiles } = require('./bundle-source-stats.cjs');
+const { decodeSimpleJsString, decodeSimpleTemplateBody } = require('./js-serializer.cjs');
 const { tokenizeJs } = require('./js-tokenizer.cjs');
 
 const DEFAULT_PRECOMPILED_REL = path.join('dist', 'precompiled-channels');
 const SAFE_CHANNEL_FILE_RE = /^[A-Za-z0-9._-]+\.js$/;
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+
+const DYNAMIC_SERVER_META_CHANNELS = Object.freeze(new Set(['omni', 'sidebar']));
+const DYNAMIC_USER_DATA_CHANNELS = Object.freeze(new Set(['projectPartitions', 'themePack', 'customAssets']));
+const FULL_CONFIG_SIGNATURE_CHANNELS = Object.freeze(new Set(['ch1', 'inlineDiff', 'prismDock', 'themePack']));
+const EXTRA_SIGNATURE_CONFIG_KEYS = Object.freeze({
+  ch1: ['perfModeExplicit', 'perfModeAuto', '__pmAuto'],
+  thought: ['thoughtViewMode', 'translateTitles', 'translateToolSummaries', 'proxyMode', 'language', 'lang'],
+  contextMenu: ['codexFlow', 'lang'],
+  effortSlider: ['effortSlider', 'effortMemoryMap'],
+  promptEnhancer: ['features', 'lang'],
+  contextGuard: ['features', 'hiddenDockTabs', 'lang'],
+  periodicPicker: ['effortMemoryMap', 'lang'],
+  sidebar: ['lang'],
+  hostI18n: ['lang'],
+  swarmI18n: ['lang'],
+  settings: ['lang'],
+  homeStudio: ['lang'],
+  telemetry: ['lang'],
+  projectPartitions: ['lang'],
+  customAssets: ['lang'],
+  composerDrafts: ['lang'],
+  codexFlow: ['lang'],
+  sideStage: ['lang'],
+});
+const EXTRA_SOURCE_DIGEST_FILES = Object.freeze({
+  thought: ['vendor/thought-translator/thought-settings-i18n-ru.js'],
+  workbenchEnhancer: ['vendor/workbench/overlay-scrollbar-clip.js'],
+  hostI18n: ['vendor/host-i18n/zh-TW.json'],
+  swarmI18n: ['vendor/host-i18n/swarm-zh-TW.json'],
+  homeStudio: ['i18n-locales.js'],
+});
 
 function resolvePrecompiledDir(rootDir, overrideDir = null) {
   if (typeof overrideDir === 'string' && overrideDir.trim()) {
@@ -37,6 +69,111 @@ function readPrecompiledManifest(precompiledDir) {
   }
 }
 
+const NON_CALL_PAREN_PREV_KW = new Set([
+  'return', 'throw', 'case', 'delete', 'void', 'typeof', 'instanceof', 'in', 'of',
+  'new', 'yield', 'await', 'else', 'do', 'if', 'while', 'for', 'with',
+]);
+
+function decodeStaticPropertyKeyAt(sig, idx) {
+  const tk = sig[idx];
+  if (!tk || tk.type !== 'lit') return null;
+  if (tk.val[0] === "'" || tk.val[0] === '"') {
+    const val = decodeSimpleJsString(tk.val);
+    return val === null ? null : { value: val, endIdx: idx };
+  }
+  if (tk.val === '`') {
+    const bodyTk = sig[idx + 1];
+    if (bodyTk && bodyTk.type === 'lit' && bodyTk.val.endsWith('`') && !bodyTk.val.endsWith('${')) {
+      const val = decodeSimpleTemplateBody(bodyTk.val.slice(0, -1));
+      return val === null ? null : { value: val, endIdx: idx + 1 };
+    }
+  }
+  return null;
+}
+
+function isCallOrTaggedStart(sig, idx) {
+  const tk = sig[idx];
+  if (!tk) return false;
+  if (tk.type === 'punc' && tk.val === '(') return true;
+  if (tk.type === 'punc' && tk.val === '?.' && sig[idx + 1]?.type === 'punc' && sig[idx + 1]?.val === '(') return true;
+  if (tk.type === 'lit' && tk.val === '`') return true;
+  return false;
+}
+
+function findMatchingOpenParen(sig, closeIdx) {
+  let depth = 0;
+  for (let i = closeIdx; i >= 0; i -= 1) {
+    const tk = sig[i];
+    if (tk.type === 'punc' && tk.val === ')') depth += 1;
+    else if (tk.type === 'punc' && tk.val === '(') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function isGroupingParen(sig, openIdx) {
+  if (openIdx <= 0) return true;
+  const prev = sig[openIdx - 1];
+  if (!prev) return true;
+  if (prev.type === 'id') return NON_CALL_PAREN_PREV_KW.has(prev.val);
+  if (prev.type === 'punc') {
+    return prev.val !== ')' && prev.val !== ']';
+  }
+  // Literals ending in `${` open an interpolation expression, so `(` immediately after is grouping.
+  if (prev.type === 'lit') return prev.val.endsWith('${');
+  return true;
+}
+
+function isInvokedAfterExpr(sig, endIdx) {
+  let nextIdx = endIdx + 1;
+  if (isCallOrTaggedStart(sig, nextIdx)) return true;
+  while (sig[nextIdx]?.type === 'punc' && sig[nextIdx]?.val === ')') {
+    const openIdx = findMatchingOpenParen(sig, nextIdx);
+    if (openIdx < 0 || !isGroupingParen(sig, openIdx)) return false;
+    nextIdx += 1;
+    if (isCallOrTaggedStart(sig, nextIdx)) return true;
+  }
+  return false;
+}
+
+function hasPrecedingNewOperator(sig, memberStartIdx) {
+  let k = memberStartIdx - 1;
+  let depth = 0;
+  while (k >= 0) {
+    const tk = sig[k];
+    if (tk.type === 'punc' && (tk.val === ')' || tk.val === ']')) {
+      depth += 1;
+      k -= 1;
+      continue;
+    }
+    if (tk.type === 'punc' && (tk.val === '(' || tk.val === '[')) {
+      if (depth === 0) {
+        if (tk.val === '(' && isGroupingParen(sig, k)) {
+          k -= 1;
+          continue;
+        }
+        return false;
+      }
+      depth -= 1;
+      k -= 1;
+      continue;
+    }
+    if (depth > 0) {
+      k -= 1;
+      continue;
+    }
+    if (tk.type === 'id' && tk.val === 'new') return true;
+    if (tk.type === 'id' || (tk.type === 'punc' && (tk.val === '.' || tk.val === '?.'))) {
+      k -= 1;
+      continue;
+    }
+    return false;
+  }
+  return false;
+}
+
 function detectForbiddenEvalConstructs(jsCode) {
   const src = String(jsCode || '');
   const sig = tokenizeJs(src).filter((tk) => tk.type !== 'ws' && tk.type !== 'nl');
@@ -45,38 +182,43 @@ function detectForbiddenEvalConstructs(jsCode) {
 
   for (let i = 0; i < sig.length; i += 1) {
     const tk = sig[i];
+
+    // 1) Identifier `eval` invoked directly, optionally, via tagged template, or via grouping/comma parens
     if (tk.type === 'id' && tk.val === 'eval') {
-      const next = sig[i + 1];
-      if (
-        next &&
-        next.type === 'punc' &&
-        (next.val === '(' || (next.val === '?.' && sig[i + 2]?.type === 'punc' && sig[i + 2]?.val === '('))
-      ) {
-        hasEvalCall = true;
-      } else if (
-        sig[i - 1]?.type === 'punc' &&
-        sig[i - 1]?.val === ',' &&
-        next?.type === 'punc' &&
-        next?.val === ')' &&
-        sig[i + 2]?.type === 'punc' &&
-        sig[i + 2]?.val === '('
-      ) {
+      if (isInvokedAfterExpr(sig, i)) {
         hasEvalCall = true;
       }
-    } else if (tk.type === 'id' && tk.val === 'new') {
-      let j = i + 1;
-      while (
-        j + 1 < sig.length &&
-        sig[j].type === 'id' &&
-        sig[j + 1].type === 'punc' &&
-        (sig[j + 1].val === '.' || sig[j + 1].val === '?.')
-      ) {
-        j += 2;
-      }
-      if (sig[j]?.type === 'id' && sig[j]?.val === 'Function' && sig[j + 1]?.type === 'punc' && sig[j + 1]?.val === '(') {
+    }
+
+    // 2) Identifier `Function` invoked (with or without `new`, member chains, grouping parens, or tagged templates)
+    //    or constructed via `new ... Function`
+    if (tk.type === 'id' && tk.val === 'Function') {
+      if (isInvokedAfterExpr(sig, i) || hasPrecedingNewOperator(sig, i)) {
         hasNewFunction = true;
       }
     }
+
+    // 3) Bracket property access `['eval']` / `["eval"]` / ``[`eval`]`` / `['Function']` / `["Function"]` / ``[`Function`]``
+    if (tk.type === 'punc' && tk.val === '[') {
+      const decoded = decodeStaticPropertyKeyAt(sig, i + 1);
+      const closeBracketIdx = decoded ? decoded.endIdx + 1 : -1;
+      if (
+        decoded &&
+        sig[closeBracketIdx]?.type === 'punc' &&
+        sig[closeBracketIdx]?.val === ']'
+      ) {
+        if (decoded.value === 'eval') {
+          if (isInvokedAfterExpr(sig, closeBracketIdx) || hasPrecedingNewOperator(sig, i)) {
+            hasEvalCall = true;
+          }
+        } else if (decoded.value === 'Function') {
+          if (isInvokedAfterExpr(sig, closeBracketIdx) || hasPrecedingNewOperator(sig, i)) {
+            hasNewFunction = true;
+          }
+        }
+      }
+    }
+
     if (hasEvalCall && hasNewFunction) break;
   }
 
@@ -154,6 +296,18 @@ function computeChannelRuntimeSignature({
     .digest('hex');
 }
 
+function computeManifestSourceHash(channels) {
+  return crypto
+    .createHash('sha256')
+    .update(
+      (Array.isArray(channels) ? channels : [])
+        .map((c) => `${c && c.id ? String(c.id) : ''}:${String((c && c.sourceHash) || '').toLowerCase()}`)
+        .join('\n'),
+      'utf8'
+    )
+    .digest('hex');
+}
+
 function loadVerifiedPrecompiledChannel(
   channelId,
   {
@@ -167,6 +321,7 @@ function loadVerifiedPrecompiledChannel(
     expectedRuntimeSignature = '',
     expectedConfig = null,
     requireStaticCompatible = false,
+    _allowIntegrityOnly = false,
   } = {}
 ) {
   const id = String(channelId || '').trim();
@@ -239,14 +394,26 @@ function loadVerifiedPrecompiledChannel(
   if (requireStaticCompatible && !entryStatic) {
     return { hit: false, reason: 'channel_not_static_compatible' };
   }
+  const hasDynamicRuntimeData =
+    entry.requiresDynamicServerMeta === true ||
+    entry.requiresDynamicUserData === true ||
+    DYNAMIC_SERVER_META_CHANNELS.has(id) ||
+    DYNAMIC_USER_DATA_CHANNELS.has(id);
+  if (!_allowIntegrityOnly && hasDynamicRuntimeData) {
+    return { hit: false, reason: 'requires_dynamic_runtime_data' };
+  }
   const entryLocale = String(entry.buildLocale || manifest.buildLocale || '');
   if (expectedLocale && entryLocale !== String(expectedLocale)) {
     return { hit: false, reason: 'locale_mismatch' };
   }
+  const hasExpectedConfig = Boolean(expectedConfig && typeof expectedConfig === 'object' && !Array.isArray(expectedConfig));
+  if (!_allowIntegrityOnly && !entryStatic && !expectedRuntimeSignature && !hasExpectedConfig) {
+    return { hit: false, reason: 'non_static_requires_runtime_binding' };
+  }
   if (expectedRuntimeSignature && entryRuntimeSig !== String(expectedRuntimeSignature).toLowerCase()) {
     return { hit: false, reason: 'runtime_signature_mismatch' };
   }
-  if (expectedConfig && typeof expectedConfig === 'object' && !Array.isArray(expectedConfig) && !entryStatic) {
+  if (hasExpectedConfig && !entryStatic) {
     const computedSig = computeChannelRuntimeSignature({
       id,
       locale: expectedLocale || entryLocale,
@@ -308,6 +475,16 @@ function verifyPrecompiledChannelSet({
       failed: [],
     };
   }
+  const topSourceHash = String(manifest.sourceHash || '').toLowerCase();
+  if (!SHA256_HEX_RE.test(topSourceHash) || topSourceHash !== computeManifestSourceHash(manifest.channels)) {
+    return {
+      ok: false,
+      reason: 'manifest_sourcehash_mismatch',
+      verifiedCount: 0,
+      totalCount: manifest.channels.length,
+      failed: [],
+    };
+  }
 
   const failed = [];
   const seenIds = new Set();
@@ -330,6 +507,7 @@ function verifyPrecompiledChannelSet({
       expectedSourceHash: ch && typeof ch.sourceHash === 'string' ? ch.sourceHash : '',
       expectedSha256: ch && typeof ch.sha256 === 'string' ? ch.sha256 : '',
       expectedRuntimeSignature: ch && typeof ch.runtimeSignature === 'string' ? ch.runtimeSignature : '',
+      _allowIntegrityOnly: true,
     });
     if (res.hit) {
       verifiedCount += 1;
@@ -344,7 +522,7 @@ function verifyPrecompiledChannelSet({
     esbuildVersion: manifest.esbuildVersion || null,
     pluginVersion: String(manifest.pluginVersion || ''),
     buildLocale: String(manifest.buildLocale || ''),
-    sourceHash: String(manifest.sourceHash || ''),
+    sourceHash: topSourceHash,
     verifiedCount,
     totalCount: manifest.channels.length,
     failed,
@@ -353,11 +531,17 @@ function verifyPrecompiledChannelSet({
 
 module.exports = {
   DEFAULT_PRECOMPILED_REL,
+  DYNAMIC_SERVER_META_CHANNELS,
+  DYNAMIC_USER_DATA_CHANNELS,
+  FULL_CONFIG_SIGNATURE_CHANNELS,
+  EXTRA_SIGNATURE_CONFIG_KEYS,
+  EXTRA_SOURCE_DIGEST_FILES,
   resolvePrecompiledDir,
   readPrecompiledManifest,
   detectForbiddenEvalConstructs,
   computeCompilerSelfDigest,
   computeChannelSourceDigest,
+  computeManifestSourceHash,
   computeChannelRuntimeSignature,
   loadVerifiedPrecompiledChannel,
   verifyPrecompiledChannelSet,
