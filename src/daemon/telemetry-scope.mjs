@@ -524,6 +524,13 @@ export async function evalRendererRpcOnEntry(entry, method, body = {}, timeoutMs
         { expression, awaitPromise: true, returnByValue: true },
         timeoutMs
       );
+      if (evalRes?.exceptionDetails) {
+        const desc =
+          evalRes.exceptionDetails.exception?.description ||
+          evalRes.exceptionDetails.text ||
+          'Runtime.evaluate exception';
+        throw new Error(desc);
+      }
       return evalRes?.result?.value;
     }
     return entry.session.evaluate(expression, true, timeoutMs);

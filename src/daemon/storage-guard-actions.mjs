@@ -239,9 +239,13 @@ export async function checkActiveHostIdleState(upd, _testOverrides = null) {
   for (const entry of localEntries) {
     try {
       const val = await evalRendererRpcOnEntry(entry, 'CheckHostIdleState', {}, 4000, { useSend: true });
-      if (val && val.ok && val.data && val.data.idle === false) {
-        return val.data;
+      if (val && val.ok === true && val.data && typeof val.data.idle === 'boolean') {
+        if (val.data.idle === false) {
+          return val.data;
+        }
+        continue;
       }
+      return { idle: false, runningCount: 0, domBusy: false, reason: 'probe-unverified' };
     } catch {
       return { idle: false, runningCount: 0, domBusy: false, reason: 'probe-failed' };
     }
@@ -463,9 +467,10 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
     if (cachedHealth) return cachedHealth;
 
     if (action === 'prepare-restore') {
-      return runPrepareRestoreStep({
+      const stepRes = await runPrepareRestoreStep({
         upd, arch, action, archiveDir, rawInput, reqLang, labels, resolveValidatedArchiveBatch,
       });
+      return stepRes;
     }
 
     await syncCatalogIndexForStorageAction({
@@ -510,17 +515,19 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
       return runStorageDetailStep({ arch, base, scan, subagentHours, recentBatches, labels, reqLang });
     }
     if (action === 'prepare-archive') {
-      return runPrepareArchiveStep({
+      const stepRes = await runPrepareArchiveStep({
         upd, arch, action, base, scan, archiveDir, subagentHours, recentBatches, rawInput, reqLang, labels,
         _testOverrides, snapshotUsageBeforeArchive,
       });
+      return stepRes;
     }
     if (action === 'archive-and-restart') {
-      return runArchiveAndRestartStep({
+      const stepRes = await runArchiveAndRestartStep({
         upd, arch, action, base, scan, convDir, archiveDir, subagentHours, rawInput, reqLang, _testOverrides,
         checkActiveHostIdleState, snapshotUsageBeforeArchive, readStorageGuardState, getAutoArchiveOnExitSetting,
         resolveCdpQuitTarget, scheduleOfflineArchiveTaskAndAwaitClaim,
       });
+      return stepRes;
     }
     return recordStorageHealthCache(upd, { base, convDirMtimeMs, now });
   } catch (err) {
