@@ -14,6 +14,7 @@ import {
   resolveInlineDiffCandidatePath,
 } from '../src/daemon/inline-diff-filter.mjs';
 import { readSafeInlineDiff } from '../sidecars/daemon/main.mjs';
+import { readPeriodicSource } from './helpers/read-periodic-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -106,7 +107,7 @@ test('P0 Bug A: v2.35.2 running trigger with /btw or next-turn aria-label is NOT
   }
 
   // 4) HOLD_MAX_DRIFT_PX 放宽至 12px，减少高 DPI 触控板/鼠标 420ms 长按抖动误取消
-  const pickerSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-picker.js'), 'utf8');
+  const pickerSrc = readPeriodicSource('periodic-picker.js');
   assert.ok(/\bHOLD_MAX_DRIFT_PX\s*=\s*12\b/.test(pickerSrc), 'HOLD_MAX_DRIFT_PX must be tuned to 12');
 });
 

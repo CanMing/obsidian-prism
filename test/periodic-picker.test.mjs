@@ -10,6 +10,7 @@ import { buildPeriodic3dZip } from '../scripts/build-dlc-pack.mjs';
 import { importOfflineZip } from '../src/dlc/dlc-manager.mjs';
 import { readMascotRigSource } from './helpers/read-bundle-sources.mjs';
 import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
+import { loadPeriodicModule, readPeriodicSource } from './helpers/read-periodic-sources.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1031,7 +1032,7 @@ function createPeriodicSandbox({
 function loadPeriodicModuleInSandbox(env, fileName) {
   if (!env._loadedModules) env._loadedModules = new Set();
   if (!env._loadedModules.has(fileName)) {
-    const code = fs.readFileSync(path.join(PERIODIC_PICKER_DIR, fileName), 'utf8');
+    const code = readPeriodicSource(fileName);
     vm.runInContext(code, env.sandbox);
     env._loadedModules.add(fileName);
   }
@@ -1093,7 +1094,7 @@ test('periodic-picker config defaults, static main-bundle budget isolation (< 69
 });
 
 test('ELEMENTS_90 grid coordinates and strict Google element model matching/exclusion', () => {
-  const pickerApi = require(PERIODIC_PICKER_FILE);
+  const pickerApi = loadPeriodicModule('periodic-picker.js');
   const { ELEMENTS_90, matchGoogleElementModels, parseElementModelLabel } = pickerApi;
 
   assert.equal(ELEMENTS_90.length, 90);
@@ -1326,7 +1327,7 @@ test('Security static audit (8 vendor files: 0 innerHTML, 0 setPrefValue, 0 loca
 
   assert.deepEqual(cdp.PERIODIC_PICKER_MODULE_FILES, PERIODIC_MODULE_ORDER);
   for (const filePath of ALL_PERIODIC_FILES) {
-    const src = fs.readFileSync(filePath, 'utf8');
+    const src = filePath.startsWith(PERIODIC_PICKER_DIR) ? readPeriodicSource(filePath) : fs.readFileSync(filePath, 'utf8');
     const name = path.basename(filePath);
     assert.equal(src.includes('\r'), false, `${name} must use pure LF (\\n)`);
     assert.equal(src.charCodeAt(0) === 0xfeff, false, `${name} must have 0 BOM`);
@@ -1359,7 +1360,7 @@ test('Security static audit (8 vendor files: 0 innerHTML, 0 setPrefValue, 0 loca
   }
 
   // Also verify binary WebP RIFF chunks in OLED_WALLPAPERS & OLED_WALLPAPERS_LIGHT contain 0 C2PA / JUMB / XMP / EXIF metadata
-  const grainMod = require(GRAIN_ASSETS_FILE);
+  const grainMod = loadPeriodicModule('pbr-grain-assets.js');
   for (const [dictName, dict] of [
     ['OLED_WALLPAPERS', grainMod.OLED_WALLPAPERS],
     ['OLED_WALLPAPERS_LIGHT', grainMod.OLED_WALLPAPERS_LIGHT],
@@ -1489,7 +1490,7 @@ test('Security static audit (8 vendor files: 0 innerHTML, 0 setPrefValue, 0 loca
 });
 
 test('V3 3D Renderer (keyboard-3d-gl.js): headless/WebGL2 2048px Shadow FBO + 5 programs, raycast pick(), 0fps sleep, and 100% dispose()', () => {
-  const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+  const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
 
   // 1) Headless / no-WebGL sandbox fallback -> canvas2d mode
   {
@@ -1870,7 +1871,7 @@ test('V2 Host bottom trigger .ag-pp-mini-keycap badge sync preserves React HostT
 });
 
 test('V5 3D Renderer & pbr-grain-assets.js: 128x128 RG8 grain + 64x32 RGB8 metalEnv (6,144 B), 4 wallpapers/novelties, DESKMAT_TOPO, 5 textures + 1 Shadow FBO, and 90/90 pick()', () => {
-  const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+  const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
   const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
   const grainAssetsApi = loadGrainAssetsInSandbox(env);
   const oledScreenApi = loadOledScreenInSandbox(env);
@@ -2066,7 +2067,7 @@ test('V5 3D Renderer & pbr-grain-assets.js: 128x128 RG8 grain + 64x32 RGB8 metal
 });
 
 test('V5 Near-field local sensing (setPointerClient): >300px stays 0fps idle, <80px responds in <16ms, inside=false smoothly settles to 0fps', () => {
-  const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+  const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
   const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
   loadGrainAssetsInSandbox(env);
   loadOledScreenInSandbox(env);
@@ -2386,7 +2387,7 @@ test('V6 Dual-mode wallpapers (8 clean WebP data URIs) & oled-cyber-screen.js da
 });
 
 test('V7 Jade Paperweight Heavy Viscous Inertia: zero flick jerk (<0.8px), bounded near-field tilt (±13°/±0.09U), <=3.5% settle rebound -> 0fps', () => {
-  const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+  const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
   const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
   loadGrainAssetsInSandbox(env);
   loadOledScreenInSandbox(env);
@@ -2654,7 +2655,7 @@ test('V6 Compact Floating Control Island (.ag-pp-hud-pill): 0 .ag-pp-hud-hints, 
 test('V7 Bottom-Out Slam (115ms confirmSlamMs, lift -> 0) & Ceramic Acoustics zero-leak teardown (confirm / Escape rollback / destroy)', () => {
   // 1) Renderer-level confirmSlamZ / confirmSlamActive snaps levitated keycap down to stem seat (lift -> 0) within a few frames
   {
-    const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+    const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
     const envGl = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
     loadGrainAssetsInSandbox(envGl);
     loadOledScreenInSandbox(envGl);
@@ -2912,7 +2913,7 @@ test('V7 Bottom-Out Slam (115ms confirmSlamMs, lift -> 0) & Ceramic Acoustics ze
 test('V8 Left-Drag 3D Free Orbit, Rotated-State Raycast Pick(), Post-Drag Click Guard, and Reset Button / R-Key Convergence to 0fps', () => {
   // 1) Renderer-level setChassisOrbit(-0.42, 0.50) + rotated-angle pick() for hero keycaps & OLED fiber slider efforts + resetChassisOrbit() 0fps convergence
   {
-    const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+    const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
     const envGl = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
     loadGrainAssetsInSandbox(envGl);
     loadOledScreenInSandbox(envGl);
@@ -3151,7 +3152,7 @@ test('V8 Left-Drag 3D Free Orbit, Rotated-State Raycast Pick(), Post-Drag Click 
   assert.equal(endCounts.winListeners, 0);
 });
 test('V8 Global Motion & Zero-G Envelopes (IntroWake, WaveRipple, EnergyPulse, 220ms Fiber Slider) -> <240-frame 0fps Sleep & 100% Disposal', () => {
-  const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+  const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
   const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
   loadGrainAssetsInSandbox(env);
   const oledApi = loadOledScreenInSandbox(env);
@@ -3275,7 +3276,7 @@ test('V8 Global Motion & Zero-G Envelopes (IntroWake, WaveRipple, EnergyPulse, 2
 test('V9/V11 Apple 1:1 Async Co-Orbit Physics (dragChassisOrbitDelta & endChassisOrbitDrag), Fullscreen ~0.0046 rad/px Left-Drag Orbit, and R-Key / Reset-Button 0fps Convergence', () => {
   // 1) Renderer-level 1:1 immediate coupling (0.94) & endChassisOrbitDrag(optVelPitch, optVelYaw) 0.88 momentum coasting <160-frame 0fps settle
   {
-    const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+    const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
     const envGl = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
     loadGrainAssetsInSandbox(envGl);
     loadOledScreenInSandbox(envGl);
@@ -3515,7 +3516,7 @@ test('V9/V11 Apple 1:1 Async Co-Orbit Physics (dragChassisOrbitDelta & endChassi
 test('V9 Chassis Completion & Zero-Stick-Figure Static Audit (No DIAMOND_MESH_3D, Frosted Quartz Well getEffortUvRects(), Pure LF, 0 innerHTML, 0 setPrefValue)', () => {
   // 1) All 8 vendor files: pure LF (\n, 0 CRLF), 0 innerHTML, 0 setPrefValue
   for (const filePath of ALL_PERIODIC_FILES) {
-    const src = fs.readFileSync(filePath, 'utf8');
+    const src = filePath.startsWith(PERIODIC_PICKER_DIR) ? readPeriodicSource(filePath) : fs.readFileSync(filePath, 'utf8');
     const name = path.basename(filePath);
     assert.equal(src.includes('\r'), false, `${name} must use pure LF (\\n) line endings with 0 CR/CRLF`);
     assert.equal(
@@ -3857,7 +3858,7 @@ test('V10 VisionOS Spatial Glass, Minimalist External Reset Capsule (.ag-pp-sr-o
 test('V11 2x3 Aux Macro Pad (auxKeys export, raycast pick, main-aux single-select interlock, 115ms slam & .ag-pp-mini-keycap sync)', () => {
   // 1) Renderer-level 2x3 Aux Macro Pad: auxKeys projection, rotated pick(), main<->aux interlock, and 100% GPU disposal
   {
-    const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+    const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
     const envGl = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
     loadGrainAssetsInSandbox(envGl);
     loadOledScreenInSandbox(envGl);
@@ -4067,7 +4068,7 @@ test('V11 2x3 Aux Macro Pad (auxKeys export, raycast pick, main-aux single-selec
 });
 
 test('V11 Effort-Tiered Antigravity Levitation (Extra > High > Medium > Low), Neighbor Blind-Key Resonance & OLED Aux Dual-Core Optics', () => {
-  const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+  const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
   const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
   loadGrainAssetsInSandbox(env);
   const oledApi = loadOledScreenInSandbox(env);
@@ -4346,7 +4347,7 @@ test('V11 Hard Gate Audit: Zero 256K Hardcode, Pure LF, Zero Unsafe Sinks, Chann
     __filename,
   ];
   for (const fp of targets) {
-    const src = fs.readFileSync(fp, 'utf8');
+    const src = fp.startsWith(PERIODIC_PICKER_DIR) ? readPeriodicSource(fp) : (fp.startsWith(PERIODIC_PICKER_DIR) ? readPeriodicSource(fp) : fs.readFileSync(fp, 'utf8'));
     const name = path.basename(fp);
     assert.equal(src.includes('\r'), false, `${name} must use pure LF (\\n) with 0 CR/CRLF`);
     if (fp !== __filename) {
@@ -4480,7 +4481,7 @@ test('V12 OLED Cyber Screen: Orch Dual-Core Latch (4 Planners + Real Effort Matr
 });
 
 test('V12 WebGL2 3D Renderer: #0 Orch Mechanical Latch Sink (-0.135U), Dynamic Blind-Key Dimming, Locked Aux Shake & 5-10-4-5-1 Budget', () => {
-  const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+  const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
   const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
   loadGrainAssetsInSandbox(env);
   loadOledScreenInSandbox(env);
@@ -5237,7 +5238,7 @@ test('V13.1 Blind-Key 1s Chemistry OLED Flash, Diamond-Knurled Knob Wheel/Drag E
 
 test('V13.1 Hard Gate Audit: Zero conic-gradient, Zero Legacy Green on Carbon, Pure LF & Channel 1 Budget', () => {
   for (const fp of ALL_PERIODIC_FILES) {
-    const raw = fs.readFileSync(fp, 'utf8');
+    const raw = fp.startsWith(PERIODIC_PICKER_DIR) ? readPeriodicSource(fp) : fs.readFileSync(fp, 'utf8');
     assert.equal(raw.includes('\r'), false, `${path.basename(fp)} must be pure LF`);
     assert.equal(/conic-gradient/i.test(raw), false, `${path.basename(fp)} must contain zero conic-gradient`);
     assert.equal(/\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|\bsetPrefValue\b|\bsetPrefValues\b/i.test(raw), false);
@@ -5250,7 +5251,7 @@ test('V13.1 Hard Gate Audit: Zero conic-gradient, Zero Legacy Green on Carbon, P
 
 test('V13.1 Round 2 Visual Polish Guard: Recessed Metal Effort Indicator, Clean AUX-06 Labels, Deep 6C Smoked PC & Medium Bar Dedup', () => {
   const bentoSrc = fs.readFileSync(BENTO_UI_FILE, 'utf8');
-  const glSrc = fs.readFileSync(KEYBOARD_3D_FILE, 'utf8');
+  const glSrc = readPeriodicSource('keyboard-3d-gl.js');
 
   // Polish #1: Dark active effort button uses subtle translucent brushed metal + 2px spec-accent micro-indicator, zero solid white brick
   assert.equal(bentoSrc.includes('--pp-seg-active-bg:linear-gradient(180deg,#EEF2F7'), false, 'Dark Obsidian must not use bright white effort brick');
@@ -5373,9 +5374,9 @@ test('V13.1 Round 2 Visual Polish Guard: Recessed Metal Effort Indicator, Clean 
 });
 
 test('V13.1 Review Hardening: Daemon hash-level hot-heal upgrade, AUX-06 anti-smear, 6C smoked skirt balance & 1180px boundary guard', async () => {
-  const glSrc = fs.readFileSync(KEYBOARD_3D_FILE, 'utf8');
+  const glSrc = readPeriodicSource('keyboard-3d-gl.js');
   const bentoSrc = fs.readFileSync(BENTO_UI_FILE, 'utf8');
-  const pickerSrc = fs.readFileSync(PERIODIC_PICKER_FILE, 'utf8');
+  const pickerSrc = readPeriodicSource('periodic-picker.js');
   const daemonSrc =
     fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'session-heal.mjs'), 'utf8') +
     '\n' +
@@ -5550,8 +5551,8 @@ test('V13.1 Review Hardening: Daemon hash-level hot-heal upgrade, AUX-06 anti-sm
 
 test('V14 Google Official Spectrum & Full-Bleed Dark/Light Display Banner: Zero Procedural Polyhedron, Aux Baked Banners & Light Ice-Jade Mini-Keycap', () => {
   const oledSrc = fs.readFileSync(OLED_SCREEN_FILE, 'utf8');
-  const glSrc = fs.readFileSync(KEYBOARD_3D_FILE, 'utf8');
-  const pickerSrc = fs.readFileSync(PERIODIC_PICKER_FILE, 'utf8');
+  const glSrc = readPeriodicSource('keyboard-3d-gl.js');
+  const pickerSrc = readPeriodicSource('periodic-picker.js');
 
   // 1) Strictly zero procedural wireframe / rotating polyhedron / harsh split-box functions in oled-cyber-screen.js
   for (const bannedProc of [
@@ -5675,7 +5676,7 @@ test('V14 Google Official Spectrum & Full-Bleed Dark/Light Display Banner: Zero 
 
 test('V14 Review Hardening: Mono+Orch Zero Chroma Leak, Generic Aux Isolation, Chroma-Preserving Stem & Clean Static Sheen', () => {
   const oledSrc = fs.readFileSync(OLED_SCREEN_FILE, 'utf8');
-  const glSrc = fs.readFileSync(KEYBOARD_3D_FILE, 'utf8');
+  const glSrc = readPeriodicSource('keyboard-3d-gl.js');
   const bentoSrc = fs.readFileSync(BENTO_UI_FILE, 'utf8');
   const demoSrc = fs.readFileSync(path.join(ROOT_DIR, 'workbench', 'periodic-demo.html'), 'utf8');
 
@@ -5774,7 +5775,7 @@ test('V14 Review Hardening: Mono+Orch Zero Chroma Leak, Generic Aux Isolation, C
 
 test('V14 Round 2 Audit Polish: Zero Center Sculpture Lock Sticker, End-to-End Blind-Key OLED Routing, Clean Watermark Separation & Smoked Sea-Glass Rest Keycaps', () => {
   const oledSrc = fs.readFileSync(OLED_SCREEN_FILE, 'utf8');
-  const glSrc = fs.readFileSync(KEYBOARD_3D_FILE, 'utf8');
+  const glSrc = readPeriodicSource('keyboard-3d-gl.js');
 
   // 1) Static contract: circular lock sticker overlay on sculpture must be completely removed
   assert.equal(oledSrc.includes('drawLockedGlassBadge'), false, 'Circular lock badge over left glass sculpture must be completely removed');
@@ -6011,7 +6012,7 @@ test('V14 Round 2 Audit Polish: Zero Center Sculpture Lock Sticker, End-to-End B
 
 test('V14.1 Theme-Native Hairline Mini-Badge (.ag-pp-mini-keycap): Zero Fake 3D Skirt/Gloss, 4 Host Themes × 5 Accents & Non-Redundant Smart Codes', () => {
   const bentoSrc = fs.readFileSync(BENTO_UI_FILE, 'utf8');
-  const pickerSrc = fs.readFileSync(PERIODIC_PICKER_FILE, 'utf8');
+  const pickerSrc = readPeriodicSource('periodic-picker.js');
   assert.equal(bentoSrc.includes('.ag-pp-mini-keycap::before') || pickerSrc.includes('.ag-pp-mini-keycap::before'), false, 'Must eliminate plastic oval bubble highlight ::before');
   assert.equal(bentoSrc.includes('var(--mk-skirt') || pickerSrc.includes('var(--mk-skirt'), false, 'Must eliminate fake 3D bottom skirt shadow on .ag-pp-mini-keycap');
 
@@ -6235,7 +6236,7 @@ test('V14.1 Dedicated Raw-Quartz Standby Banners (Zero 6C Fallback) & Heavy Fros
 });
 
 test('V14.1 Cold-Start Zero Decode, 120ms Pre-Warm, Immediate Close Eviction, Zero-Reflow Hot Path, Conversation Remount, Non-Integer DPR & Short Window Hardening', () => {
-  const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+  const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
   let glCreatedCount = 0;
   let imgCreatedCount = 0;
   let audioCreatedCount = 0;
@@ -6915,7 +6916,7 @@ test('v1.0.8-beta (b) Long-press precision tooltip suppression (data-ag-pp-holdi
 });
 
 test('v1.0.8-beta (c) Escape never rolls back committed host model (zero revertHostChangesIfNeeded)', () => {
-  const pickerSrc = fs.readFileSync(PERIODIC_PICKER_FILE, 'utf8');
+  const pickerSrc = readPeriodicSource('periodic-picker.js');
   assert.equal(pickerSrc.includes('revertHostChangesIfNeeded'), false, 'periodic-picker.js must completely remove revertHostChangesIfNeeded');
 
   const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: false });
@@ -7089,7 +7090,7 @@ test('v1.0.8-beta (e) pointermove single-frame rAF coalescing + 0 getBoundingCli
 });
 
 test('v1.0.8-beta (f) keyboard-3d-gl.js targetFps throttling, shadowDirty static skip (shadowSkips > 0), DPR <= 2, motionLevel tiers & setPaused(true)', () => {
-  const { ELEMENTS_90 } = require(PERIODIC_PICKER_FILE);
+  const { ELEMENTS_90 } = loadPeriodicModule('periodic-picker.js');
 
   // 1) DPR capped at 2.0 even on 3.5x displays + targetFps=60 throttling + shadowSkips > 0 + setPaused(true)
   const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
@@ -7260,7 +7261,7 @@ test('v1.0.8-beta (h) Channel 8 unified .bundle-cache.json disk cache second hit
 });
 
 test('v1.0.8-beta (i) Aux macro pad >6 slots: 9 non-element models untruncated, 2x3 pagination (6+3) & auto page switching', () => {
-  const pickerApi = require(PERIODIC_PICKER_FILE);
+  const pickerApi = loadPeriodicModule('periodic-picker.js');
   const nineAuxOptions = [
     { label: 'Orchestrator', modelId: 'orchestrator' },
     { label: 'Gemini 3.8 Flash', modelId: 'gemini-3.8-flash' },
@@ -7327,7 +7328,7 @@ test('v1.0.8-beta (i) Aux macro pad >6 slots: 9 non-element models untruncated, 
 });
 
 test('v1.0.8-beta (j) Honest telemetry (available: false) & unknown model benchmarks (isKnownBenchmark: false, scores: null)', () => {
-  const pickerApi = require(PERIODIC_PICKER_FILE);
+  const pickerApi = loadPeriodicModule('periodic-picker.js');
 
   // 1) Unknown / unbenchmarked models never fall back to Carbon (6) or GPT-OSS scores
   const unknownBench = pickerApi.resolveBenchmarkMetrics('custom:deepseek r2', 'high', false, true);
@@ -7570,7 +7571,7 @@ test('v1.0.8-beta live-fix (1) 300Hz WebGL2 hot-path: 0 per-frame dynMesh rebuil
   assert.equal(fluxRebuildsDelta, 0, `Animated 30 frames of flux/energyPulse must trigger 0 extra dynMesh rebuilds, got ${fluxRebuildsDelta}`);
 
   // Regression guard: Bokeh motes (kind=8.0) & flux rings (kind=7.0) MUST use unnormalized pushVertexRawNormal + shader mSize clamp <= 0.065 (prevent 40x giant white disc overdraw)
-  const kb3dSrc = fs.readFileSync(KEYBOARD_3D_FILE, 'utf8');
+  const kb3dSrc = readPeriodicSource('keyboard-3d-gl.js');
   assert.ok(kb3dSrc.includes('function pushVertexRawNormal('), 'keyboard-3d-gl.js must define pushVertexRawNormal');
   assert.ok(kb3dSrc.includes('clamp(a_normal.x, 0.005, 0.065)'), 'SOLID_VS must clamp bokeh mSize <= 0.065U');
   const bokehBlockStart = kb3dSrc.indexOf('/* 4. 柔焦光学散景微星尘');
@@ -8859,7 +8860,7 @@ test('Gemini Helium (2He) 501.6nm emerald-cyan regression: catalog 4-tier Extra 
   const i18n9 = require(path.join(PERIODIC_PICKER_DIR, 'periodic-i18n-9loc.js'));
   const bento = require(BENTO_UI_FILE);
   const oledApi = require(OLED_SCREEN_FILE);
-  const kb3d = require(KEYBOARD_3D_FILE);
+  const kb3d = loadPeriodicModule('keyboard-3d-gl.js');
 
   // 1) Catalog: CORE_FOUR_ELEMENTS = [1, 2, 6, 10], 4-tier Gemini Helium (Low/Medium/High/Extra High), NO "Gemini 4 Helium"
   assert.deepEqual(catalog.CORE_FOUR_ELEMENTS.map((e) => e.slotZ), [1, 2, 6, 10]);
@@ -8941,7 +8942,7 @@ test('Gemini Helium (2He) 501.6nm emerald-cyan regression: catalog 4-tier Extra 
     selectedModel: { label: 'Gemini Helium (Extra High)', modelId: 'gemini-helium-xhigh' },
     setModelConfigByLabelForConversation: () => {},
   };
-  const { mountPeriodicPicker } = require(PERIODIC_PICKER_FILE);
+  const { mountPeriodicPicker } = loadPeriodicModule('periodic-picker.js');
   const inst = mountPeriodicPicker({ root: env.window, doc: env.document, mode: 'keyboard3d' });
   try {
     const mini = triggerBtn.querySelector('.ag-pp-mini-keycap');

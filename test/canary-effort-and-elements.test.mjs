@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { readPeriodicSource } from './helpers/read-periodic-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -225,7 +226,7 @@ test('Ultra effort tier ordering (xhigh < ultra < max), parsing, 9/11-locale lab
   assert.deepEqual(view2d.getI18nPack('zh-TW').effLabels, { off: '無', minimal: '極低', low: '低', medium: '中', high: '高', xhigh: '極高', ultra: '極致', max: '最大' });
   assert.equal(view2d.getI18nPack('zh-CN').thinkAria, '推理等级');
   assert.equal(view2d.getI18nPack('zh-TW').thinkAria, '推理等級');
-  const picker3dSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-picker.js'), 'utf8');
+  const picker3dSrc = readPeriodicSource('periodic-picker.js');
   assert.ok(picker3dSrc.includes('|推理等级|推理等级|编排状态|'), '3D periodic-picker zh-CN effortTitle must align to 推理等级');
   assert.ok(picker3dSrc.includes('|推理等級|推理等級|編排狀態|'), '3D periodic-picker zh-TW effortTitle must align to 推理等級');
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;

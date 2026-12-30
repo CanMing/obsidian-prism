@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { readSidebarClientSource } from './helpers/read-bundle-sources.mjs';
 import { createRequire } from 'node:module';
+import { readPeriodicSource } from './helpers/read-periodic-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -268,7 +269,9 @@ test('B10-3: all 6 button guards block non-left clicks from hijacking middle cli
   for (const [rel, re] of checks) {
     const src = rel === 'vendor/sidebar-studio/sidebar-client.js'
       ? readSidebarClientSource(ROOT)
-      : fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      : rel === 'vendor/periodic-picker/periodic-picker.js'
+        ? readPeriodicSource('periodic-picker.js')
+        : fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.match(src, re, `${rel} must guard non-left button events`);
   }
   const ch15Expr = cdp.buildWorkbenchEnhancerChannelExpression({});

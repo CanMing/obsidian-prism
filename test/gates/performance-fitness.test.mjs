@@ -1038,7 +1038,7 @@ test('Performance Fitness 8 (R2 Permanent Redlines): V8 .prop IC lock, 0 preserv
     'src/runtime/ripple-worker.js',
     'crystal-prism-core.js',
     'vial-core.js',
-    'vendor/periodic-picker/keyboard-3d-gl.js',
+    'vendor/periodic-picker/gl/14-renderer-state-and-bounds.js',
   ];
   for (const rel of webglRuntimeFiles) {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');

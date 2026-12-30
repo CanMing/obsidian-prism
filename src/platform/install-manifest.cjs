@@ -22,11 +22,26 @@ const INSTALL_MANIFEST_SCHEMA_VERSION = 2;
 const INSTALL_MANIFEST_LAYOUT_VERSION = 2;
 const VALID_SCOPES = Object.freeze(['install', 'plugin', 'both']);
 const PERIODIC_3D_ONLY_PATHS = Object.freeze(PERIODIC_3D_ONLY_FILES.map((name) => `vendor/periodic-picker/${name}`));
+const PERIODIC_3D_EXTRA_SOURCE_PATHS = Object.freeze([
+  'vendor/periodic-picker/pbr-grain-assets.json',
+  'vendor/periodic-picker/gl',
+  'vendor/periodic-picker/picker',
+]);
+const PERIODIC_3D_SOURCE_PREFIXES = Object.freeze([
+  'vendor/periodic-picker/gl/',
+  'vendor/periodic-picker/picker/',
+]);
 const THEME_PACK_DLC_PREFIXES = Object.freeze(['vendor/borealis/']);
 const THEME_PACK_BRIDGE_KEEP = new Set(['vendor/borealis/borealis-asset-bridge.js', 'src/runtime/theme-asset-bridge.js']);
 
 function isPeriodic3dSourcePath(relPath) {
-  return PERIODIC_3D_ONLY_PATHS.includes(relPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase());
+  const clean = String(relPath || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (!clean) return false;
+  return (
+    PERIODIC_3D_ONLY_PATHS.includes(clean) ||
+    PERIODIC_3D_EXTRA_SOURCE_PATHS.includes(clean) ||
+    PERIODIC_3D_SOURCE_PREFIXES.some((pre) => clean.startsWith(pre))
+  );
 }
 
 function isThemePackDlcSourcePath(relPath) {

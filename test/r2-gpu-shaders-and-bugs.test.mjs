@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { readMascotRigSource } from './helpers/read-bundle-sources.mjs';
+import { loadPeriodicModule, readPeriodicSource } from './helpers/read-periodic-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -56,7 +57,7 @@ test('Repo-wide WebGL2 redline: strictly 0 preserveDrawingBuffer:true and explic
     'vendor/periodic-picker/keyboard-3d-gl.js',
   ];
   for (const rel of runtimeFiles) {
-    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const src = rel === 'vendor/periodic-picker/keyboard-3d-gl.js' ? readPeriodicSource('keyboard-3d-gl.js') : fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.equal(/preserveDrawingBuffer\s*:\s*true/.test(src), false, `${rel} must NEVER enable preserveDrawingBuffer: true`);
     assert.ok(/preserveDrawingBuffer\s*:\s*false/.test(src), `${rel} must explicitly specify preserveDrawingBuffer: false`);
     const inlineMatches = [...src.matchAll(/getContext(?:\?\.)?\(\s*['"]webgl2['"]\s*,\s*\{[^}]{0,400}\}/g)];
@@ -231,8 +232,8 @@ test('Canvas slimming: dual-mascot-rig lazy miniCrabs (0 canvas when disabled), 
 });
 
 test('3D Periodic Picker: 20s warm standby (<16ms reuse), 2s hidden reclaim, isContextLost() cold rebuild, __agPeriodicPendingOpen handshake, UBO & no static will-change', () => {
-  const pickerSrc = fs.readFileSync(path.join(ROOT, 'vendor/periodic-picker/periodic-picker.js'), 'utf8');
-  const kbSrc = fs.readFileSync(path.join(ROOT, 'vendor/periodic-picker/keyboard-3d-gl.js'), 'utf8');
+  const pickerSrc = readPeriodicSource('periodic-picker.js');
+  const kbSrc = readPeriodicSource('keyboard-3d-gl.js');
   const bentoSrc = fs.readFileSync(path.join(ROOT, 'vendor/periodic-picker/bento-ui.js'), 'utf8');
 
   // 1) Keyboard 3D GL UBO + F_Schlick 4-mul + bento-ui static will-change removal
@@ -247,7 +248,7 @@ test('3D Periodic Picker: 20s warm standby (<16ms reuse), 2s hidden reclaim, isC
   assert.ok(pickerSrc.includes('STANDBY_RECLAIM_MS = 20000') && pickerSrc.includes('STANDBY_HIDDEN_MS = 2000'));
 
   // 2) Live lifecycle test: warm standby reuse, context-lost cold rebuild, 2s hidden reclaim, and __agPeriodicPendingOpen handshake
-  const pickerMod = require(path.join(ROOT, 'vendor/periodic-picker/periodic-picker.js'));
+  const pickerMod = loadPeriodicModule('periodic-picker.js');
   let nowMs = 10000, timerSeq = 1;
   const timers = new Map();
   let createCalls = 0, disposeCalls = 0, pausedCalls = [], forceLost = false;
