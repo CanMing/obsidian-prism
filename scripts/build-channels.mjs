@@ -265,11 +265,14 @@ function upgradeLegacyDataPoolsToB91(code, packDeflateBase91Expr) {
     }
   }
 
-  const sepCandidates = ['\x1e', '\x1f', '\x1c', '\x1d', '\x01', '\x02', '\x03'];
-  const sep = sepCandidates.find((s) => targetSpans.every((sp) => !sp.decoded.includes(s)));
+  const sepCandidates = [
+    { ch: '\x1e', lit: '"\\x1e"' }, { ch: '\x1f', lit: '"\\x1f"' }, { ch: '\x1c', lit: '"\\x1c"' },
+    { ch: '\x1d', lit: '"\\x1d"' }, { ch: '\x01', lit: '"\\x01"' }, { ch: '\x02', lit: '"\\x02"' }, { ch: '\x03', lit: '"\\x03"' },
+  ];
+  const sep = sepCandidates.find((c) => targetSpans.every((sp) => !sp.decoded.includes(c.ch)));
   if (!sep) return { code, b91Upgraded: 0 };
 
-  const joined = targetSpans.map((s) => s.decoded).join(sep);
+  const joined = targetSpans.map((s) => s.decoded).join(sep.ch);
   const b91Expr = packDeflateBase91Expr(joined, { forceB91: true, sharedGlobal: true, memLevel: 6, verify: true });
   if (!b91Expr.startsWith('(globalThis.__agB91||')) return { code, b91Upgraded: 0 };
   const totalOrigBytes = targetSpans.reduce((acc, item) => acc + item.origBytes, 0);
@@ -282,7 +285,7 @@ function upgradeLegacyDataPoolsToB91(code, packDeflateBase91Expr) {
     return { code, b91Upgraded: 0 };
   }
 
-  const sepLit = JSON.stringify(sep);
+  const sepLit = sep.lit;
   const poolVar = code.includes('__agP') ? '__agP_' : '__agP';
   const getterVar = code.includes('__gP') ? '__gP_' : '__gP';
   const chunks = [];

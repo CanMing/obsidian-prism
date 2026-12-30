@@ -381,18 +381,23 @@ export function adaptPlatformModuleForAgyDock(normRel, sourceText) {
   return text;
 }
 
+const SAFE_AGY_VERSION_RE = /^[0-9A-Za-z.+-]+$/;
+
 /**
  * AGY Dock 托管模式下的零外联、零下载 UpdateService Stub（完全替代独立版 update-service.mjs）。
  */
 export function createManagedUpdateServiceSource(version = '1.0.8') {
-  const cleanVer = String(version || '1.0.8').replace(/^v/i, '');
+  const cleanVer = String(version || '1.0.8').trim().replace(/^v/i, '');
+  if (!SAFE_AGY_VERSION_RE.test(cleanVer)) {
+    throw new Error(`Invalid AGY Dock version string: ${String(version || '')}`);
+  }
   return [
     '// Obsidian Prism — Managed No-Op UpdateService for AGY Dock',
     '// Updates and lifecycle are managed exclusively by AGY Dock.',
     "export const RELEASES_PAGE_URL = 'https://github.com/RMvdesi/obsidian-prism/releases';",
     '',
     'export class UpdateService {',
-    `  constructor({ currentVersion = ${JSON.stringify(cleanVer)}, channel = 'stable' } = {}) {`,
+    `  constructor({ currentVersion = "${cleanVer}", channel = 'stable' } = {}) {`,
     '    this.currentVersion = String(currentVersion || "1.0.0");',
     "    this.channel = channel === 'beta' ? 'beta' : 'stable';",
     '    this.applying = false;',
