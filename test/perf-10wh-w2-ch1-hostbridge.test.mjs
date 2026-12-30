@@ -301,6 +301,7 @@ test('10WH benchmarks: getFiber prefix cache, shared getStore BFS, and fresh V8 
 
   const msSharedBfs = medianOf(() => {
     hostBridgeMod.dispose();
+    delete doc.defaultView?.__agPrismStoreRef;
     for (let r = 0; r < 30; r++) for (let ch = 0; ch < 10; ch++) assert.equal(hostBridgeMod.getStore(doc), store);
     assert.equal(hostBridgeMod.getStats().storeBfsScans, 1);
   });
