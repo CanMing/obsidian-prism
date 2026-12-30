@@ -1202,4 +1202,40 @@ test('Issue #613: Omni path security permits clean ~/.gemini/antigravity/scratch
   assert.equal(escapedReveal.ok, false);
   assert.equal(escapedReveal.code, 'BLOCKED_SENSITIVE');
   await assert.rejects(() => resolveSafeFileRealPath(escapedNote), (err) => err?.statusCode === 403);
+
+  // 6) Empirical-review NTFS ADS / non-drive colon defense (settings.json:alt, ::$DATA, evil.bat:alt, dir:stream/app.js)
+  for (const adsCandidate of [
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-app\\settings.json:alt',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-app\\settings.json::$DATA',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-app\\config.json:alt',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-app\\leak.db::$DATA',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-app\\evil.bat:alt',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-app\\dir:stream\\app.js',
+    'C:settings.json',
+    'C::alt\\app.js',
+  ]) {
+    assert.equal(isSensitiveFilePath(adsCandidate), true, `NTFS ADS / non-drive colon must be blocked: ${adsCandidate}`);
+  }
+  const adsSettings = path.join(projDir, 'settings.json:alt');
+  const adsBat = path.join(projDir, 'evil.bat:alt');
+  fs.writeFileSync(path.join(projDir, 'evil.bat'), '@echo hi\n', 'utf8');
+  let adsSupported = false;
+  try {
+    fs.writeFileSync(adsSettings, 'ADS_SECRET_PAYLOAD\n', 'utf8');
+    fs.writeFileSync(adsBat, '@echo ads\n', 'utf8');
+    adsSupported = true;
+  } catch {}
+  if (adsSupported) {
+    const adsRead = await server.handleRpcAction('readTextSlice', { path: adsSettings, workspaceHint: projDir });
+    assert.equal(adsRead.ok, false, 'readTextSlice must block NTFS ADS stream');
+    assert.equal(adsRead.text, undefined);
+    const adsReveal = await server.handleRpcAction('revealInFolder', { path: adsSettings, workspaceHint: projDir });
+    assert.equal(adsReveal.ok, false);
+    assert.equal(adsReveal.code, 'BLOCKED_SENSITIVE');
+    const openedBefore = openedExternal.length;
+    const adsOpen = await server.handleRpcAction('openExternal', { path: adsBat, workspaceHint: projDir });
+    assert.equal(adsOpen.ok, false, 'openExternal must block executable ADS stream');
+    assert.equal(adsOpen.blocked, true);
+    assert.equal(openedExternal.length, openedBefore);
+  }
 });

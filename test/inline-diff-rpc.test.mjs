@@ -817,6 +817,30 @@ test('inline-diff-rpc 7: agent rule/skill docs in .gemini/.codex/.claude are all
       assert.equal(chkNew.allowed, true, `Expected pre-write path allowed without ancReal false positive: ${newSafePending}`);
     }
 
+    // Empirical-review NTFS ADS / non-drive colon paths must be rejected directly by isSensitiveInlineDiffPath
+    for (const adsPath of [
+      'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\proj\\settings.json:alt',
+      'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\proj\\settings.json::$DATA',
+      'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\proj\\config.json:alt',
+      'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\proj\\leak.db::$DATA',
+      'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\proj\\evil.bat:alt',
+      'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\proj\\dir:stream\\app.js',
+      'file:///C:/Users/Alice/.gemini/antigravity/scratch/proj/settings.json:alt',
+      'file:///C:/Users/Alice/.gemini/antigravity/scratch/proj/dir:stream/app.js',
+    ]) {
+      assert.equal(isSensitiveInlineDiffPath(adsPath), true, `Expected NTFS ADS path blocked: ${adsPath}`);
+    }
+    assert.equal(
+      isSensitiveInlineDiffPath('C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\proj\\app.js'),
+      false,
+      'Normal Windows drive-letter scratch path must remain allowed'
+    );
+    assert.equal(
+      isSensitiveInlineDiffPath('file:///C:/Users/Alice/.gemini/antigravity/scratch/proj/app.js'),
+      false,
+      'Normal local file:/// Windows drive-letter scratch URI must remain allowed'
+    );
+
     // File symlink escape when platform allows file symlinks (both sensitive target -> blocked_sensitive and benign external target -> not_a_file)
     try {
       const fileSym = path.join(claudeSkills, 'SKILL.md');

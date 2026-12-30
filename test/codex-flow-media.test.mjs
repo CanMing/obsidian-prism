@@ -1240,10 +1240,20 @@ test('Issue #613: CodexMediaService permits clean .gemini/antigravity/scratch/<p
     'C:\\Users\\Alice\\.gemini\\antigravity\\scratch \\demo-proj\\img.png',
     'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-proj\\img.png.',
     'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-proj\\img.png ',
+    // Empirical-review NTFS ADS / non-drive colon paths
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-proj\\settings.json:alt',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-proj\\settings.json::$DATA',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-proj\\config.json:alt',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-proj\\leak.db::$DATA',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-proj\\evil.bat:alt',
+    'C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-proj\\dir:stream\\img.png',
+    'C:img.png',
   ]) {
     assert.equal(isAuthorizedGeminiPathAllowed(denied, { kind: 'workspace' }), false, `must deny scratch path: ${denied}`);
   }
   assert.equal(isHardBlockedRawPath('/home/alice/.gemini/antigravity/scratch/demo-proj/../../conversations/a.db'), true);
+  assert.equal(isHardBlockedRawPath('C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-proj\\settings.json:alt'), true);
+  assert.equal(isHardBlockedRawPath('C:\\Users\\Alice\\.gemini\\antigravity\\scratch\\demo-proj\\dir:stream\\img.png'), true);
 
   // 2) Live CodexMediaService registration + HTTP stream for valid scratch/<proj>/img.png & rejection of all attack paths
   const homeDir = path.join(root, 'home');

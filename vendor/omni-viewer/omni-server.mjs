@@ -13,6 +13,7 @@ import {
   BLOCKED_EXTERNAL_EXEC_EXTS,
   isBlockedUncPath,
   isSensitiveFilePath,
+  hasNonDriveColonSegment,
   hasWindowsShortNameSegment,
   hasUserShortNameOutsideOsTmp,
   OMNI_CONTROL_CHAR_RE,
@@ -1056,7 +1057,7 @@ export class OmniServer {
       const parsed = parseRawPathInput(rawTarget, rawParams.workspaceHint || '');
       if (parsed.blockedUnc) return { ok: false, blocked: true, error: 'Blocked remote UNC path' };
       if (!parsed.cleanPath) return { ok: false, error: 'Invalid file path' };
-      if (isSensitiveFilePath(parsed.cleanPath)) {
+      if (hasNonDriveColonSegment(parsed.cleanPath) || isSensitiveFilePath(parsed.cleanPath)) {
         return { ok: false, blocked: true, error: 'Blocked sensitive file' };
       }
       const lexExt = path.extname(parsed.cleanPath).toLowerCase();
@@ -1073,7 +1074,7 @@ export class OmniServer {
         return { ok: false, blocked: /blocked|sensitive|unc/i.test(String(err?.message || '')), error: err?.message || 'Target file does not exist' };
       }
       const realExt = path.extname(realTarget).toLowerCase();
-      if (BLOCKED_EXTERNAL_EXEC_EXTS.has(realExt)) {
+      if (hasNonDriveColonSegment(realTarget) || BLOCKED_EXTERNAL_EXEC_EXTS.has(realExt)) {
         return { ok: false, blocked: true, error: `Blocked executable target extension: ${realExt}` };
       }
       if (!st.isFile() && !st.isDirectory()) {

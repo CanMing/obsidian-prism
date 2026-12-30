@@ -64,16 +64,21 @@ function redactUserHome(text, homeDir) {
   return sanitizeSecretText(out);
 }
 
+function hasNonDriveColonSegment(rawSegs) {
+  return rawSegs.some((seg, idx) => seg.includes(':') && !(idx === 0 && /^[a-z]:$/.test(seg)));
+}
+
 function splitCleanPathSegments(p) {
   const norm = String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
   const rawSegs = norm.split('/').filter(Boolean);
   const segPairs = rawSegs.map((raw) => ({ raw, clean: raw.replace(/[. ]+$/, '') }));
   const hasEmptyCleanSeg = segPairs.some((pair) => !pair.clean);
+  const hasNonDriveColon = hasNonDriveColonSegment(rawSegs);
   const segs = segPairs.map((pair) => pair.clean || pair.raw);
   const cleanNorm = (norm.startsWith('/') ? '/' : '') + segs.join('/');
   const rawBase = rawSegs.length ? rawSegs[rawSegs.length - 1] : '';
   const cleanBase = segPairs.length ? segPairs[segPairs.length - 1].clean : '';
-  return { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, segPairs, segs };
+  return { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, hasNonDriveColon, segPairs, segs };
 }
 
 const SCRATCH_DENIED_BASENAMES = new Set(['settings.json', 'settings.local.json', 'config.toml']);
@@ -85,15 +90,15 @@ function isAllowedGeminiWorkspaceSubdir(segs, segPairs, geminiIdx) {
   if (s2 === 'worktrees' || s2 === 'workspace') return true;
   if (s2 !== 'scratch' || geminiIdx + 3 >= segs.length) return false;
   for (let k = geminiIdx + 3; k < segs.length; k += 1) {
-    if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.')) return false;
+    if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.') || segPairs[k].raw.includes(':')) return false;
   }
   return !SCRATCH_DENIED_BASENAMES.has(segs[segs.length - 1]);
 }
 
 function hasAuthorizedGeminiAntigravityRoot(realPath, matchedRoot) {
   if (!matchedRoot || typeof matchedRoot !== 'object') return false;
-  const { hasEmptyCleanSeg, segPairs, segs } = splitCleanPathSegments(realPath);
-  if (hasEmptyCleanSeg) return false;
+  const { hasEmptyCleanSeg, hasNonDriveColon, segPairs, segs } = splitCleanPathSegments(realPath);
+  if (hasEmptyCleanSeg || hasNonDriveColon) return false;
   let foundGemini = false;
   for (let i = 0; i < segs.length; i += 1) {
     if (segs[i] !== '.gemini') continue;
@@ -117,8 +122,8 @@ export function isHardBlockedRawPath(rawPath) {
   if (!trimmed || trimmed.length > 4096) return true;
   if (CONTROL_CHAR_RE.test(trimmed) || URL_SCHEME_RE.test(trimmed)) return true;
   if (hasBlockedInlineDiffUnc(trimmed) || isUncOrDevicePath(trimmed) || hasDotDotPathSegment(trimmed)) return true;
-  const { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, segPairs, segs } = splitCleanPathSegments(trimmed);
-  if (hasEmptyCleanSeg || !rawBase || rawBase !== cleanBase || segPairs.some((pair) => pair.raw !== pair.clean)) return true;
+  const { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, hasNonDriveColon, segPairs, segs } = splitCleanPathSegments(trimmed);
+  if (hasEmptyCleanSeg || hasNonDriveColon || !rawBase || rawBase !== cleanBase || segPairs.some((pair) => pair.raw !== pair.clean)) return true;
   if (/(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(norm) || /(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(cleanNorm)) return true;
   if (
     /(?:^|\/)conversations\/[^/]+$/i.test(norm) ||
@@ -137,8 +142,8 @@ export function isHardBlockedRawPath(rawPath) {
 
 export function isAuthorizedGeminiPathAllowed(realPath, matchedRoot) {
   if (!matchedRoot || typeof matchedRoot !== 'object') return false;
-  const { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, segPairs, segs } = splitCleanPathSegments(realPath);
-  if (hasEmptyCleanSeg || !rawBase || rawBase !== cleanBase || segPairs.some((pair) => pair.raw !== pair.clean)) return false;
+  const { norm, cleanNorm, rawBase, cleanBase, hasEmptyCleanSeg, hasNonDriveColon, segPairs, segs } = splitCleanPathSegments(realPath);
+  if (hasEmptyCleanSeg || hasNonDriveColon || !rawBase || rawBase !== cleanBase || segPairs.some((pair) => pair.raw !== pair.clean)) return false;
   if (/(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(norm) || /(?:^|\/)\.system_generated\/logs(?:\/|$)/.test(cleanNorm)) return false;
   if (
     /(?:^|\/)conversations\/[^/]+$/i.test(norm) ||

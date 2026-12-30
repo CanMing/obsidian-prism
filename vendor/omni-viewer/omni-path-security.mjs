@@ -234,10 +234,17 @@ function isBlockedGeminiPluginSubpath(segs, geminiIdx) {
   return false;
 }
 
+export function hasNonDriveColonSegment(rawPathOrSegs) {
+  const segs = Array.isArray(rawPathOrSegs)
+    ? rawPathOrSegs
+    : String(rawPathOrSegs || '').replace(/\\/g, '/').toLowerCase().split('/').filter(Boolean);
+  return segs.some((seg, idx) => seg.includes(':') && !(idx === 0 && /^[a-z]:$/.test(seg)));
+}
+
 function hasCleanNonHiddenTail(segs, segPairs, startIdx) {
   if (startIdx >= segs.length) return false;
   for (let k = startIdx; k < segs.length; k += 1) {
-    if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.')) return false;
+    if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.') || segPairs[k].raw.includes(':')) return false;
   }
   return true;
 }
@@ -366,8 +373,8 @@ export function isSensitiveFilePath(filePath) {
   }
   const rawSegs = lower.split('/').filter(Boolean);
   const segPairs = rawSegs.map((raw) => ({ raw, clean: raw.replace(/[. ]+$/, '') }));
-  // 严禁静默丢弃纯点/纯空格段（如 ... / ....），防段拼合绕过 .gemini 白名单
-  if (segPairs.some((p) => !p.clean && p.raw !== '.')) return true;
+  // 严禁静默丢弃纯点/纯空格段（如 ... / ....）与非盘符段冒号（NTFS ADS :stream），防绕过 .gemini 白名单与后缀检查
+  if (hasNonDriveColonSegment(lower.startsWith('file:///') ? lower.slice(8) : rawSegs) || segPairs.some((p) => !p.clean && p.raw !== '.')) return true;
   const segs = segPairs.map((p) => p.clean || p.raw);
   const cleanRelPath = (lower.startsWith('/') ? '/' : '') + segs.join('/');
   if (
@@ -655,7 +662,7 @@ function makeHttpError(statusCode, message, code = '') {
 
 export async function resolveSafeFileRealPath(absPath, { allowDir = false } = {}) {
   if (!absPath || isBlockedUncPath(absPath)) throw makeHttpError(403, 'Blocked unsafe or remote UNC path');
-  if (hasUserShortNameOutsideOsTmp(absPath) || isSensitiveFilePath(absPath)) throw makeHttpError(403, 'Access to sensitive file blocked');
+  if (hasUserShortNameOutsideOsTmp(absPath) || hasNonDriveColonSegment(absPath) || isSensitiveFilePath(absPath)) throw makeHttpError(403, 'Access to sensitive file blocked');
   let leafLstat;
   try {
     leafLstat = await fs.promises.lstat(absPath);
@@ -669,7 +676,7 @@ export async function resolveSafeFileRealPath(absPath, { allowDir = false } = {}
   } catch (e) {
     throw makeHttpError(404, 'Target file not found', e?.code || 'ENOENT');
   }
-  if (isBlockedUncPath(realTarget) || hasWindowsShortNameSegment(realTarget) || isSensitiveFilePath(realTarget)) {
+  if (isBlockedUncPath(realTarget) || hasWindowsShortNameSegment(realTarget) || hasNonDriveColonSegment(realTarget) || isSensitiveFilePath(realTarget)) {
     throw makeHttpError(403, 'Access to sensitive target blocked');
   }
   const st = await fs.promises.lstat(realTarget);

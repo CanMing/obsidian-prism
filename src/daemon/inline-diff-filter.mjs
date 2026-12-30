@@ -127,10 +127,14 @@ function hasCleanTailSegments(segs, segPairs, startIdx) {
   return true;
 }
 
+function hasNonDriveColonSegment(rawSegs) {
+  return rawSegs.some((seg, idx) => seg.includes(':') && !(idx === 0 && /^[a-z]:$/.test(seg)));
+}
+
 function hasCleanNonHiddenTail(segs, segPairs, startIdx) {
   if (startIdx >= segs.length) return false;
   for (let k = startIdx; k < segs.length; k += 1) {
-    if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.')) return false;
+    if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.') || segPairs[k].raw.includes(':')) return false;
   }
   return true;
 }
@@ -197,8 +201,9 @@ export function isSensitiveInlineDiffPath(filePath) {
   }
   const rawSegs = lower.split('/').filter(Boolean);
   const segPairs = rawSegs.map((raw) => ({ raw, clean: raw.replace(/[. ]+$/, '') }));
-  // 严禁静默丢弃纯点/纯空格段（如 ... / .... / .. ），防止拼合绕过白名单与隐藏文件拦截
-  if (segPairs.some((p) => !p.clean && p.raw !== '.')) return true;
+  // 严禁静默丢弃纯点/纯空格段（如 ... / .... / .. ）与非盘符段冒号（NTFS ADS :stream），防止绕过白名单与隐藏文件拦截
+  const colonSegs = lower.startsWith('file:///') ? lower.slice(8).split('/').filter(Boolean) : rawSegs;
+  if (hasNonDriveColonSegment(colonSegs) || segPairs.some((p) => !p.clean && p.raw !== '.')) return true;
   const segs = segPairs.map((p) => p.clean || p.raw);
   const cleanRelPath = (lower.startsWith('/') ? '/' : '') + segs.join('/');
   if (
@@ -322,15 +327,15 @@ export function resolveInlineDiffCandidatePath(rawUri) {
   if (hasBlockedInlineDiffUnc(candidatePath)) {
     return { ok: false, error: 'blocked_unc' };
   }
+  // 拦截 Windows NTFS 备用数据流（ADS，如 file.txt::$DATA），保持 invalid_uri 错误码契约
+  if (process.platform === 'win32' && /^[A-Za-z]:[\\/]/.test(candidatePath) && candidatePath.slice(2).includes(':')) {
+    return { ok: false, error: 'invalid_uri' };
+  }
   if (isSensitiveInlineDiffPath(candidatePath)) {
     return { ok: false, error: 'blocked_sensitive' };
   }
   if (process.platform === 'win32') {
     if (!/^[A-Za-z]:[\\/]/.test(candidatePath)) {
-      return { ok: false, error: 'invalid_uri' };
-    }
-    // 拦截 Windows NTFS 备用数据流（ADS，如 file.txt::$DATA）
-    if (candidatePath.slice(2).includes(':')) {
       return { ok: false, error: 'invalid_uri' };
     }
   } else {
