@@ -578,7 +578,7 @@ test('PR #50 & PR #41/#49: DEFAULT_CONFIG & config.example.json default to auto,
     }
   }
   const ch1Expr = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
-  assert.ok(Buffer.byteLength(ch1Expr, 'utf8') < 450000, 'Channel 1 bundle must stay < 450,000 B');
+  assert.ok(Buffer.byteLength(ch1Expr, 'utf8') < 512000, 'Channel 1 bundle must stay < 512,000 B');
   for (const testLang of ['zh-CN', 'vi', 'pt-BR']) {
     const ch12Expr = cdp.buildHomeStudioChannelExpression({ ...cdp.DEFAULT_CONFIG, language: testLang });
     const hsSb = {

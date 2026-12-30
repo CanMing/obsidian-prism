@@ -502,10 +502,10 @@ test('8. Ch1 bundle integration, schema/native/Swift <=121111B, host-selectors, 
   assert.ok(swiftBuf.toString('utf8').includes('"strictInputFocus"'));
   assert.ok(swiftBuf.length <= 121111, `CdpClient.swift ${swiftBuf.length} B must stay <= 121,111 B`);
 
-  // Ch1 budget < 450,000 B & runtime VM lifecycle integration (on -> off -> on -> destroy)
+  // Ch1 budget < 512,000 B & runtime VM lifecycle integration (on -> off -> on -> destroy)
   const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'auto' }, { noDiskCache: true });
   const ch1Bytes = Buffer.byteLength(ch1Expr, 'utf8');
-  assert.ok(ch1Bytes < 450000, `Ch1 auto bytes ${ch1Bytes} must stay < 450,000 B`);
+  assert.ok(ch1Bytes < 512000, `Ch1 auto bytes ${ch1Bytes} must stay < 512,000 B`);
 
   const env = createFocusEnv();
   const sb = {

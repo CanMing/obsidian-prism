@@ -768,7 +768,7 @@ test('5) ui-runtime & stream-choreography: runGuardedMut prefers discardMutation
   env.win.__agPrism.destroy();
   assert.equal(io.disconnected, true, 'destroy() must disconnect shared offscreen IO');
   assert.equal(subRunning.getAttribute('data-ag-offscreen'), null, 'destroy() must clean up all data-ag-offscreen attributes');
-  assert.equal(subUnsubCalls, 2);
+  assert.equal(subUnsubCalls, 3); // ui-runtime-route + ui-runtime-root + ui-runtime-root-style
 
   // 5c) stream-choreography: streamMutating 真实置位 + 侧栏批量扫描避免逐行 qsa('button')
   const env2 = createMiniDom();

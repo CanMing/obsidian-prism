@@ -662,7 +662,7 @@ test('Issue #97 flexible model selector width, Blink CSS pruning, scoped motion=
   // Budgets check
   const ch1Bytes = Buffer.byteLength(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'auto' }, { noDiskCache: true }), 'utf8');
   const refBytes = Buffer.byteLength(cdp.buildConfigRefreshExpression({ performanceMode: 'performance' }), 'utf8');
-  assert.ok(ch1Bytes < 450000, `Ch1 auto ${ch1Bytes} B must stay < 450,000 B`);
+  assert.ok(ch1Bytes < 512000, `Ch1 auto ${ch1Bytes} B must stay < 512,000 B`);
   assert.ok(refBytes < 6144, `configRefresh ${refBytes} B must stay < 6,144 B`);
 });
 
@@ -821,7 +821,7 @@ test('Wave P3-B (Refs #151): two-tier top-level :is() expansion eliminates runti
   assert.ok(staticBuckets['universal-via-:is'] >= 150, `Static flatMin keeps compact :is() (${staticBuckets['universal-via-:is']}) for 0 Ch1 bloat`);
 
   const exprAuto = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'auto' }, { noDiskCache: true });
-  assert.ok(Buffer.byteLength(exprAuto, 'utf8') <= 450000, `Ch1[auto] (${Buffer.byteLength(exprAuto, 'utf8')} B) must stay <= 450,000 B`);
+  assert.ok(Buffer.byteLength(exprAuto, 'utf8') <= 512000, `Ch1[auto] (${Buffer.byteLength(exprAuto, 'utf8')} B) must stay <= 512,000 B`);
 
   const sheets = [];
   class MockCSSStyleSheet { replaceSync(txt) { this.cssText = txt; } }

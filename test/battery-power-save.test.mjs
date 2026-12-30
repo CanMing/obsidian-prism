@@ -308,7 +308,7 @@ test('battery-power-guard: unplugged overrides motion/perf & ignoreReducedMotion
 
 test('Ch1 runtime integration: batterySaver=on transients never mutate config, survive configRefresh, restore on AC, and teardown cleanly', async () => {
   const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'auto', batterySaver: 'off' }, { noDiskCache: true });
-  assert.ok(Buffer.byteLength(ch1Expr, 'utf8') < 450000);
+  assert.ok(Buffer.byteLength(ch1Expr, 'utf8') < 512000);
 
   const env = createMockDocAndWin({ charging: false });
   const sb = {

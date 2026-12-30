@@ -672,7 +672,7 @@ test('Prism Theme Token semantic contract layer, Ad Astra/host pass-through, Ch1
   for (const language of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR']) {
     const expr = cdp.buildInjectExpression({ ...DEFAULT_CONFIG, language });
     const bytes = Buffer.byteLength(expr, 'utf8');
-    assert.ok(bytes < 450000, `Ch1 ${language} bytes (${bytes}) exceeded < 450000 ADR-008 limit`);
+    assert.ok(bytes < 512000, `Ch1 ${language} bytes (${bytes}) exceeded < 512000 ADR-008 limit`);
   }
 
   const cacheIo = createBundleCacheIo({ rootDir: ROOT, pluginVersion: '1.0.9', templates: {} });

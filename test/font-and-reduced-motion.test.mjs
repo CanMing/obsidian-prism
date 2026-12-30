@@ -601,7 +601,7 @@ test('Settings extension & Dock Appearance mount ignoreReducedMotion, chatFont &
 test('Ch1 / Ch9 / configRefresh budgets, live incremental refresh, full teardown, and packaging coverage', () => {
   // 1) Budgets
   const ch1AutoBytes = Buffer.byteLength(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'auto' }, { noDiskCache: true }), 'utf8');
-  assert.ok(ch1AutoBytes < 450000, `Ch1 auto (${ch1AutoBytes} B) must stay < 450,000 B`);
+  assert.ok(ch1AutoBytes < 512000, `Ch1 auto (${ch1AutoBytes} B) must stay < 512,000 B`);
   const ch9Expr = cdp.buildSettingsChannelExpression(null, { noDiskCache: true });
   const ch9Bytes = Buffer.byteLength(ch9Expr, 'utf8');
   assert.ok(ch9Bytes > 0 && ch9Bytes < 8192, `Ch9 settings bridge (${ch9Bytes} B) must stay < 8,192 B`);

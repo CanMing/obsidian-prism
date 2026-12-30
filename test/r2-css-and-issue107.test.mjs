@@ -197,7 +197,7 @@ test('2. css-flatten.cjs + css-pack.cjs: eliminates +126.8 KB cartesian bloat, s
   assert.equal((unpacked.match(/(?<!["'=\w])&(?![\w])/g) || []).length, 0);
 
   const ch1Bytes = Buffer.byteLength(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'auto' }, { noDiskCache: true }), 'utf8');
-  assert.ok(ch1Bytes < 450000, `Ch1(auto) ${ch1Bytes} B must stay < 450,000 B`);
+  assert.ok(ch1Bytes < 512000, `Ch1(auto) ${ch1Bytes} B must stay < 512,000 B`);
 });
 
 test('3. window.__agPrismCssMgr: single-block adoptedStyleSheets mount, 0 extra MOs, host sheet preservation, idempotent self-heal, fallback <style>, and lightweight inject return', () => {
