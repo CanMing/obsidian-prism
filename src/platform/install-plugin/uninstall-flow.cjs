@@ -171,6 +171,7 @@ async function uninstallPlugin(opts = {}) {
   if (isProtectedUserDataPath(targetDir)) {
     throw new Error(`Refusing to uninstall protected directory: ${targetDir}`);
   }
+  assertNoSymbolicLinkInChain(targetDir, null, "target directory");
   const stoppedPid = await stopExistingDaemonInDir(targetDir, opts.daemonStopOpts);
   const legacyDir = getLegacyTempPluginDir(targetDir);
   if (legacyDir && !isProtectedUserDataPath(legacyDir)) {

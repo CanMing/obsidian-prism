@@ -621,9 +621,14 @@ function createThemePackBuilder({ rootDir = DEFAULT_ROOT_DIR, readConfig = null,
           sourceBodies: theme.sourceBodies,
           hasSignedScripts: Boolean(signedMeta),
         });
+        const escapeSlotSentinel = (jsonExpr) => jsonExpr.replace(/__(?:BC|TH)__/g, (m) => `\\u005f${m.slice(1)}`);
+        const packedCss = packLzssJsExpr(theme.cssText);
         const rtMap = {
-          __CSS__: packLzssJsExpr(theme.cssText) || serializeJsonForEval(theme.cssText),
-          __ASSETS__: serializeJsonForEval(theme.assets || []),
+          __CSS__:
+            packedCss && !/__BC__|__TH__/.test(packedCss)
+              ? packedCss
+              : escapeSlotSentinel(serializeJsonForEval(theme.cssText)),
+          __ASSETS__: escapeSlotSentinel(serializeJsonForEval(theme.assets || [])),
         };
         const minRuntime = template.replace(/__CSS__|__ASSETS__/g, (m) => rtMap[m]);
         const codeHash = computeHash(minRuntime);

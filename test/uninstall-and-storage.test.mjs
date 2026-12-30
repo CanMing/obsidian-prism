@@ -1282,3 +1282,61 @@ test('R2-P1-3 & R2-P1-4 regression (Node): usage cache override and all 5 uninst
     fs.rmSync(rootTmp, { recursive: true, force: true });
   }
 });
+
+test('R3-P2-1 regression (Node): uninstallPlugin rejects symlinked/ancestor-junction targetDir before touching daemon pid or requiring targetDir/cdp.js', async () => {
+  const rootTmp = mkTempDir('prism-r3-p2-1-');
+  const cleanupLinks = [];
+  try {
+    const victimDir = path.join(rootTmp, 'victim');
+    const victimTarget = path.join(victimDir, 'plugins', 'obsidian-prism');
+    fs.mkdirSync(victimTarget, { recursive: true });
+    const pidFile = path.join(victimTarget, '.daemon.pid');
+    const poisonMarker = path.join(rootTmp, 'cdp-required.marker');
+    fs.writeFileSync(pidFile, '999999\n', 'utf8');
+    fs.writeFileSync(
+      path.join(victimTarget, 'cdp.js'),
+      `require('node:fs').writeFileSync(${JSON.stringify(poisonMarker)}, 'EXECUTED', 'utf8'); module.exports = { readPort: () => null };\n`,
+      'utf8'
+    );
+
+    const evilAncestor = path.join(rootTmp, 'evil-link');
+    fs.symlinkSync(victimDir, evilAncestor, process.platform === 'win32' ? 'junction' : 'dir');
+    cleanupLinks.push(evilAncestor);
+    const linkedTarget = path.join(evilAncestor, 'plugins', 'obsidian-prism');
+
+    await assert.rejects(
+      () =>
+        installTool.uninstallPlugin({
+          targetDir: linkedTarget,
+          noCdp: false,
+          syncShortcuts: false,
+          purgeData: false,
+        }),
+      /Refusing symbolic link in target directory chain/
+    );
+    assert.equal(fs.existsSync(pidFile), true, '.daemon.pid inside victim behind ancestor junction must remain untouched');
+    assert.equal(fs.existsSync(poisonMarker), false, 'targetDir/cdp.js behind ancestor junction must never be required');
+
+    // Direct leaf junction on targetDir itself must also be rejected upfront
+    const leafLink = path.join(rootTmp, 'leaf-target-link');
+    fs.symlinkSync(victimTarget, leafLink, process.platform === 'win32' ? 'junction' : 'dir');
+    cleanupLinks.push(leafLink);
+    await assert.rejects(
+      () =>
+        installTool.uninstallPlugin({
+          targetDir: leafLink,
+          noCdp: false,
+          syncShortcuts: false,
+          purgeData: false,
+        }),
+      /Refusing symbolic link in target directory chain/
+    );
+    assert.equal(fs.existsSync(pidFile), true, '.daemon.pid behind leaf junction targetDir must remain untouched');
+    assert.equal(fs.existsSync(poisonMarker), false, 'targetDir/cdp.js behind leaf junction must never be required');
+  } finally {
+    for (const lnk of cleanupLinks) {
+      try { fs.rmSync(lnk, { recursive: true, force: true }); } catch {}
+    }
+    fs.rmSync(rootTmp, { recursive: true, force: true });
+  }
+});

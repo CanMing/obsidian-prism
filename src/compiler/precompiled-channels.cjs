@@ -71,7 +71,7 @@ function readPrecompiledManifest(precompiledDir) {
 
 const NON_CALL_PAREN_PREV_KW = new Set([
   'return', 'throw', 'case', 'delete', 'void', 'typeof', 'instanceof', 'in', 'of',
-  'new', 'yield', 'await', 'else', 'do', 'if', 'while', 'for', 'with',
+  'new', 'yield', 'await', 'else', 'do',
 ]);
 
 function decodeStaticPropertyKeyAt(sig, idx) {

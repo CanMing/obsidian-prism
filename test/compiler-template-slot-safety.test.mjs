@@ -11,6 +11,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const cdp = require(path.join(ROOT, 'cdp.js'));
 const { createBundleCache } = require(path.join(ROOT, 'src', 'compiler', 'bundle-cache.cjs'));
 const { createCh1Templates } = require(path.join(ROOT, 'src', 'compiler', 'ch1-templates.cjs'));
+const { detectForbiddenEvalConstructs } = require(path.join(ROOT, 'src', 'compiler', 'precompiled-channels.cjs'));
 
 const POISON_SENTINEL =
   'Inter __AG_REF_VER__ __AG_REF_HASH__ __TH__ __RT__ __MC__ __MS__ __RAW_BODY__ __ASSETS__ $& $\'';
@@ -136,8 +137,8 @@ test('R2-P1-2: all channel builders using single-pass replacement survive placeh
     );
   }
 
-  // Ch30 themePack: short external CSS containing __ASSETS__ and themePrefs containing __TH__
-  const shortCss = ':root{--ag-x:"__ASSETS__";}';
+  // Ch30 themePack (R3-P2-2): short uncompressed external CSS containing __BC__ __TH__ __ASSETS__ must survive Stage 1 + Stage 2 verbatim
+  const shortCss = ':root{--ag-x:"__BC__ __TH__ __ASSETS__";}';
   const cssSha = crypto.createHash('sha256').update(shortCss, 'utf8').digest('hex');
   const themeExpr = cdp.buildThemePackChannel(
     { ...poisonedBase, themeId: 'sample-ext' },
@@ -159,6 +160,68 @@ test('R2-P1-2: all channel builders using single-pass replacement survive placeh
   assert.ok(themeExpr.length > 0, 'themePack must compile sample-ext');
   assert.doesNotThrow(() => new vm.Script(themeExpr, { filename: 'poison-themePack.js' }));
   assert.ok(themeExpr.includes('__TH__ __ASSETS__'), 'themePrefs literal must survive intact');
+  const appendedStyles = [];
+  const tWin = {
+    location: { href: 'http://127.0.0.1:5173/', protocol: 'http:', hostname: '127.0.0.1' },
+  };
+  tWin.self = tWin;
+  tWin.top = tWin;
+  const tDoc = {
+    readyState: 'complete',
+    title: 'Antigravity',
+    documentElement: { setAttribute() {}, removeAttribute() {} },
+    body: { classList: { contains: (c) => c === 'theme-standalone' } },
+    head: { appendChild: (el) => { appendedStyles.push(el); return el; } },
+    createElement: (tag) => ({ tagName: tag, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, remove() {} }),
+    getElementById: () => null,
+    querySelector: () => null,
+  };
+  const mountRes = vm.runInNewContext(themeExpr, {
+    window: tWin,
+    globalThis: tWin,
+    document: tDoc,
+    location: tWin.location,
+    Promise,
+    Object,
+    Array,
+    JSON,
+    TextEncoder,
+  });
+  assert.equal(mountRes?.ok, true, 'short external theme containing __BC__/__TH__ must mount cleanly');
+  assert.equal(
+    appendedStyles[0]?.textContent,
+    ':root{--ag-x:"__BC__ __TH__ __ASSETS__"}',
+    'short external CSS literal __BC__/__TH__/__ASSETS__ must reach DOM verbatim'
+  );
+});
+
+test('R3-P2-3: detectForbiddenEvalConstructs ignores condition-header parens (if/while/for/with) while blocking real grouped eval/Function calls', () => {
+  for (const safeSnippet of [
+    'if (x instanceof Function) (cb)();',
+    'while (fn === Function) (cb)();',
+    'for (const f of [Function]) (cb)();',
+    'with (Function) (cb)();',
+    'if (typeof eval === "function") (cb)();',
+  ]) {
+    assert.deepEqual(
+      detectForbiddenEvalConstructs(safeSnippet),
+      { hasEvalCall: false, hasNewFunction: false, clean: true },
+      `statement condition header must not false-positive: ${safeSnippet}`
+    );
+  }
+  for (const blockedSnippet of [
+    'if ((eval)("1")) {}',
+    'if ((0, Function)("return 1")()) {}',
+    'while ((Function)("return 0")()) {}',
+    'return (eval)("1");',
+    'const f = new (Function)("return 1");',
+  ]) {
+    assert.equal(
+      detectForbiddenEvalConstructs(blockedSnippet).clean,
+      false,
+      `real grouped eval/Function invocation must still be blocked: ${blockedSnippet}`
+    );
+  }
 });
 
 test('R2-P2-2: MASCOT_WRAPPER_TPL off/borealis branch deletes __agDualMascotRigParts and buildSidebarCleanupExpression(false) detects orphan __agPrismSidebarParts', () => {
