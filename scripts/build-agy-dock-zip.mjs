@@ -23,6 +23,7 @@ import { ROOT_DIR, cdp, buildZip } from './build-common.mjs';
 
 const require = createRequire(import.meta.url);
 const { createFreshInstallConfig } = require('../src/config/schema.cjs');
+const { isPeriodic3dSourcePath, isThemePackDlcSourcePath } = require('../src/platform/install-manifest.cjs');
 const {
   DEFAULT_SYNC_SUBDIRS,
   isSafeManagedRelPath,
@@ -705,7 +706,11 @@ export function buildAgyDockZip({
 
   allEntries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
 
-  const zipBuf = buildZip(allEntries);
+  const shippableEntries = allEntries.filter(({ name }) => {
+    const clean = name.replace(/^native-plugin[/\\]/, '');
+    return !isPeriodic3dSourcePath(clean) && !isThemePackDlcSourcePath(clean);
+  });
+  const zipBuf = buildZip(shippableEntries);
   const sha256 = crypto.createHash('sha256').update(zipBuf).digest('hex');
   const fileName = `${AGY_DOCK_PLUGIN_ID}-v${cleanVer}.zip`;
   const finalPath = outputPath ? path.resolve(outputPath) : path.resolve(outDir, fileName);
@@ -719,7 +724,7 @@ export function buildAgyDockZip({
     version: cleanVer,
     sizeBytes: zipBuf.length,
     sha256,
-    fileCount: allEntries.length,
+    fileCount: shippableEntries.length,
     manifest: manifestObj,
   };
 }

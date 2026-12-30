@@ -94,7 +94,7 @@ function readRegularUtf8(rootDir, relPath) {
   if (!stat.isFile() || stat.isSymbolicLink()) {
     throw new Error(`missing_periodic_3d_source:${relPath}`);
   }
-  return fs.readFileSync(fullPath, 'utf8').replace(/\r\n/g, '\n');
+  return fs.readFileSync(fullPath, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 }
 
 function isRegularFile(rootDir, relPath) {
