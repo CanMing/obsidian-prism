@@ -140,9 +140,12 @@ test('PURGE_DATA_FILES (17/17), PROTECTED_USER_PATHS (15/15), and USER_OWNED_ASS
   assert.deepEqual(extractCsStringArray(genCs, 'PurgeDataFiles'), expectedPurge, 'GeneratedSsot.g.cs PurgeDataFiles must match 17/17');
   assert.deepEqual(extractSwiftStringArray(genSwift, 'purgeDataFiles'), expectedPurge, 'GeneratedSsot.g.swift purgeDataFiles must match 17/17');
 
-  // tools/install-plugin.cjs must consume im.PURGE_DATA_FILES directly (no stale hardcoded list)
-  const installPluginSrc = readUtf8('tools/install-plugin.cjs');
-  assert.ok(installPluginSrc.includes('for (const name of im.PURGE_DATA_FILES)'), 'tools/install-plugin.cjs must iterate im.PURGE_DATA_FILES');
+  // tools/install-plugin.cjs (+ src/platform/install-plugin/*.cjs) must consume im.PURGE_DATA_FILES directly (no stale hardcoded list)
+  const installPluginSrc = [
+    readUtf8('tools/install-plugin.cjs'),
+    readUtf8('src/platform/install-plugin/uninstall-flow.cjs'),
+  ].join('\n');
+  assert.ok(installPluginSrc.includes('for (const name of im.PURGE_DATA_FILES)'), 'install-plugin uninstall-flow must iterate im.PURGE_DATA_FILES');
 
   // remove.js fallback array must also retain all 17 entries
   const removeSrc = readUtf8('remove.js');

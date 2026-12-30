@@ -714,7 +714,16 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
 });
 
 test('security-daemon 8: install-plugin atomicWriteFileSync uses crypto.randomBytes + O_EXCL ("wx") and copyDirRecursiveSync skips pid/log/tmp files', () => {
-  const installerSrc = fs.readFileSync(path.join(ROOT_DIR, 'tools', 'install-plugin.cjs'), 'utf8');
+  const installerDir = path.join(ROOT_DIR, 'src', 'platform', 'install-plugin');
+  const installerModules = fs
+    .readdirSync(installerDir)
+    .filter((f) => f.endsWith('.cjs'))
+    .sort()
+    .map((f) => fs.readFileSync(path.join(installerDir, f), 'utf8'));
+  const installerSrc = [
+    fs.readFileSync(path.join(ROOT_DIR, 'tools', 'install-plugin.cjs'), 'utf8'),
+    ...installerModules,
+  ].join('\n');
   assert.ok(installerSrc.includes('crypto.randomBytes(8).toString("hex")'), 'atomicWriteFileSync 必须使用 crypto.randomBytes 生成临时文件名');
   assert.ok(installerSrc.includes('fs.openSync(tmpPath, "wx", mode)'), 'atomicWriteFileSync 必须使用 wx 排他创建临时文件');
   assert.equal(installerSrc.includes('Math.random()'), false, 'atomicWriteFileSync 不得再使用弱随机 Math.random()');

@@ -280,10 +280,19 @@ async function waitFor(fn, timeoutMs = 8000, intervalMs = 80) {
 }
 
 test('静态红线门禁: cdp.js / src/platform/process-probe.cjs / tools/install-plugin.cjs 零隐藏 PowerShell / 零 WMI / 零 WScript.Shell / 0 BOM / 0 CRLF / Ch1 体积红线', () => {
+  const installPluginSubdir = path.join(ROOT_DIR, 'src', 'platform', 'install-plugin');
+  const installPluginSubfiles = fs.existsSync(installPluginSubdir)
+    ? fs
+        .readdirSync(installPluginSubdir)
+        .filter((f) => f.endsWith('.cjs'))
+        .sort()
+        .map((f) => path.join('src', 'platform', 'install-plugin', f))
+    : [];
   const targetFiles = [
     'cdp.js',
     path.join('src', 'platform', 'process-probe.cjs'),
     path.join('tools', 'install-plugin.cjs'),
+    ...installPluginSubfiles,
   ];
   const forbiddenPatterns = [
     /-EncodedCommand/i,

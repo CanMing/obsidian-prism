@@ -357,7 +357,21 @@ test('av-hygiene 5: full-repo runtime scripts have zero -EncodedCommand, -Window
         .filter((f) => f.endsWith('.mjs'))
         .map((f) => `src/daemon/archive/${f}`)
     : [];
-  const targets = ['cdp.js', 'src/platform/process-probe.cjs', 'tools/install-plugin.cjs', ...daemonFiles, ...archiveSubFiles];
+  const installPluginDir = path.join(ROOT_DIR, 'src/platform/install-plugin');
+  const installPluginSubFiles = fs.existsSync(installPluginDir)
+    ? fs
+        .readdirSync(installPluginDir)
+        .filter((f) => f.endsWith('.cjs'))
+        .map((f) => `src/platform/install-plugin/${f}`)
+    : [];
+  const targets = [
+    'cdp.js',
+    'src/platform/process-probe.cjs',
+    'tools/install-plugin.cjs',
+    ...installPluginSubFiles,
+    ...daemonFiles,
+    ...archiveSubFiles,
+  ];
   const forbidden = [
     ['-Encoded' + 'Command', new RegExp('-Encoded' + 'Command\\b', 'i')],
     ['-WindowStyle Hidden', new RegExp('-WindowStyle\\s+Hidden', 'i')],

@@ -590,7 +590,16 @@ test(
 );
 
 test('tools/install-plugin.cjs enforces POSIX least-privilege chmod, atomic upgrade engine (0 raw copyFileSync), and thought-cache symlink guard', () => {
-  const src = fs.readFileSync(path.join(ROOT_DIR, 'tools', 'install-plugin.cjs'), 'utf8');
+  const installerDir = path.join(ROOT_DIR, 'src', 'platform', 'install-plugin');
+  const installerModules = fs
+    .readdirSync(installerDir)
+    .filter((f) => f.endsWith('.cjs'))
+    .sort()
+    .map((f) => fs.readFileSync(path.join(installerDir, f), 'utf8'));
+  const src = [
+    fs.readFileSync(path.join(ROOT_DIR, 'tools', 'install-plugin.cjs'), 'utf8'),
+    ...installerModules,
+  ].join('\n');
   assert.ok(src.includes('process.platform === "win32"'), 'clearReadOnlyIfRegularFile must branch on win32 vs POSIX');
   assert.ok(src.includes('(st.mode & 0o200) === 0'), 'POSIX clearReadOnlyIfRegularFile must only add owner write bit when missing');
   assert.ok(src.includes('(st.mode & 0o777) | 0o200'), 'POSIX clearReadOnlyIfRegularFile must preserve existing bits without making files world-writable');

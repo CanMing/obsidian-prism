@@ -596,9 +596,21 @@ test('Phase 4D: schema.cjs, settings-panel bridge, cdp.js zombie pruning, instal
   assert.equal(typeof processProbe.isPidAlive, 'function');
   assert.equal(processProbe.isPidAlive(process.pid), true);
   assert.equal(processProbe.isPidAlive(-1), false);
-  const installPluginSrc = fs.readFileSync(path.join(ROOT, 'tools', 'install-plugin.cjs'), 'utf8');
-  assert.equal(installPluginSrc.includes('patch-asar.cjs'), false, 'tools/install-plugin.cjs must not require patch-asar.cjs');
-  assert.ok(installPluginSrc.includes('src/platform/process-probe.cjs'));
+  const installPluginDir = path.join(ROOT, 'src', 'platform', 'install-plugin');
+  const installPluginModules = fs
+    .readdirSync(installPluginDir)
+    .filter((f) => f.endsWith('.cjs'))
+    .sort()
+    .map((f) => fs.readFileSync(path.join(installPluginDir, f), 'utf8'));
+  const installPluginSrc = [
+    fs.readFileSync(path.join(ROOT, 'tools', 'install-plugin.cjs'), 'utf8'),
+    ...installPluginModules,
+  ].join('\n');
+  assert.equal(installPluginSrc.includes('patch-asar.cjs'), false, 'install-plugin modules must not require patch-asar.cjs');
+  assert.ok(
+    installPluginSrc.includes('process-probe.cjs'),
+    'install-plugin modules must decouple via src/platform/process-probe.cjs'
+  );
 
   // 5) REMOVE_EXPRESSION cleans all 16 audited globals + data-ag-prism-lang, preserves host data-theme, and drops 5 zombie deletes
   for (const zombieDel of ['__agCsCrabAssets', '__agCsEffortCore', '__agCsMascotCore', '__agCsPerfAssets', '__opChromaGatesSession']) {
