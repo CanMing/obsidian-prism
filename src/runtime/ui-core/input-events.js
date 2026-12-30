@@ -151,7 +151,7 @@ const dispatchComposerSubmit = (scopeEl, btn) => {
   if (!cl(scopeEl, S_HM)) scCtl.triggerSendLaunch?.(scopeEl, btn);
   const box = cl(scopeEl, `${S_IB},${S_CC},${_ts(T_SQ)},[data-side-panel-focus-scope="true"]`);
   const ed = (box && qs(box, `${S_CE},textarea,input`)) || scopeEl;
-  const rawTxt = String(ed?.[K_TC] ?? ed?.value ?? '').trim();
+  const rawTxt = String(ed?.value ? ed.value : (ed?.innerText ?? ed?.[K_TC] ?? '')).trim();
   if (rawTxt.length >= 2 && !motionReduced())
     safe(() => {
       const sn = wp('SnowEnhancer');
@@ -216,7 +216,7 @@ const onWinClick = (ev) =>
       if (hitPulse) actPulse(hitPulse);
       if (hitPulse || wasContextCardOpen) ST(() => !destroyed && syncContextCardOpenNotify(), 28);
     }
-    if (cl(t, S_TKT)) ST(scanTh, 25);
+    if (cl(t, S_TKT)) ST(() => !destroyed && scanTh(), 25);
     const isEn = (b) => b && !b.disabled;
     const sendBtn = cl(t, `${_ts('input-send-button')},${_ts('send-button')}`);
     if (isEn(sendBtn)) {

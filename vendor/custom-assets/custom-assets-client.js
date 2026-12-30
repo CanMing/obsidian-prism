@@ -121,6 +121,46 @@
     return '';
   }
 
+  function stripCssCommentsAndStrings(css) {
+    const n = css.length;
+    const skipStr = (start, q) => {
+      let k = start + 1;
+      while (k < n) {
+        if (css[k] === '\\' && k + 1 < n) { k += 2; continue; }
+        if (css[k] === q) return k + 1;
+        k += 1;
+      }
+      return n;
+    };
+    let out = '';
+    let i = 0;
+    while (i < n) {
+      const ch = css[i];
+      if (ch === '/' && css[i + 1] === '*') {
+        const end = css.indexOf('*/', i + 2);
+        i = end < 0 ? n : end + 2;
+        out += ' ';
+      } else if (ch === '"' || ch === "'") {
+        i = skipStr(i, ch);
+        out += ' ';
+      } else if ((ch === 'u' || ch === 'U') && (i === 0 || !/[a-zA-Z0-9_-]/.test(css[i - 1])) && /^url\s*\(/i.test(css.slice(i, i + 8))) {
+        i = css.indexOf('(', i) + 1;
+        while (i < n) {
+          const c = css[i];
+          if (c === '"' || c === "'") i = skipStr(i, c);
+          else if (c === '\\' && i + 1 < n) i += 2;
+          else if (c === ')') { i += 1; break; }
+          else i += 1;
+        }
+        out += ' ';
+      } else {
+        out += ch;
+        i += 1;
+      }
+    }
+    return out;
+  }
+
   function detectCustomCssFontVars(customCssInput) {
     if (customCssInput === true) {
       return { hasUiVar: true, hasChatVar: true, hasCodeVar: true };
@@ -128,7 +168,7 @@
     if (typeof customCssInput !== 'string' || !customCssInput) {
       return { hasUiVar: false, hasChatVar: false, hasCodeVar: false };
     }
-    const clean = customCssInput.replace(/\/\*[\s\S]*?\*\//g, '');
+    const clean = stripCssCommentsAndStrings(customCssInput);
     return {
       hasUiVar: /--ag-prism-ui-font\s*:/i.test(clean),
       hasChatVar: /--ag-prism-chat-font\s*:/i.test(clean),
@@ -173,14 +213,14 @@
 
     // 2b) Conversation prose font layer (activates when uiFont != default or custom.css declares --ag-prism-chat-font)
     if (!chatStack && (uiStack || fontVars.hasChatVar)) {
-      const chatVarExpr = uiStack
-        ? 'var(--ag-prism-chat-font,var(--ag-prism-ui-font-resolved))'
-        : 'var(--ag-prism-chat-font,var(--font-sans))';
       const chatFont = uiStack
         ? 'var(--ag-prism-chat-font,var(--ag-prism-ui-font-resolved)) !important'
         : 'var(--ag-prism-chat-font,var(--font-sans))';
+      const chatRuleBody = uiStack
+        ? `--font-sans:var(--ag-prism-chat-font,var(--ag-prism-ui-font-resolved));font-family:${chatFont};`
+        : `font-family:${chatFont};`;
       rules.push(
-        `html[data-ag-cs-style] :is([data-testid="conversation-view"],[data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"],[data-testid="artifact-view"],[data-testid="side-question-panel"],[data-testid="subagent-tab-conversation"],.ag-prism-thought-body,.ag-prism-thought-overlay,[data-testid="agent-input-box"] :is([data-lexical-editor="true"],[contenteditable="true"],textarea,input)){--font-sans:${chatVarExpr};font-family:${chatFont};}`,
+        `html[data-ag-cs-style] :is([data-testid="conversation-view"],[data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"],[data-testid="artifact-view"],[data-testid="side-question-panel"],[data-testid="subagent-tab-conversation"],.ag-prism-thought-body,.ag-prism-thought-overlay,[data-testid="agent-input-box"] :is([data-lexical-editor="true"],[contenteditable="true"],textarea,input)){${chatRuleBody}}`,
         `html[data-ag-cs-style] :is([data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"],[data-testid="artifact-view"],[data-testid="side-question-panel"],[data-testid="subagent-tab-conversation"],.ag-prism-thought-body) :is(p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dt,dd,a,strong,em){font-family:${chatFont};}`
       );
     }

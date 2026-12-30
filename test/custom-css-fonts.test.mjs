@@ -1284,3 +1284,43 @@ test('Issue #600: customCss="on" with all fonts="default" never overrides UI/cha
     customAssetsClient.destroy(env.doc);
   }
 });
+
+test('Blind-review [P1-11]: CSS state-machine comment/string/url stripper and zero self-referential --font-sans cycle on chat-only var', () => {
+  const defaultCfg = { customCss: 'on', uiFont: 'default', chatFont: 'default', codeFont: 'default', terminalFont: 'default' };
+
+  // 1) Quoted "/*" and "*/" in content strings must NOT swallow real --ag-prism-ui-font declaration between them
+  const quotedSlashStar = '.a::before{content:"/*"} :root{--ag-prism-ui-font:Inter;} .b::after{content:"*/"}';
+  const uiBridge = customAssetsClient.buildGlobalFontBridgeCss(defaultCfg, quotedSlashStar);
+  assert.ok(uiBridge.includes('--font-sans:var(--ag-prism-ui-font,'), 'Quoted "/*" must not truncate real --ag-prism-ui-font declaration');
+
+  // 2) Escaped quote inside string followed by real declaration works cleanly
+  const escapedQuote = '.a::before{content:"a\\"/*b"} :root{--ag-prism-code-font:"JetBrains Mono";}';
+  const codeBridge = customAssetsClient.buildGlobalFontBridgeCss(defaultCfg, escapedQuote);
+  assert.ok(codeBridge.includes('--ag-cs-mono-stack:var(--ag-prism-code-font,'), 'Escaped quote inside string must not desync parser');
+
+  // 3) Var names inside quoted strings, url(...), or unclosed comments to EOF must NOT trigger false-positive font bridge
+  assert.equal(
+    customAssetsClient.buildGlobalFontBridgeCss(defaultCfg, '.a::before{content:"--ag-prism-ui-font:x"}'),
+    '',
+    'Quoted string containing --ag-prism-ui-font: must not trigger font bridge'
+  );
+  assert.equal(
+    customAssetsClient.buildGlobalFontBridgeCss(defaultCfg, '.a{background:url(data:text/plain,/*--ag-prism-ui-font:x*/--ag-prism-chat-font:y)}'),
+    '',
+    'url(...) payload containing font var names must not trigger font bridge'
+  );
+  assert.equal(
+    customAssetsClient.buildGlobalFontBridgeCss(defaultCfg, '.a{color:red} /* --ag-prism-ui-font: Inter; --ag-prism-chat-font: Lora;'),
+    '',
+    'Unclosed /* comment to EOF must not trigger font bridge'
+  );
+
+  // 4) Single --ag-prism-chat-font declaration with uiFont=default must NOT emit W3C self-referential --font-sans:var(--ag-prism-chat-font,var(--font-sans))
+  const chatOnly = customAssetsClient.buildGlobalFontBridgeCss(defaultCfg, '.scoped{--ag-prism-chat-font:"Lora";}');
+  assert.ok(chatOnly.includes('font-family:var(--ag-prism-chat-font,var(--font-sans));'), 'Chat-only bridge must set font-family cleanly');
+  assert.equal(
+    chatOnly.includes('--font-sans:var(--ag-prism-chat-font,var(--font-sans))'),
+    false,
+    'Chat-only bridge with uiFont=default must NEVER emit self-referential --font-sans cycle'
+  );
+});

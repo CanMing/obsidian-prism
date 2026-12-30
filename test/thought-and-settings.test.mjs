@@ -1020,20 +1020,43 @@ test('settings bridge mounts into the pt-BR Appearance panel (Aparência) and pi
     assert.equal(secPt.parentElement.parentElement, pt.scroller);
     assert.equal(secPt.getAttribute('data-ag-locale'), 'pt-BR');
 
-    // 2) Unknown locale: single visible page panel is preferred over the scroller
-    const single = build([{ title: 'Geral', hidden: true, vis: false }, { title: 'General', hidden: false, vis: true }]);
-    settingsPanel.mountOrSyncSettingsSection({ version: '1.0.9', lang: 'en', getLang: () => 'en', document: single.doc });
-    assert.equal(single.doc.getElementById(settingsPanel.SETTINGS_SEC_ID).parentElement, single.pages[1].el, 'Single visible page panel must host the bridge');
+    // 2) [P2-1] Non-Appearance page (General/Account) without Appearance anchor must NOT mount the bridge
+    const nonApp = build([{ title: 'Geral', hidden: true, vis: false }, { title: 'General', hidden: false, vis: true }]);
+    settingsPanel.mountOrSyncSettingsSection({ version: '1.0.9', lang: 'en', getLang: () => 'en', document: nonApp.doc });
+    assert.equal(nonApp.doc.getElementById(settingsPanel.SETTINGS_SEC_ID), null, 'General/Account page without Appearance anchors must NOT host the bridge');
+
+    // 2b) Unknown locale Appearance page with active Appearance nav item mounts cleanly into the single visible panel
+    const unknownAppNav = build([{ title: 'Generale', hidden: true, vis: false }, { title: 'Aspetto', hidden: false, vis: true }]);
+    const navBtn = unknownAppNav.doc.createElement('button');
+    navBtn.setAttribute('data-testid', 'settings-nav-item-Appearance');
+    navBtn.setAttribute('aria-current', 'page');
+    unknownAppNav.doc.body.appendChild(navBtn);
+    settingsPanel.mountOrSyncSettingsSection({ version: '1.0.9', lang: 'en', getLang: () => 'en', document: unknownAppNav.doc });
+    assert.equal(unknownAppNav.doc.getElementById(settingsPanel.SETTINGS_SEC_ID)?.parentElement, unknownAppNav.pages[1].el, 'Unknown-locale Appearance page with active Appearance nav item must host the bridge');
+
+    // 2c) Unknown locale Appearance page with theme radiogroup (Light/Dark/System) also mounts cleanly
+    const unknownAppTheme = build([{ title: 'Account', hidden: true, vis: false }, { title: 'Aspetto', hidden: false, vis: true }]);
+    const rg = unknownAppTheme.doc.createElement('div');
+    rg.setAttribute('role', 'radiogroup');
+    rg.textContent = 'Light Dark System';
+    unknownAppTheme.pages[1].el.appendChild(rg);
+    settingsPanel.mountOrSyncSettingsSection({ version: '1.0.9', lang: 'en', getLang: () => 'en', document: unknownAppTheme.doc });
+    assert.equal(unknownAppTheme.doc.getElementById(settingsPanel.SETTINGS_SEC_ID)?.parentElement, unknownAppTheme.pages[1].el, 'Unknown-locale Appearance page with theme radiogroup must host the bridge');
 
     // 3) Ambiguous (two visible page panels): never mount into the raw scroller column
     const amb = build([{ title: 'One', hidden: false, vis: true }, { title: 'Two', hidden: false, vis: true }]);
+    const ambNav = amb.doc.createElement('button');
+    ambNav.setAttribute('data-testid', 'settings-nav-item-Appearance');
+    ambNav.setAttribute('aria-current', 'page');
+    amb.doc.body.appendChild(ambNav);
     settingsPanel.mountOrSyncSettingsSection({ version: '1.0.9', lang: 'en', getLang: () => 'en', document: amb.doc });
     assert.equal(amb.doc.getElementById(settingsPanel.SETTINGS_SEC_ID), null, 'Ambiguous panels must skip mounting instead of appending to the scroller');
     assert.equal(amb.scroller.querySelector('#ag-cs-settings-sec'), null, 'Card must never be a child of the flex-row settings scroller');
 
-    // 4) Bridge CSS looks like a native row (host tokens, nowrap button, shrinkable text)
+    // 4) Bridge CSS looks like a native row (host tokens, light-safe translucent fallback, nowrap button, shrinkable text)
     const css = pt.doc.getElementById('ag-prism-settings-bridge-css')?.textContent || '';
-    assert.ok(css.includes('white-space:nowrap') && css.includes('min-width:0') && css.includes('var(--card') && css.includes('border-radius:12px'), 'Bridge CSS must style a compact native row, not a stretched column');
+    assert.ok(css.includes('white-space:nowrap') && css.includes('min-width:0') && css.includes('var(--card,#8881)') && css.includes('border-radius:12px'), 'Bridge CSS must style a compact native row with light-safe translucent fallback');
+    assert.equal(css.includes('#141418'), false, 'Bridge CSS must not fall back to solid dark #141418 on light themes');
     assert.equal(css.includes('align-self:flex-start'), false, 'No side-column workaround needed once the card mounts inside a page panel');
   } finally {
     if (prevDoc === undefined) delete globalThis.document;

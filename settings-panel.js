@@ -4,7 +4,7 @@ const PRISM_STORAGE_KEYS = 'ag-prism:config|ag-prism:lastFileConfig|agClaudeStyl
 const PRISM_STORAGE_PREFIXES = ['ag-prism:trajRollup.v1:'];
 const AP = /^(Appearance|外观|外觀|外観|외관|모양|Apariencia|Apparence|Darstellung|Erscheinungsbild|Görünüm|Aparência|Giao diện|Внешний вид|Оформление)$/;
 const L10N = {'zh-CN':[`在 ${D} 管理全部视觉与高级模块设置`,`打开 ${D}`],'zh-TW':[`在 ${D} 管理全部視覺與進階模組設定`,`開啟 ${D}`],en:[`Visual & module settings in ${D}`,`Open ${D}`],ja:[`外観・モジュール設定を ${D} で管理`,`${D} を開く`],ko:[`${D}에서 시각 및 모듈 설정 관리`,`${D} 열기`],es:[`Ajustes visuales en ${D}`,`Abrir ${D}`],fr:[`Réglages visuels dans ${D}`,`Ouvrir ${D}`],de:[`Optik & Module im ${D}`,`${D} öffnen`],tr:[`Görünüm ve modüller ${D}'ta`,`${D} Aç`],vi:[`Cài đặt giao diện & mô-đun tại ${D}`,`Mở ${D}`],'pt-BR':[`Configurações visuais e módulos no ${D}`,`Abrir ${D}`],ru:[`Оформление и модули в ${D}`,`Открыть ${D}`]};
-const CSS = `#${SEC}{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;box-sizing:border-box;margin:0;padding:10px 12px;border-radius:12px;border:1px solid var(--border,#ffffff14);background:var(--card,#141418);color:var(--foreground,inherit)}#${SEC}>div{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}#${SEC} b{font-size:13px;font-weight:500}#${SEC} p{margin:0;font-size:12px;line-height:1.35;color:var(--muted-foreground,#8a8a98)}#${SEC} button{flex:none;white-space:nowrap;border:0;border-radius:8px;padding:6px 12px;font-size:12.5px;font-weight:500;background:var(--primary,#669df6);color:var(--primary-foreground,#fff);cursor:pointer}`;
+const CSS = `#${SEC}{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;box-sizing:border-box;margin:0;padding:10px 12px;border-radius:12px;border:1px solid var(--border,#8883);background:var(--card,#8881);color:var(--foreground,inherit)}#${SEC}>div{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}#${SEC} b{font-size:13px;font-weight:500}#${SEC} p{margin:0;font-size:12px;line-height:1.35;color:var(--muted-foreground,#8a8a98)}#${SEC} button{flex:none;white-space:nowrap;border:0;border-radius:8px;padding:6px 12px;font-size:12.5px;font-weight:500;background:var(--primary,#669df6);color:var(--primary-foreground,#fff);cursor:pointer}`;
 const getWin = () => (g.window && typeof g.window === 'object' ? g.window : g);
 const resolveLocale = r => {
   const w = getWin(), doc = w.document || g.document;
@@ -31,15 +31,14 @@ const findHost = d => {
   for (const r of sc ? [sc] : d.querySelectorAll?.('[role="dialog"]') || []) {
     const a = q(r, '[data-prism-anchor="appearance"]'); if (a) return [a.parentElement || a, a];
     for (const tag of ['h2', 'h1', 'h3']) for (const h of r.querySelectorAll?.(tag) || []) if (AP.test((h.textContent || '').trim())) return [h.closest?.('div.p-6') || h.parentElement || r];
-    // Host pre-renders every settings page (display:none switch): never append to the raw
-    // row-flex scroller (it renders as a stretched side column) — use the single visible
-    // page panel, or skip mounting when it is ambiguous.
     if (sc) {
+      const n = q(d, '[data-testid="settings-nav-item-Appearance"],[data-testid="settings-nav-item-appearance"]');
+      const an = !!(n && 'aria-current,aria-selected,data-active,data-selected,data-state'.split(',').some(k => /^(?:page|true|active)$/.test(n.getAttribute?.(k) || '')));
+      const ac = e => !!(q(e, '[data-testid*="appearance"],[data-testid*="theme"]') || (q(e, '[role="radiogroup"]') && /\b(?:light|dark|system)\b/i.test(e.textContent || '')));
       let p = null;
       for (const e of r.querySelectorAll?.('div.p-6') || []) {
-        if (typeof e.checkVisibility === 'function' && !e.checkVisibility()) continue;
-        if (!q(e, 'h2')) continue;
-        if (p) { p = null; break; }
+        if ((e.checkVisibility && !e.checkVisibility()) || !q(e, 'h2') || (!an && !ac(e))) continue;
+        if (p) return [];
         p = e;
       }
       return p ? [p] : [];
@@ -54,12 +53,12 @@ const mountBridge = (ctx = {}) => {
   if (!ge(CID) && d.head) Object.assign(mk('style', d.head), { id: CID, textContent: CSS });
   const l = resolveLocale(ctx.lang || ctx.getLang?.() || ctx.settings?.language), [ds, ct] = L10N[l] || L10N.en;
   if (s && s.getAttribute?.(BR) !== '1') s.__agMascotStageApi?.dispose?.(), s.remove?.(), s = null;
-  if (!s) { s = mk('section'); s.id = SEC; ['data-ag-owned', 'data-ag-no-i18n', BR].forEach(k => s.setAttribute(k, '1')); const x = mk('div', s); mk('b', x).textContent = 'Obsidian Prism'; s._p = mk('p', x); const b = mk('button', s); b.type = 'button'; b.setAttribute('data-ag-prism-open-dock-btn', '1'); b.addEventListener?.('click', e => { e?.stopPropagation?.(); if (s.closest?.('[role="dialog"]')) setTimeout(() => openSettings('appearance'), 0); else openSettings('appearance'); }); s._b = b; }
+  if (!s) { s = mk('section'); s.id = SEC; ['data-ag-owned', 'data-ag-no-i18n', BR].forEach(k => s.setAttribute(k, '1')); const x = mk('div', s); mk('b', x).textContent = 'Obsidian Prism'; s._p = mk('p', x); const b = mk('button', s); b.type = 'button'; b.setAttribute('data-ag-prism-open-dock-btn', '1'); b.addEventListener?.('click', e => { e?.stopPropagation?.(); s.closest?.('[role="dialog"]') ? setTimeout(() => openSettings('appearance'), 0) : openSettings('appearance'); }); s._b = b; }
   s.setAttribute('data-ag-locale', l); const p = s._p || s.querySelector?.('p'), b = s._b || s.querySelector?.('button'); if (p) p.textContent = ds; if (b) b.textContent = ct;
   if (s.parentNode !== h) a?.nextSibling ? h.insertBefore(s, a.nextSibling) : h.appendChild(s);
   return { mounted: !0, locale: l };
 };
-const destroyBridge = (d = getWin().document || g.document) => { try { [SEC, CID].forEach(x => d?.getElementById?.(x)?.remove?.()); } catch {} for (const w of [getWin(), g]) try { delete w.__agSettingsReady; delete w.__agOpenSettings; delete w.__agToggleSettings; } catch {} };
+const destroyBridge = (d = getWin().document || g.document) => { for (const x of [SEC, CID]) try { d?.getElementById?.(x)?.remove?.(); } catch {} for (const w of [getWin(), g]) try { delete w.__agSettingsReady; delete w.__agOpenSettings; delete w.__agToggleSettings; } catch {} };
 const api = g.__agPrismSettingsPanel = Object.assign(g.__agPrismSettingsPanel || {}, { SETTINGS_SEC_ID: SEC, PRISM_STORAGE_KEYS, PRISM_STORAGE_PREFIXES, clearPrismLocalStorage: clearStorage, buildSanitizedConfigExport, mountOrSyncSettingsSection: mountBridge, openSettings, toggleSettings: t => openSettings(t, 1), destroy: destroyBridge, resolveLocale });
 for (const w of [getWin(), g]) try { w.__agPrismSettingsPanel = api; w.__agSettingsReady = !0; w.__agOpenSettings = openSettings; w.__agToggleSettings = api.toggleSettings; } catch {}
 if (typeof module === 'object' && module?.exports) module.exports = api;
