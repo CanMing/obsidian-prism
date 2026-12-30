@@ -44,6 +44,7 @@ const ADDON_CHANNEL_SPECS = Object.freeze([
     label: 'Holiday Snow Enhancer',
     configKeys: ['themeId', 'motionLevel'],
     files: [
+      'src/runtime/holiday-snow-shed-fx.js',
       'src/runtime/holiday-snow-enhancer.js',
     ],
     mountGlobal: '__agPrismSnowEnhancerFactory',
