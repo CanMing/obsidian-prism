@@ -31,7 +31,7 @@ function needsGlslJoinSpace(prev, cur) {
   const a = prev[prev.length - 1];
   const b = cur[0];
   if (/[A-Za-z0-9_]/.test(a) && /[A-Za-z0-9_]/.test(b)) return true;
-  if ((a === '.' && /[0-9]/.test(b)) || (/[0-9]/.test(a) && b === '.')) return true;
+  if ((a === '.' && /[A-Za-z0-9_]/.test(b)) || (/[0-9]/.test(a) && b === '.')) return true;
   if ((a === '+' && b === '+') || (a === '-' && b === '-')) return true;
   if (a === '/' && (b === '/' || b === '*')) return true;
   return false;
@@ -47,9 +47,13 @@ function minifyGlsl(glsl) {
     }
     if (glsl[i] === '/' && glsl[i + 1] === '*') {
       i += 2;
-      while (i < glsl.length && !(glsl[i] === '*' && glsl[i + 1] === '/')) i++;
+      let hasNewline = false;
+      while (i < glsl.length && !(glsl[i] === '*' && glsl[i + 1] === '/')) {
+        if (glsl[i] === '\n') hasNewline = true;
+        i++;
+      }
       i += 2;
-      noComments += ' ';
+      noComments += hasNewline ? '\n' : ' ';
       continue;
     }
     noComments += glsl[i++];

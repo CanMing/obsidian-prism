@@ -112,6 +112,8 @@ export function buildSidebarCleanupExpression(force = false) {
     ? ''
     : `const hasResidue = Boolean(
           window.__agPrismSidebar ||
+          window.__agPrismSidebarParts ||
+          globalThis.__agPrismSidebarParts ||
           document.getElementById('ag-prism-sidebar-studio-css') ||
           document.querySelector('[data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal')
         );

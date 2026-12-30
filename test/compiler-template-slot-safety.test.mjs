@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { buildSidebarCleanupExpression } from '../src/daemon/channel-coordinator.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -158,4 +159,58 @@ test('R2-P1-2: all channel builders using single-pass replacement survive placeh
   assert.ok(themeExpr.length > 0, 'themePack must compile sample-ext');
   assert.doesNotThrow(() => new vm.Script(themeExpr, { filename: 'poison-themePack.js' }));
   assert.ok(themeExpr.includes('__TH__ __ASSETS__'), 'themePrefs literal must survive intact');
+});
+
+test('R2-P2-2: MASCOT_WRAPPER_TPL off/borealis branch deletes __agDualMascotRigParts and buildSidebarCleanupExpression(false) detects orphan __agPrismSidebarParts', () => {
+  // 1) Mascot channel live-off / borealis branch deletes __agDualMascotRigParts on both window and globalThis
+  const mascotExpr = cdp.buildMascotChannelExpression({ ...cdp.DEFAULT_CONFIG, mascot: 'crab', themeId: 'classic' }, { noDiskCache: true });
+  assert.ok(mascotExpr.length > 0);
+  for (const mode of ['off', 'borealis']) {
+    const win = {
+      __agPrism: { getState: () => ({ cfg: { mascot: mode === 'off' ? 'off' : 'crab', themeId: mode === 'borealis' ? 'borealis' : 'classic' } }) },
+      __agDualMascotRigParts: { base: () => {} },
+    };
+    win.self = win;
+    win.top = win;
+    const gObj = { __agDualMascotRigParts: { base: () => {} } };
+    const sb = {
+      window: win,
+      globalThis: gObj,
+      document: {
+        documentElement: {
+          getAttribute: (k) => (k === 'data-ag-theme-id' && mode === 'borealis' ? 'borealis' : null),
+          removeAttribute() {},
+        },
+        getElementById: () => null,
+        querySelectorAll: () => [],
+      },
+    };
+    const res = vm.runInNewContext(mascotExpr, sb);
+    assert.equal(res?.status, 'off', `Mascot wrapper must short-circuit to off under mode=${mode}`);
+    assert.equal('__agDualMascotRigParts' in win, false, `window.__agDualMascotRigParts must be deleted under mode=${mode}`);
+    assert.equal('__agDualMascotRigParts' in gObj, false, `globalThis.__agDualMascotRigParts must be deleted under mode=${mode}`);
+  }
+
+  // 2) buildSidebarCleanupExpression(false) detects orphan __agPrismSidebarParts even when __agPrismSidebar & DOM are absent
+  const cleanupExpr = buildSidebarCleanupExpression(false);
+  const sWin = { __agPrismSidebarParts: { partial: true } };
+  const sGlobal = { __agPrismSidebarParts: { partial: true } };
+  const sSb = {
+    window: sWin,
+    globalThis: sGlobal,
+    document: {
+      documentElement: { setAttribute() {}, removeAttribute() {} },
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    },
+  };
+  const cleanRes = vm.runInNewContext(cleanupExpr, sSb);
+  assert.equal(cleanRes?.status, 'cleaned', 'Orphan __agPrismSidebarParts must trigger residue cleanup');
+  assert.equal('__agPrismSidebarParts' in sWin, false, 'window.__agPrismSidebarParts must be deleted');
+  assert.equal('__agPrismSidebarParts' in sGlobal, false, 'globalThis.__agPrismSidebarParts must be deleted');
+
+  // When completely clean, buildSidebarCleanupExpression(false) still fast-paths to status: 'clean'
+  const noopRes = vm.runInNewContext(cleanupExpr, sSb);
+  assert.equal(noopRes?.status, 'clean');
 });
