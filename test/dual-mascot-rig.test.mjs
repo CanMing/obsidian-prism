@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { readMascotRigSource } from './helpers/read-bundle-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const rig = require('../dual-mascot-rig.js');
@@ -3903,7 +3904,7 @@ test('PR #250: pointermove with buttons=0 terminates orphan drag while synthetic
 
 test('PR #204: lazy mascot-bond binding, interaction event hooks, state/flush API, and dispose cleanup', async () => {
   // 0) Browser VM mode (no CommonJS require): degrades safely to null before __agPrismMascotBond loads, then binds lazily once loaded
-  const rigPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dual-mascot-rig.js');
+  const rigRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const vmDoc = createRigMockDom(760);
   const vmSandbox = {
     window: vmDoc.doc.defaultView,
@@ -3924,7 +3925,7 @@ test('PR #204: lazy mascot-bond binding, interaction event hooks, state/flush AP
     Boolean,
   };
   vmSandbox.globalThis = vmSandbox;
-  vm.runInNewContext(fs.readFileSync(rigPath, 'utf8'), vmSandbox);
+  vm.runInNewContext(readMascotRigSource(rigRoot), vmSandbox);
   const vmHost = vmDoc.doc.createElement('div');
   vmDoc.doc.body.appendChild(vmHost);
   const vmStage = vmSandbox.__agDualMascotRig.mountDualMascotStage(vmHost, { mascot: 'crab', reducedMotion: true });

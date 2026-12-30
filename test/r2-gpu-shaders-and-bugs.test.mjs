@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { readMascotRigSource } from './helpers/read-bundle-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,7 +29,7 @@ function assertBalancedDelimiters(src, label) {
 
 test('Issue #109 & PR #111: DeepSeek whale & cat keep eyes closed (loafShut) across all loaf/sleep ticks with 0 blinking', () => {
   const rig = require(path.join(ROOT, 'dual-mascot-rig.js'));
-  const rigSrc = fs.readFileSync(path.join(ROOT, 'dual-mascot-rig.js'), 'utf8');
+  const rigSrc = readMascotRigSource(ROOT);
   const loafBlock = /loaf\s*\([^)]*\)\s*\{[\s\S]*?\n\s*\},/.exec(rigSrc);
   assert.ok(loafBlock && loafBlock[0].includes("s.eyes = 'loafShut';"), 'POSE_RECIPES.loaf must force s.eyes = \'loafShut\'');
 
@@ -150,7 +151,7 @@ test('PR #108 & home-ripple-host: reattach sync wake(true), ResizeObserver !isLo
 
 test('Canvas slimming: dual-mascot-rig lazy miniCrabs (0 canvas when disabled), pure CSS SVG habitat prop (0 canvas, 0 innerHTML), and dom-bus subscription', () => {
   const rig = require(path.join(ROOT, 'dual-mascot-rig.js'));
-  const rigSrc = fs.readFileSync(path.join(ROOT, 'dual-mascot-rig.js'), 'utf8');
+  const rigSrc = readMascotRigSource(ROOT);
   assert.equal(/\.innerHTML\s*=/.test(rigSrc), false, 'dual-mascot-rig.js must keep 0 innerHTML writes');
 
   let canvasCreated = 0;

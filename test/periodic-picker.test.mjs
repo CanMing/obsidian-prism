@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { buildPeriodic3dZip } from '../scripts/build-dlc-pack.mjs';
 import { importOfflineZip } from '../src/dlc/dlc-manager.mjs';
+import { readMascotRigSource } from './helpers/read-bundle-sources.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -7906,16 +7907,16 @@ test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble fire
     ['ui-runtime.js', /tA\(h, 'data-ag-cs-blur-p', effPm\(\) === 'performance' && \(ha\(h, BLUR_ATTR\) \|\| ha\(h, 'data-ag-pp-open'\)\)\)/],
   ];
   for (const [relFile, needle] of checkSleepFiles) {
-    const content = fs.readFileSync(path.join(ROOT_DIR, relFile), 'utf8');
+    const content = relFile === 'dual-mascot-rig.js' ? readMascotRigSource(ROOT_DIR) : fs.readFileSync(path.join(ROOT_DIR, relFile), 'utf8');
     assert.ok(needle instanceof RegExp ? needle.test(content) : content.includes(needle), `${relFile} must integrate perf-mode-gated data-ag-pp-open="1" guard`);
   }
   for (const relPerfFile of ['dual-mascot-rig.js', 'vendor/wallpaper/wallpaper-client.js', 'conv-aura.js', 'home-ripple-host.js']) {
-    const content = fs.readFileSync(path.join(ROOT_DIR, relPerfFile), 'utf8');
+    const content = relPerfFile === 'dual-mascot-rig.js' ? readMascotRigSource(ROOT_DIR) : fs.readFileSync(path.join(ROOT_DIR, relPerfFile), 'utf8');
     assert.ok(content.includes('data-ag-cs-perf-mode'), `${relPerfFile} must scope pp-open sleep to performance/eco modes`);
   }
   const rimSrc = fs.readFileSync(path.join(ROOT_DIR, 'prism-rim-canvas.js'), 'utf8');
   assert.equal(rimSrc.includes('data-ag-pp-open'), false, 'prism-rim-canvas.js must keep prism/mirror rims responsive while data-ag-pp-open="1"');
-  const mascotSrc = fs.readFileSync(path.join(ROOT_DIR, 'dual-mascot-rig.js'), 'utf8');
+  const mascotSrc = readMascotRigSource(ROOT_DIR);
   assert.ok(mascotSrc.includes('!isVramSleepState() && !isWindowBlurred() && !isPpOpen()'), 'dual-mascot-rig setRimLight must respect !isPpOpen() 0fps sleep guard');
   const styleCssSrc = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
   assert.equal(/^[^&]*:has\(/m.test(styleCssSrc), false, 'style.css must never introduce top-level :has()');

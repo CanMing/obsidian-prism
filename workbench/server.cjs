@@ -811,6 +811,15 @@ function createWorkbenchServer(options = {}) {
       return;
     }
 
+    if (pathname === '/shared/dual-mascot-rig.js') {
+      const rigDir = path.join(REPO_ROOT, 'vendor', 'clawd-mascot', 'rig');
+      const rigParts = fs.existsSync(rigDir) ? fs.readdirSync(rigDir).filter((n) => n.endsWith('.js')).sort().map((n) => path.join(rigDir, n)) : [];
+      const body = [...rigParts, SHARED_MODULE_MAP[pathname]].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+      res.writeHead(200, { 'Content-Type': MIME_TYPES['.js'], 'Cache-Control': 'no-store' });
+      res.end(body);
+      return;
+    }
+
     if (SHARED_MODULE_MAP[pathname]) {
       serveFile(res, SHARED_MODULE_MAP[pathname], {}, REPO_ROOT);
       return;

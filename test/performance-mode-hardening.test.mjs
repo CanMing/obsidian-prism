@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { readCommonCs } from './helpers/read-cs-sources.mjs';
+import { readMascotRigSource } from './helpers/read-bundle-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -941,7 +942,7 @@ test('Bug 4: performance-only drains disable prism-rim-canvas, cap dual-mascot-r
 
   // 2) dual-mascot-rig：2x 高分屏下 performance 封顶 DPR=1 (96x84)，balanced/quality 保持 DPR=2 (192x168)，热切同步缩放
   {
-    const rigSrc = fs.readFileSync(path.join(ROOT, 'dual-mascot-rig.js'), 'utf8');
+    const rigSrc = readMascotRigSource(ROOT);
     const mountAt = (perfMode) => {
       const clock = makeClock(1000);
       const mos = [];

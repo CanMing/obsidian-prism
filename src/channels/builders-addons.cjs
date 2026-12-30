@@ -217,13 +217,22 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
   function readCompiledMascotAssets(opts = null) {
     const hopPath = path.join(rootDir, 'src', 'runtime', 'mascot-hop-transition.js');
     const winterPath = path.join(rootDir, 'src', 'runtime', 'mascot-winter-decor.js');
+    const rigDir = path.join(rootDir, 'vendor', 'clawd-mascot', 'rig');
     const mascotPath = path.join(rootDir, 'dual-mascot-rig.js');
     if (!fs.existsSync(mascotPath)) {
       return { sig: '', minRuntime: '', codeHash: '' };
     }
+    const rigFiles = fs.existsSync(rigDir)
+      ? fs
+          .readdirSync(rigDir)
+          .filter((n) => n.endsWith('.js'))
+          .sort()
+          .map((n) => ({ rel: `vendor/clawd-mascot/rig/${n}`, fullPath: path.join(rigDir, n) }))
+      : [];
     const hasHop = fs.existsSync(hopPath);
     const hasWinter = fs.existsSync(winterPath);
-    const sig = `${hasHop ? getFileSig(hopPath) : '0'}|${hasWinter ? getFileSig(winterPath) : '0'}|${getFileSig(mascotPath)}`;
+    const rigSig = rigFiles.map((f) => getFileSig(f.fullPath)).join('|');
+    const sig = `${hasHop ? getFileSig(hopPath) : '0'}|${hasWinter ? getFileSig(winterPath) : '0'}|${rigSig}|${getFileSig(mascotPath)}`;
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('mascot');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
@@ -232,6 +241,7 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
     const fileEntries = [];
     if (hasHop) fileEntries.push({ rel: 'src/runtime/mascot-hop-transition.js', fullPath: hopPath });
     if (hasWinter) fileEntries.push({ rel: 'src/runtime/mascot-winter-decor.js', fullPath: winterPath });
+    fileEntries.push(...rigFiles);
     fileEntries.push({ rel: 'dual-mascot-rig.js', fullPath: mascotPath });
     return bundleCache.resolveChannelAssetsWithDiskCache({
       channelName: 'mascot',
@@ -252,6 +262,7 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
           parts.push(hopRaw);
         }
         if (hasWinter) parts.push(fs.readFileSync(winterPath, 'utf8'));
+        for (const f of rigFiles) parts.push(fs.readFileSync(f.fullPath, 'utf8'));
         parts.push(fs.readFileSync(mascotPath, 'utf8'));
         const baseline = parts.map((p) => minifySingleSource(p, { allowMemberProps: false })).join(';\n');
         let minRuntime = baseline;
