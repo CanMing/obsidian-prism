@@ -350,10 +350,16 @@ test('Law 2: Module structural cohesion & monolith line ratchet (new files <= 80
   assert.deepEqual(violations, [], `File size ratchet violations:\n${violations.join('\n')}`);
 });
 
-test('Law 6a: style.css anti-rot gate (0 :has(, 100% ASCII, balanced delimiters, non-growing --_* / short CSS vars)', () => {
+test('Law 6a: style.css, src/theme/*.css, and vendor/**/*.css anti-rot gate (0 :has(, 100% ASCII, balanced delimiters, non-growing --_* / short CSS vars)', () => {
   const cssPath = path.join(ROOT, 'style.css');
   const cssText = fs.readFileSync(cssPath, 'utf8');
   assertCssHygiene(cssText, 'style.css');
+  for (const rel of ALL_FILES) {
+    if (!rel.endsWith('.css')) continue;
+    if (rel.startsWith('src/theme/') || rel.startsWith('vendor/')) {
+      assertCssHygiene(fs.readFileSync(path.join(ROOT, rel), 'utf8'), rel);
+    }
+  }
   const declaredVars = new Set([...cssText.matchAll(/(--[A-Za-z0-9_-]+)\s*:/g)].map((m) => m[1]));
   const badNewVars = [];
   for (const v of declaredVars) {

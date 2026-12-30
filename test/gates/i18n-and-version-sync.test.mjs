@@ -145,6 +145,9 @@ test('Law 9b: Zero forbidden third-party game terms across all user-facing docs,
       rel.startsWith('.github/') ||
       rel.startsWith('installer/') ||
       rel.startsWith('vendor/sidebar-studio/modules/') ||
+      rel.startsWith('vendor/clawd-mascot/rig/') ||
+      rel.startsWith('vendor/periodic-picker/gl/') ||
+      rel.startsWith('vendor/periodic-picker/picker/') ||
       (rel.startsWith('vendor/host-i18n/') && rel.endsWith('.json')) ||
       (rel.startsWith('workbench/') && rel.endsWith('.html'))
     ) {

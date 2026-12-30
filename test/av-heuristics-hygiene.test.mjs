@@ -359,6 +359,13 @@ test('av-hygiene 5: full-repo runtime scripts have zero -EncodedCommand, -Window
     .readdirSync(daemonDir)
     .filter((f) => f.endsWith('.mjs'))
     .map((f) => `sidecars/daemon/${f}`);
+  const addonRegDir = path.join(ROOT_DIR, 'sidecars/daemon/addon-registry');
+  const addonRegSubFiles = fs.existsSync(addonRegDir)
+    ? fs
+        .readdirSync(addonRegDir)
+        .filter((f) => f.endsWith('.mjs'))
+        .map((f) => `sidecars/daemon/addon-registry/${f}`)
+    : [];
   const archiveDir = path.join(ROOT_DIR, 'src/daemon/archive');
   const archiveSubFiles = fs.existsSync(archiveDir)
     ? fs
@@ -379,6 +386,7 @@ test('av-hygiene 5: full-repo runtime scripts have zero -EncodedCommand, -Window
     'tools/install-plugin.cjs',
     ...installPluginSubFiles,
     ...daemonFiles,
+    ...addonRegSubFiles,
     ...archiveSubFiles,
   ];
   const forbidden = [
