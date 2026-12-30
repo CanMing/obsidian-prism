@@ -118,9 +118,18 @@ test('av-hygiene 1: main.mjs, src/daemon/*.mjs & track-3 daemon modules have zer
     assert.equal(archiveTokenPrefixRe.test(content), false, `${rel} must not inline secret token prefix`);
   }
 
+  const addonSubdir = path.join(ROOT_DIR, 'sidecars/daemon/addon-registry');
+  const addonSubFiles = fs.existsSync(addonSubdir)
+    ? fs
+        .readdirSync(addonSubdir)
+        .filter((f) => f.endsWith('.mjs'))
+        .sort()
+        .map((f) => [`sidecars/daemon/addon-registry/${f}`, fs.readFileSync(path.join(addonSubdir, f), 'utf8')])
+    : [];
   const track3OtherFiles = [
     ['sidecars/daemon/redact.mjs', redactSrc],
     ['sidecars/daemon/addon-registry.mjs', fs.readFileSync(path.join(ROOT_DIR, 'sidecars/daemon/addon-registry.mjs'), 'utf8')],
+    ...addonSubFiles,
     ['sidecars/daemon/storage-guard-ui.mjs', fs.readFileSync(path.join(ROOT_DIR, 'sidecars/daemon/storage-guard-ui.mjs'), 'utf8')],
     ['sidecars/daemon/update-service.mjs', fs.readFileSync(path.join(ROOT_DIR, 'sidecars/daemon/update-service.mjs'), 'utf8')],
   ];
