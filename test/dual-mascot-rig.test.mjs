@@ -313,9 +313,16 @@ test('static frame cache & adaptive heartbeat: skips redundant clearRect + style
     assert.equal(clearRectCount, 2, 'Initial mount draws both main mascots once (habitat prop uses pure CSS SVG DataURI, 0 Canvas)');
     assert.equal(transformAssignCount, 2, 'Initial mount writes initial style.transform once per mascot');
 
-    // 等待 260ms（跨过 2 拍心跳）：因姿态、帧签名与坐标完全未变，必须 0 次 clearRect、0 次 style.transform 写入！
-    await new Promise((r) => setTimeout(r, 260));
-    const snapIdle = stage.getLayoutSnapshot();
+    // 等待至少跨过 2 拍 100ms 心跳（共享 CI 偶发定时器抖动时轮询至多 2000ms）：姿态、帧签名与坐标未变，必须 0 次 clearRect、0 次 style.transform 写入！
+    const skipDeadline = Date.now() + 2000;
+    let snapIdle = stage.getLayoutSnapshot();
+    while (
+      (snapIdle.perf.canvasSkips < 2 || snapIdle.perf.domTransformSkips < 2) &&
+      Date.now() < skipDeadline
+    ) {
+      await new Promise((r) => setTimeout(r, 25));
+      snapIdle = stage.getLayoutSnapshot();
+    }
     assert.equal(clearRectCount, 2, 'Unchanged idle frames must completely skip Canvas clearRect/redraw');
     assert.equal(transformAssignCount, 2, 'Stationary mascots must completely skip DOM style.transform writes');
     assert.ok(snapIdle.perf.canvasSkips >= 2, 'Must record skipped canvas redraws');

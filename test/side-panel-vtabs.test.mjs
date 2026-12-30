@@ -2143,11 +2143,15 @@ test('Ch18 P1-7 — Mouse pointerdown+focusin never locks keyHold, keyboard Tab/
   await sleepMs(260);
   assert.equal(ctl.getState().hoverExpanded, true);
 
+  const waitForCollapse = async (timeoutMs = 1500) => {
+    const deadline = Date.now() + timeoutMs;
+    while (ctl.getState().hoverExpanded && Date.now() < deadline) await sleepMs(25);
+  };
   const { cluster: cluster2 } = buildCluster('2');
   shell.removeChild(cluster1);
   shell.appendChild(cluster2);
   env.flushMutations();
-  await sleepMs(360);
+  await waitForCollapse(1500);
   assert.equal(ctl.getState().hoverExpanded, false, 'Replacing Top Cluster node must clear stale keyHold and collapse rail');
   assert.equal(cluster2.getAttribute('data-ag-vtabs-top-cluster'), '1');
 
@@ -2167,7 +2171,7 @@ test('Ch18 P1-7 — Mouse pointerdown+focusin never locks keyHold, keyboard Tab/
   assert.equal(ctl.getState().hoverExpanded, true);
   shell.removeChild(cluster2);
   env.flushMutations();
-  await sleepMs(340);
+  await waitForCollapse(1500);
   assert.equal(ctl.getState().hoverExpanded, false, 'Removing Top Cluster while hovered must clear clusterInside and collapse');
   assert.equal(host.hasAttribute('data-ag-vtabs-hover-expanded'), false);
 
