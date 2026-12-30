@@ -14,6 +14,7 @@ import {
   minifyCssWithEsbuildSync,
   minifyJsWithEsbuildSync,
   upgradeChannelPayloadSync,
+  upgradeChannelPayloadWithEsbuild,
 } from '../scripts/build-channels.mjs';
 import {
   assembleInstallerPayload,
@@ -481,5 +482,214 @@ test('build-common installer wiring uses optional esbuild+deflateB91 with seamle
     for (const re of forbiddenPatterns) {
       assert.equal(re.test(entry.name), false, `Forbidden dev artifact leaked into installer payload: ${entry.name}`);
     }
+  }
+});
+
+test('P1-6: detectForbiddenEvalConstructs uses js-tokenizer to catch eval/new Function past /regex/ quotes and inside template ${...} across all 33 channels', async () => {
+  // 1) Regex containing quotes must not flip string state and blind eval/new Function detection
+  assert.equal(detectForbiddenEvalConstructs('const r = /"/g; eval("1");').clean, false);
+  assert.equal(detectForbiddenEvalConstructs("const r = /'/g; new Function('return 1')();").clean, false);
+  assert.equal(detectForbiddenEvalConstructs('const s = `prefix ${eval("1")} suffix`;').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('const s = `prefix ${new Function("return 1")()} suffix`;').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('(0, eval)("1");').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('new globalThis.Function("return 1")();').clean, false);
+  assert.equal(detectForbiddenEvalConstructs('const ok = "eval(1)"; /* new Function(1) */ const re = /eval\\(/;').clean, true);
+
+  // 2) Appending ;eval("x") to EVERY ONE of the 33 real channels must be caught (0/33 blind spots)
+  const { channels } = await buildAllChannels({ rootDir: ROOT, useEsbuild: true, write: false, cold: false });
+  assert.equal(channels.length, 33);
+  for (const ch of channels) {
+    assert.equal(detectForbiddenEvalConstructs(ch.expr).clean, true, `Real channel ${ch.id} must be clean`);
+    const poisoned = detectForbiddenEvalConstructs(`${ch.expr};eval("x")`);
+    assert.equal(poisoned.clean, false, `Channel ${ch.id} blinded detectForbiddenEvalConstructs on trailing ;eval("x")`);
+    assert.equal(poisoned.hasEvalCall, true, `Channel ${ch.id} must flag hasEvalCall`);
+  }
+});
+
+test('P1-5 & P2-8: lazy multi-pool B91 skips unpack on subframe/non-host/reused paths, catches unpack errors inside channel try/catch, and falls back when esbuild throws or lone surrogates fail verify', async () => {
+  const { channels } = await buildAllChannels({ rootDir: ROOT, useEsbuild: true, write: false, cold: false });
+  const byId = new Map(channels.map((c) => [c.id, c]));
+  const realDec = vm.runInNewContext(`(${PACK_DEFLATE_B91_DEC})`, { TextDecoder }, { timeout: 2000 });
+
+  // 1) Multi-pool B91 channels must NOT call __agB91 on subframe, non-host, or reused fast paths
+  const multiPoolIds = ['hostI18n', 'periodicPicker', 'customAssets', 'promptEnhancer', 'sideStage'];
+  for (const id of multiPoolIds) {
+    const ch = byId.get(id);
+    assert.ok(ch, `Missing channel ${id}`);
+    const runWithSpy = (opts, existingSandbox = null) => {
+      const sb = existingSandbox || createGuardSandbox(opts);
+      let calls = 0;
+      sb.__agB91 = (s, u) => {
+        calls += 1;
+        return realDec(s, u);
+      };
+      const res = vm.runInNewContext(ch.expr, sb, { timeout: 3000 });
+      return { res, calls, sb };
+    };
+
+    const sub = runWithSpy({ subframe: true, href: 'vscode-file://vscode-app/index.html' });
+    assert.equal(sub.calls, 0, `${id} must perform 0 __agB91 unpacks on subframe fast path`);
+
+    const nonHost = runWithSpy({ subframe: false, href: 'https://example.com/' });
+    assert.equal(nonHost.calls, 0, `${id} must perform 0 __agB91 unpacks on non-host fast path`);
+
+    const firstHost = runWithSpy({
+      subframe: false,
+      href: 'vscode-file://vscode-app/index.html',
+      isAntigravityHost: true,
+    });
+    const secondHost = runWithSpy(
+      { subframe: false, href: 'vscode-file://vscode-app/index.html', isAntigravityHost: true },
+      firstHost.sb
+    );
+    assert.equal(secondHost.calls, 0, `${id} must perform 0 __agB91 unpacks on reused fast path`);
+
+    // Throwing inside __agB91 on host mount must be caught inside the channel's own try/catch (not escape uncaught)
+    if (ch.b91Upgraded >= 2) {
+      const failSb = createGuardSandbox({
+        subframe: false,
+        href: 'vscode-file://vscode-app/index.html',
+        isAntigravityHost: true,
+      });
+      failSb.__agB91 = () => {
+        throw new Error('simulated b91 failure');
+      };
+      let escaped = false;
+      let res = null;
+      try {
+        res = vm.runInNewContext(ch.expr, failSb, { timeout: 3000 });
+      } catch {
+        escaped = true;
+      }
+      assert.equal(escaped, false, `${id} lazy __gP unpack error must stay inside channel try/catch`);
+      assert.equal(res?.ok, false, `${id} must return fail-closed { ok: false } when unpack throws`);
+    }
+  }
+
+  // 2) Throwing esbuild binary (e.g. WSL/AV EACCES) falls back cleanly to legacyExpr in both sync and async paths
+  const sampleLegacy = '/*#h:abc123*/(()=>{return {ok:true,v:1}})()';
+  const brokenEsbuild = {
+    transformSync() {
+      throw new Error('EACCES: esbuild binary blocked');
+    },
+    async transform() {
+      throw new Error('EACCES: esbuild binary blocked');
+    },
+  };
+  const syncFb = upgradeChannelPayloadSync('sample', sampleLegacy, { esbuild: brokenEsbuild });
+  assert.equal(syncFb.usedEsbuild, false);
+  assert.equal(syncFb.expr, sampleLegacy);
+  const asyncFb = await upgradeChannelPayloadWithEsbuild('sample', sampleLegacy, { esbuild: brokenEsbuild });
+  assert.equal(asyncFb.usedEsbuild, false);
+  assert.equal(asyncFb.expr, sampleLegacy);
+
+  // 3) P2-8 verify:true refuses corrupting lone UTF-16 surrogate into U+FFFD
+  const loneSurrogateIife = `(()=>{let d="\\ud800${'A'.repeat(2400)}";if(0){new Uint16Array(0);String.fromCharCode.apply(null,[]);}return d})()`;
+  const surrogateLegacy = `/*#h:surr01*/(()=>{const s=${loneSurrogateIife};globalThis.__surrOut=s;return {ok:true,ch:s.charCodeAt(0)}})()`;
+  const surrRes = upgradeChannelPayloadSync('surrogateTest', surrogateLegacy, { useEsbuild: true });
+  assert.equal(surrRes.b91Upgraded, 0, 'verify:true must reject B91 packing for lone UTF-16 surrogate');
+  const surrSb = { TextDecoder };
+  surrSb.globalThis = surrSb;
+  const evalOut = vm.runInNewContext(surrRes.expr, surrSb, { timeout: 2000 });
+  assert.equal(evalOut?.ch, 0xd800, 'verify:true must preserve lone UTF-16 surrogate instead of corrupting to U+FFFD');
+  assert.equal(surrSb.__surrOut.charCodeAt(0), 0xd800);
+});
+
+test('P1-4 & P2-8: manifest pins buildLocale/sourceHash/runtimeSignature, blocks empty codeHash fail-open, enforces config boundaries, and catches count/duplicate tampering', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-p1-4-precomp-'));
+  try {
+    const { manifest } = await buildAllChannels({
+      rootDir: ROOT,
+      outDir: tmpDir,
+      useEsbuild: true,
+      write: true,
+      cold: false,
+    });
+    assert.equal(manifest.buildLocale, 'zh-CN');
+    assert.match(manifest.sourceHash, /^[0-9a-f]{64}$/);
+    const ch1Entry = manifest.channels.find((c) => c.id === 'ch1');
+    const hostI18nEntry = manifest.channels.find((c) => c.id === 'hostI18n');
+    const wallpaperEntry = manifest.channels.find((c) => c.id === 'wallpaper');
+    assert.ok(ch1Entry && hostI18nEntry && wallpaperEntry);
+    assert.match(ch1Entry.sourceHash, /^[0-9a-f]{64}$/);
+    assert.match(ch1Entry.runtimeSignature, /^[0-9a-f]{64}$/);
+    assert.equal(ch1Entry.staticCompatible, false);
+    assert.equal(hostI18nEntry.staticCompatible, false);
+    assert.equal(wallpaperEntry.staticCompatible, true);
+
+    // 1) Empty codeHash fail-open is blocked on untagged ch1 unless sourceHash or sha256 is pinned
+    assert.equal(
+      loadVerifiedPrecompiledChannel('ch1', { precompiledDir: tmpDir, expectedPluginVersion: cdp.PLUGIN_VERSION }).reason,
+      'untagged_requires_source_or_sha256'
+    );
+    const ch1Pinned = loadVerifiedPrecompiledChannel('ch1', {
+      precompiledDir: tmpDir,
+      expectedPluginVersion: cdp.PLUGIN_VERSION,
+      expectedSourceHash: ch1Entry.sourceHash,
+    });
+    assert.equal(ch1Pinned.hit, true);
+
+    // 2) runtimeSignature / expectedConfig / requireStaticCompatible boundaries reject mismatched configs
+    assert.equal(
+      loadVerifiedPrecompiledChannel('hostI18n', {
+        precompiledDir: tmpDir,
+        expectedCodeHash: hostI18nEntry.codeHash,
+        expectedConfig: { hostLocalization: 'off', language: 'zh-CN' },
+      }).reason,
+      'runtime_signature_mismatch'
+    );
+    assert.equal(
+      loadVerifiedPrecompiledChannel('hostI18n', {
+        precompiledDir: tmpDir,
+        requireStaticCompatible: true,
+      }).reason,
+      'channel_not_static_compatible'
+    );
+    assert.equal(
+      loadVerifiedPrecompiledChannel('wallpaper', {
+        precompiledDir: tmpDir,
+        requireStaticCompatible: true,
+      }).hit,
+      true
+    );
+    assert.equal(
+      loadVerifiedPrecompiledChannel('hostI18n', {
+        precompiledDir: tmpDir,
+        expectedLocale: 'en',
+      }).reason,
+      'locale_mismatch'
+    );
+
+    // 3) Stripping entry.codeHash to '' on a tagged channel must fail closed
+    const manifestPath = path.join(tmpDir, 'manifest.json');
+    const origManifestText = fs.readFileSync(manifestPath, 'utf8');
+    const stripped = JSON.parse(origManifestText);
+    stripped.channels.find((c) => c.id === 'hostI18n').codeHash = '';
+    fs.writeFileSync(manifestPath, JSON.stringify(stripped), 'utf8');
+    assert.equal(
+      loadVerifiedPrecompiledChannel('hostI18n', { precompiledDir: tmpDir }).reason,
+      'manifest_codehash_mismatch'
+    );
+
+    // 4) channelCount mismatch must fail verifyPrecompiledChannelSet
+    const badCount = JSON.parse(origManifestText);
+    badCount.channelCount = 99;
+    fs.writeFileSync(manifestPath, JSON.stringify(badCount), 'utf8');
+    assert.equal(verifyPrecompiledChannelSet({ precompiledDir: tmpDir }).reason, 'channel_count_mismatch');
+
+    // 5) Duplicate channel id must fail verifyPrecompiledChannelSet & loadVerifiedPrecompiledChannel
+    const dupManifest = JSON.parse(origManifestText);
+    dupManifest.channels.push({ ...wallpaperEntry });
+    dupManifest.channelCount = dupManifest.channels.length;
+    fs.writeFileSync(manifestPath, JSON.stringify(dupManifest), 'utf8');
+    const dupVerify = verifyPrecompiledChannelSet({ precompiledDir: tmpDir });
+    assert.equal(dupVerify.ok, false);
+    assert.ok(dupVerify.failed.some((f) => f.id === 'wallpaper' && f.reason === 'duplicate_channel_id'));
+    assert.equal(
+      loadVerifiedPrecompiledChannel('wallpaper', { precompiledDir: tmpDir }).reason,
+      'duplicate_channel_id'
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

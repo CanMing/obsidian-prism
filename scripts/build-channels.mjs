@@ -20,41 +20,32 @@ const DEFAULT_ROOT_DIR = path.resolve(__dirname, '..');
 const CH1_HARD_LIMIT = 512000;
 const SOFT_WARN_RATIO = 0.8;
 const DEFAULT_OUT_REL = 'dist/precompiled-channels';
+const DEFAULT_BUILD_LOCALE = 'zh-CN';
+const DYNAMIC_SERVER_META_CHANNELS = new Set(['omni', 'sidebar']);
+const DYNAMIC_USER_DATA_CHANNELS = new Set(['projectPartitions', 'themePack']);
 const SAMPLE_EXT_THEME_CSS = ':root{--ag-sample-theme:1;}';
 const ESBUILD_CSS_OPTS = { loader: 'css', minify: true, target: 'chrome120', legalComments: 'none', charset: 'utf8' };
 const ESBUILD_JS_OPTS = { loader: 'js', minify: true, target: 'chrome120', legalComments: 'none', charset: 'utf8' };
 
-function buildAllEnabledConfig(cdp) {
+const {
+  detectForbiddenEvalConstructs: detectForbiddenEvalConstructsImpl,
+  computeCompilerSelfDigest,
+  computeChannelSourceDigest,
+  computeChannelRuntimeSignature,
+} = require(path.join(DEFAULT_ROOT_DIR, 'src', 'compiler', 'precompiled-channels.cjs'));
+
+function buildAllEnabledConfig(cdp, locale = DEFAULT_BUILD_LOCALE) {
   return {
     ...cdp.DEFAULT_CONFIG,
+    language: String(locale || DEFAULT_BUILD_LOCALE),
     themeId: 'classic',
-    omniModule: 'on',
-    sidebarStudio: 'on',
-    hostLocalization: 'on',
-    thoughtTranslate: 'ai',
-    periodicModelPicker: 'on',
-    mascot: 'crab',
-    homeLayout: 'studio',
-    telemetryModule: 'auto',
-    effortSliderModule: 'on',
-    contextMenu: true,
-    sidebarNavFold: true,
-    projectPartitions: 'on',
-    userBubbleStyle: 'prism',
-    permissionIconTone: 'duotone',
-    scrollBottomMotion: 'on',
-    sidebarRestyle: true,
-    sidePanelVerticalTabs: 'on',
-    customCss: 'on',
-    promptEnhancer: 'on',
-    contextGuard: 'on',
-    composerDrafts: 'on',
-    hostPerf: 'on',
-    codexFlow: 'on',
-    sideStage: 'on',
-    nativeSkin: 'on',
-    convReorder: 'on',
-    holidaySnow: 'on',
+    omniModule: 'on', sidebarStudio: 'on', hostLocalization: 'on', thoughtTranslate: 'ai',
+    periodicModelPicker: 'on', mascot: 'crab', homeLayout: 'studio', telemetryModule: 'auto',
+    effortSliderModule: 'on', contextMenu: true, sidebarNavFold: true, projectPartitions: 'on',
+    userBubbleStyle: 'prism', permissionIconTone: 'duotone', scrollBottomMotion: 'on',
+    sidebarRestyle: true, sidePanelVerticalTabs: 'on', customCss: 'on', promptEnhancer: 'on',
+    contextGuard: 'on', composerDrafts: 'on', hostPerf: 'on', codexFlow: 'on',
+    sideStage: 'on', nativeSkin: 'on', convReorder: 'on', holidaySnow: 'on',
   };
 }
 
@@ -109,9 +100,9 @@ function buildSingleRawChannel(cdp, id, allEnabledCfg, buildOpts) {
 
 // Worker thread entry for parallel cold compilation across CPU cores.
 if (!isMainThread && workerData && workerData.__prismBuildChannelsWorker === true) {
-  const { rootDir, ids, cachePath, noDiskCache } = workerData;
+  const { rootDir, ids, cachePath, noDiskCache, locale } = workerData;
   const cdp = require(path.join(rootDir, 'cdp.js'));
-  const allEnabledCfg = buildAllEnabledConfig(cdp);
+  const allEnabledCfg = buildAllEnabledConfig(cdp, locale);
   const buildOpts = noDiskCache ? { noDiskCache: true } : cachePath ? { cachePath, sharded: true } : {};
   const out = ids.map((id) => buildSingleRawChannel(cdp, id, allEnabledCfg, buildOpts));
   parentPort.postMessage(out);
@@ -187,47 +178,9 @@ export function minifyJsWithEsbuildSync(jsCode, { useEsbuild = true, fallback = 
   return { code: base, usedEsbuild: false, savedBytes: 0 };
 }
 
-// Strip JS string/regex/template literals before scanning for forbidden `eval(` / `new Function(` calls.
+// Lex JS via js-tokenizer (full regex + template ${...} awareness) to detect forbidden `eval(` / `new Function(`.
 export function detectForbiddenEvalConstructs(jsCode) {
-  const src = String(jsCode || '');
-  const n = src.length;
-  let stripped = '';
-  let i = 0;
-  while (i < n) {
-    const ch = src[i];
-    if (ch === '"' || ch === "'" || ch === '`') {
-      const q = ch;
-      i += 1;
-      while (i < n) {
-        if (src[i] === '\\') {
-          i += 2;
-          continue;
-        }
-        if (src[i] === q) {
-          i += 1;
-          break;
-        }
-        i += 1;
-      }
-      stripped += '""';
-      continue;
-    }
-    if (ch === '/' && src[i + 1] === '/') {
-      while (i < n && src[i] !== '\n') i += 1;
-      continue;
-    }
-    if (ch === '/' && src[i + 1] === '*') {
-      i += 2;
-      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) i += 1;
-      i += 2;
-      continue;
-    }
-    stripped += ch;
-    i += 1;
-  }
-  const hasEvalCall = /\beval\s*\(/.test(stripped);
-  const hasNewFunction = /\bnew\s+Function\s*\(/.test(stripped);
-  return { hasEvalCall, hasNewFunction, clean: !hasEvalCall && !hasNewFunction };
+  return detectForbiddenEvalConstructsImpl(jsCode);
 }
 
 // Locate pure-data UTF-16 LZSS / phrase-dict IIFEs emitted by the legacy packer and upgrade them
@@ -295,40 +248,54 @@ function upgradeLegacyDataPoolsToB91(code, packDeflateBase91Expr) {
 
   if (spans.length === 0) return { code, b91Upgraded: 0 };
 
+  // Never merge an outer prologue pool (before the channel's first `try` / subframe guard)
+  // with guarded inner data pools, or the outer prologue would eagerly unpack all heavy pools
+  // on subframe/non-host/reused fast paths and outside the channel's try/catch contract.
+  const firstTryIdx = code.search(/\btry\s*\{/);
+  let targetSpans = spans;
+  if (spans.length >= 2 && firstTryIdx > 0) {
+    const guarded = spans.filter((sp) => sp.start > firstTryIdx);
+    if (guarded.length > 0 && guarded.length < spans.length) {
+      targetSpans = guarded;
+    }
+  }
+
   const sepCandidates = ['\x1e', '\x1f', '\x1c', '\x1d', '\x01', '\x02', '\x03'];
-  const sep = sepCandidates.find((s) => spans.every((sp) => !sp.decoded.includes(s)));
+  const sep = sepCandidates.find((s) => targetSpans.every((sp) => !sp.decoded.includes(s)));
   if (!sep) return { code, b91Upgraded: 0 };
 
-  const joined = spans.map((s) => s.decoded).join(sep);
-  const b91Expr = packDeflateBase91Expr(joined, { forceB91: true, sharedGlobal: true, memLevel: 6, verify: false });
-  const totalOrigBytes = spans.reduce((acc, item) => acc + item.origBytes, 0);
+  const joined = targetSpans.map((s) => s.decoded).join(sep);
+  const b91Expr = packDeflateBase91Expr(joined, { forceB91: true, sharedGlobal: true, memLevel: 6, verify: true });
+  if (!b91Expr.startsWith('(globalThis.__agB91||')) return { code, b91Upgraded: 0 };
+  const totalOrigBytes = targetSpans.reduce((acc, item) => acc + item.origBytes, 0);
 
-  if (spans.length === 1) {
+  if (targetSpans.length === 1) {
     if (Buffer.byteLength(b91Expr, 'utf8') + 12 < totalOrigBytes) {
-      const sp = spans[0];
+      const sp = targetSpans[0];
       return { code: code.slice(0, sp.start) + b91Expr + code.slice(sp.end), b91Upgraded: 1 };
     }
     return { code, b91Upgraded: 0 };
   }
 
   const sepLit = JSON.stringify(sep);
+  const poolVar = code.includes('__agP') ? '__agP_' : '__agP';
+  const getterVar = code.includes('__gP') ? '__gP_' : '__gP';
   const chunks = [];
   let cursor = 0;
-  for (let k = 0; k < spans.length; k += 1) {
-    chunks.push(code.slice(cursor, spans[k].start), `__agP[${k}]`);
-    cursor = spans[k].end;
+  for (let k = 0; k < targetSpans.length; k += 1) {
+    chunks.push(code.slice(cursor, targetSpans[k].start), `${getterVar}(${k})`);
+    cursor = targetSpans[k].end;
   }
   chunks.push(code.slice(cursor));
   const replaced = chunks.join('');
   const isBlock = replaced.trimStart().startsWith('{');
-  const wrapped = isBlock
-    ? `{const __agP=${b91Expr}.split(${sepLit});${replaced}}`
-    : `(()=>{const __agP=${b91Expr}.split(${sepLit});return ${replaced}})()`;
+  const lazyDecl = `let ${poolVar};const ${getterVar}=i=>(${poolVar}||(${poolVar}=${b91Expr}.split(${sepLit})))[i];`;
+  const wrapped = isBlock ? `{${lazyDecl}${replaced}}` : `(()=>{${lazyDecl}return ${replaced}})()`;
 
   if (Buffer.byteLength(wrapped, 'utf8') + 16 < Buffer.byteLength(code, 'utf8')) {
     try {
       new vm.Script(wrapped, { filename: 'b91-merged-pool-check.js' });
-      return { code: wrapped, b91Upgraded: spans.length };
+      return { code: wrapped, b91Upgraded: targetSpans.length };
     } catch {
       return { code, b91Upgraded: 0 };
     }
@@ -357,9 +324,9 @@ function applyRebuiltCh1Css(code, decoded, esCss, packDeflateBase91Expr) {
     forceB91: true,
     callee: 'G.__agB91',
     memLevel: 6,
-    verify: false,
+    verify: true,
   });
-  if (Buffer.byteLength(nextCall, 'utf8') < Buffer.byteLength(decoded.match[0], 'utf8')) {
+  if (nextCall.startsWith('G.__agB91(') && Buffer.byteLength(nextCall, 'utf8') < Buffer.byteLength(decoded.match[0], 'utf8')) {
     return {
       code: code.slice(0, decoded.match.index) + nextCall + code.slice(decoded.match.index + decoded.match[0].length),
       cssSavedRawBytes: Buffer.byteLength(decoded.origCss, 'utf8') - Buffer.byteLength(esCss, 'utf8'),
@@ -407,8 +374,8 @@ function finalizeChannelUpgrade(id, legacyExpr, hash, minBody, b91Upgraded, cssS
   const legacyBytes = Buffer.byteLength(legacyExpr, 'utf8');
   const candidateBytes = Buffer.byteLength(candidate, 'utf8');
 
-  // Strict non-regression guarantee: only adopt precompiled payload if valid, eval-free, and <= legacy size.
-  if (candidateBytes <= legacyBytes && detectForbiddenEvalConstructs(candidate).clean) {
+  // Strict non-regression guarantee: only adopt precompiled payload if non-empty, valid, eval-free, and <= legacy size.
+  if (minBody && candidateBytes <= legacyBytes && detectForbiddenEvalConstructs(candidate).clean) {
     new vm.Script(candidate, { filename: `${id}-esbuild.js` });
     return {
       expr: candidate,
@@ -420,8 +387,17 @@ function finalizeChannelUpgrade(id, legacyExpr, hash, minBody, b91Upgraded, cssS
     };
   }
 
-  new vm.Script(legacyExpr, { filename: `${id}-fallback.js` });
+  return buildNativeFallbackResult(id, legacyExpr, hash, 'fallback');
+}
+
+function buildNativeFallbackResult(id, legacyExpr, hash, label = 'fallback') {
+  new vm.Script(legacyExpr, { filename: `${id}-${label}.js` });
   return { expr: legacyExpr, codeHash: hash, b91Upgraded: 0, cssSavedRawBytes: 0, usedEsbuild: false, savedBytes: 0 };
+}
+
+function stripTrailingSemi(code) {
+  const out = String(code || '').trim();
+  return out.endsWith(';') ? out.slice(0, -1) : out;
 }
 
 export function upgradeChannelPayloadSync(
@@ -433,87 +409,87 @@ export function upgradeChannelPayloadSync(
     loadUpgradeDeps(rootDir);
   const activeEsbuild = esbuild !== undefined ? esbuild : loadOptionalEsbuildSync(useEsbuild);
   const hash = extractTaggedChannelHash(legacyExpr);
-  if (!activeEsbuild) {
-    new vm.Script(legacyExpr, { filename: `${id}-native.js` });
-    return { expr: legacyExpr, codeHash: hash, b91Upgraded: 0, cssSavedRawBytes: 0, usedEsbuild: false, savedBytes: 0 };
-  }
+  if (!activeEsbuild) return buildNativeFallbackResult(id, legacyExpr, hash, 'native');
 
-  let body = hash ? legacyExpr.replace(/^\/\*#h:[A-Za-z0-9._-]+\*\//, '') : legacyExpr;
-  const origBody = body;
-  let b91Upgraded = 0;
-  let cssSavedRawBytes = 0;
-  if (id === 'ch1') {
-    const ch1Up = upgradeCh1EmbeddedCssSync(body, activeEsbuild, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC);
-    body = ch1Up.code;
-    b91Upgraded = ch1Up.b91Upgraded;
-    cssSavedRawBytes = ch1Up.cssSavedRawBytes;
-  } else {
-    const dataUp = upgradeLegacyDataPoolsToB91(body, packDeflateBase91Expr);
-    body = dataUp.code;
-    b91Upgraded = dataUp.b91Upgraded;
-  }
-
-  const transformBodySync = (src) => {
-    const out = activeEsbuild.transformSync(src, ESBUILD_JS_OPTS).code.trim();
-    return out.endsWith(';') ? out.slice(0, -1) : out;
-  };
-
-  let minBody = transformBodySync(body);
-  if (b91Upgraded > 0 && id !== 'ch1') {
-    const plainEsBody = transformBodySync(origBody);
-    if (Buffer.byteLength(plainEsBody, 'utf8') <= Buffer.byteLength(minBody, 'utf8')) {
-      minBody = plainEsBody;
-      b91Upgraded = 0;
+  try {
+    let body = hash ? legacyExpr.replace(/^\/\*#h:[A-Za-z0-9._-]+\*\//, '') : legacyExpr;
+    const origBody = body;
+    let b91Upgraded = 0;
+    let cssSavedRawBytes = 0;
+    if (id === 'ch1') {
+      const ch1Up = upgradeCh1EmbeddedCssSync(body, activeEsbuild, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC);
+      body = ch1Up.code;
+      b91Upgraded = ch1Up.b91Upgraded;
+      cssSavedRawBytes = ch1Up.cssSavedRawBytes;
+    } else {
+      const dataUp = upgradeLegacyDataPoolsToB91(body, packDeflateBase91Expr);
+      body = dataUp.code;
+      b91Upgraded = dataUp.b91Upgraded;
     }
-  }
 
-  return finalizeChannelUpgrade(id, legacyExpr, hash, minBody, b91Upgraded, cssSavedRawBytes, tagChannelExpressionHash);
+    const transformBodySync = (src) => stripTrailingSemi(activeEsbuild.transformSync(src, ESBUILD_JS_OPTS).code);
+
+    let minBody = transformBodySync(body);
+    if (b91Upgraded > 0 && id !== 'ch1') {
+      const plainEsBody = transformBodySync(origBody);
+      if (Buffer.byteLength(plainEsBody, 'utf8') <= Buffer.byteLength(minBody, 'utf8')) {
+        minBody = plainEsBody;
+        b91Upgraded = 0;
+      }
+    }
+
+    return finalizeChannelUpgrade(id, legacyExpr, hash, minBody, b91Upgraded, cssSavedRawBytes, tagChannelExpressionHash);
+  } catch {
+    return buildNativeFallbackResult(id, legacyExpr, hash, 'fallback');
+  }
 }
 
 export async function upgradeChannelPayloadWithEsbuild(id, legacyExpr, { esbuild, rootDir = DEFAULT_ROOT_DIR } = {}) {
   const { extractTaggedChannelHash, tagChannelExpressionHash, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC } =
     loadUpgradeDeps(rootDir);
   const hash = extractTaggedChannelHash(legacyExpr);
-  if (!esbuild) {
-    new vm.Script(legacyExpr, { filename: `${id}-native.js` });
-    return { expr: legacyExpr, codeHash: hash, b91Upgraded: 0, cssSavedRawBytes: 0, usedEsbuild: false, savedBytes: 0 };
-  }
+  if (!esbuild) return buildNativeFallbackResult(id, legacyExpr, hash, 'native');
 
-  let body = hash ? legacyExpr.replace(/^\/\*#h:[A-Za-z0-9._-]+\*\//, '') : legacyExpr;
-  const origBody = body;
-  let b91Upgraded = 0;
-  let cssSavedRawBytes = 0;
-  if (id === 'ch1') {
-    const ch1Up = await upgradeCh1EmbeddedCss(body, esbuild, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC);
-    body = ch1Up.code;
-    b91Upgraded = ch1Up.b91Upgraded;
-    cssSavedRawBytes = ch1Up.cssSavedRawBytes;
-  } else {
-    const dataUp = upgradeLegacyDataPoolsToB91(body, packDeflateBase91Expr);
-    body = dataUp.code;
-    b91Upgraded = dataUp.b91Upgraded;
-  }
-
-  const transformBody = async (src) => {
-    const out = (await esbuild.transform(src, ESBUILD_JS_OPTS)).code.trim();
-    return out.endsWith(';') ? out.slice(0, -1) : out;
-  };
-
-  let minBody = await transformBody(body);
-  if (b91Upgraded > 0 && id !== 'ch1') {
-    const plainEsBody = await transformBody(origBody);
-    if (Buffer.byteLength(plainEsBody, 'utf8') <= Buffer.byteLength(minBody, 'utf8')) {
-      minBody = plainEsBody;
-      b91Upgraded = 0;
+  try {
+    let body = hash ? legacyExpr.replace(/^\/\*#h:[A-Za-z0-9._-]+\*\//, '') : legacyExpr;
+    const origBody = body;
+    let b91Upgraded = 0;
+    let cssSavedRawBytes = 0;
+    if (id === 'ch1') {
+      const ch1Up = await upgradeCh1EmbeddedCss(body, esbuild, packDeflateBase91Expr, PACK_DEFLATE_B91_DEC);
+      body = ch1Up.code;
+      b91Upgraded = ch1Up.b91Upgraded;
+      cssSavedRawBytes = ch1Up.cssSavedRawBytes;
+    } else {
+      const dataUp = upgradeLegacyDataPoolsToB91(body, packDeflateBase91Expr);
+      body = dataUp.code;
+      b91Upgraded = dataUp.b91Upgraded;
     }
-  }
 
-  return finalizeChannelUpgrade(id, legacyExpr, hash, minBody, b91Upgraded, cssSavedRawBytes, tagChannelExpressionHash);
+    const transformBody = async (src) => stripTrailingSemi((await esbuild.transform(src, ESBUILD_JS_OPTS)).code);
+
+    let minBody = await transformBody(body);
+    if (b91Upgraded > 0 && id !== 'ch1') {
+      const plainEsBody = await transformBody(origBody);
+      if (Buffer.byteLength(plainEsBody, 'utf8') <= Buffer.byteLength(minBody, 'utf8')) {
+        minBody = plainEsBody;
+        b91Upgraded = 0;
+      }
+    }
+
+    return finalizeChannelUpgrade(id, legacyExpr, hash, minBody, b91Upgraded, cssSavedRawBytes, tagChannelExpressionHash);
+  } catch {
+    return buildNativeFallbackResult(id, legacyExpr, hash, 'fallback');
+  }
 }
 
-async function collectRawChannels(rootDir, cdp, { cold = false, cachePath = null, parallelWorkers = 0 } = {}) {
+async function collectRawChannels(
+  rootDir,
+  cdp,
+  { cold = false, cachePath = null, parallelWorkers = 0, locale = DEFAULT_BUILD_LOCALE } = {}
+) {
   const allIds = ['ch1', ...cdp.CHANNEL_REGISTRY.map((ch) => ch.id)];
-  const allEnabledCfg = buildAllEnabledConfig(cdp);
+  const allEnabledCfg = buildAllEnabledConfig(cdp, locale);
   const buildOpts = cold ? { noDiskCache: true } : cachePath ? { cachePath, sharded: true } : {};
 
   if (parallelWorkers > 1 && allIds.length >= 8) {
@@ -533,6 +509,7 @@ async function collectRawChannels(rootDir, cdp, { cold = false, cachePath = null
                   ids,
                   cachePath,
                   noDiskCache: cold,
+                  locale,
                 },
               });
               worker.once('message', resolve);
@@ -544,10 +521,10 @@ async function collectRawChannels(rootDir, cdp, { cold = false, cachePath = null
         )
     );
     const byId = new Map(chunks.flat().map((item) => [item.id, item]));
-    return allIds.map((id) => byId.get(id));
+    return { allEnabledCfg, items: allIds.map((id) => byId.get(id)) };
   }
 
-  return allIds.map((id) => buildSingleRawChannel(cdp, id, allEnabledCfg, buildOpts));
+  return { allEnabledCfg, items: allIds.map((id) => buildSingleRawChannel(cdp, id, allEnabledCfg, buildOpts)) };
 }
 
 export async function buildAllChannels({
@@ -557,8 +534,10 @@ export async function buildAllChannels({
   write = true,
   cold = false,
   workers = null,
+  locale = DEFAULT_BUILD_LOCALE,
 } = {}) {
   const tTotal0 = performance.now();
+  const buildLocale = String(locale || DEFAULT_BUILD_LOCALE);
   const cdp = require(path.join(rootDir, 'cdp.js'));
   const esbuild = await loadOptionalEsbuild(useEsbuild);
   const resolvedOutDir = path.resolve(outDir);
@@ -575,12 +554,18 @@ export async function buildAllChannels({
   }
 
   const tCollect0 = performance.now();
-  const rawItems = await collectRawChannels(rootDir, cdp, {
+  const { allEnabledCfg, items: rawItems } = await collectRawChannels(rootDir, cdp, {
     cold: cold || !write,
     cachePath: write ? cachePath : null,
     parallelWorkers: effectiveWorkers,
+    locale: buildLocale,
   });
   const collectMs = performance.now() - tCollect0;
+
+  const pluginVersion = String(cdp.PLUGIN_VERSION || '');
+  const selfDigest = computeCompilerSelfDigest(rootDir);
+  const ch1SourceHash = cdp.computeBundleSourceHash();
+  const allCh1ConfigKeys = Object.keys(allEnabledCfg).sort();
 
   const tTransform0 = performance.now();
   const compiled = await Promise.all(
@@ -596,6 +581,27 @@ export async function buildAllChannels({
       const usagePct = item.budgetBytes > 0 ? Number(((bytes / item.budgetBytes) * 100).toFixed(1)) : 0;
       const withinBudget = bytes <= item.budgetBytes;
       const softWarn = withinBudget && item.budgetBytes > 0 && bytes >= item.budgetBytes * SOFT_WARN_RATIO;
+
+      const regCh = item.id === 'ch1' ? null : cdp.findChannel(item.id);
+      const configKeys = item.id === 'ch1' ? allCh1ConfigKeys : [...(regCh?.configKeys || [])];
+      const requiresDynamicServerMeta = DYNAMIC_SERVER_META_CHANNELS.has(item.id);
+      const requiresDynamicUserData = DYNAMIC_USER_DATA_CHANNELS.has(item.id);
+      const staticCompatible =
+        item.id !== 'ch1' && configKeys.length === 0 && !requiresDynamicServerMeta && !requiresDynamicUserData;
+      const sourceHash =
+        item.id === 'ch1'
+          ? ch1SourceHash
+          : computeChannelSourceDigest(rootDir, pluginVersion, item.id, regCh?.files || [], selfDigest);
+      const runtimeSignature = computeChannelRuntimeSignature({
+        id: item.id,
+        locale: buildLocale,
+        configKeys,
+        config: allEnabledCfg,
+        staticCompatible,
+        requiresDynamicServerMeta,
+        requiresDynamicUserData,
+      });
+
       return {
         id: item.id,
         channelNumber: item.channelNumber,
@@ -603,7 +609,14 @@ export async function buildAllChannels({
         mountGlobal: item.mountGlobal,
         file: `${item.id}.js`,
         codeHash: res.codeHash,
+        sourceHash,
         sha256,
+        buildLocale,
+        staticCompatible,
+        requiresDynamicServerMeta,
+        requiresDynamicUserData,
+        configKeys,
+        runtimeSignature,
         legacyBytes,
         bytes,
         savedBytes: legacyBytes - bytes,
@@ -623,6 +636,11 @@ export async function buildAllChannels({
   );
   const transformMs = performance.now() - tTransform0;
 
+  const manifestSourceHash = crypto
+    .createHash('sha256')
+    .update(compiled.map((c) => `${c.id}:${c.sourceHash}`).join('\n'), 'utf8')
+    .digest('hex');
+
   const totalLegacyBytes = compiled.reduce((s, c) => s + c.legacyBytes, 0);
   const totalBytes = compiled.reduce((s, c) => s + c.bytes, 0);
   const totalSavedBytes = totalLegacyBytes - totalBytes;
@@ -641,7 +659,9 @@ export async function buildAllChannels({
     schemaVersion: 1,
     compiler: esbuild ? 'esbuild+deflateB91' : 'native-fallback',
     esbuildVersion: esbuild ? String(esbuild.version || '') : null,
-    pluginVersion: String(cdp.PLUGIN_VERSION || ''),
+    pluginVersion,
+    buildLocale,
+    sourceHash: manifestSourceHash,
     channelCount: compiled.length,
     warmCache: hasWarmCache,
     timingsMs: {
@@ -698,6 +718,9 @@ function parseCliArgs(argv) {
       opts.json = true;
     } else if (arg === '--workers' && argv[i + 1]) {
       opts.workers = Number.parseInt(argv[i + 1], 10);
+      i += 1;
+    } else if (arg === '--locale' && argv[i + 1]) {
+      opts.locale = String(argv[i + 1]);
       i += 1;
     }
   }
