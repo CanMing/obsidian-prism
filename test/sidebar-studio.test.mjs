@@ -3992,16 +3992,15 @@ test('Issue #78 + PR #77: sidebar-client matches data-ag-cs-theme=light, body.th
 
   const baseLightRule = rules.find((r) => r.includes('--ag-sb-canvas:#ffffff'));
   assert.ok(baseLightRule, 'light base token rule must exist');
-  for (const sel of ['html.light', 'html[data-theme="light"]', 'html[data-ag-cs-theme="light"]', 'body:is(.theme-light,.light-theme,.light)']) {
-    assert.ok(baseLightRule.includes(sel), `light base tokens must match ${sel}`);
-  }
+  assert.ok(baseLightRule.startsWith('html[data-ag-cs-theme="light"]{'), 'light base tokens must use html[data-ag-cs-theme="light"] single source');
+  assert.equal(baseLightRule.includes('body:is(.theme-light'), false, 'light base tokens must not use body OR tear selector');
   assert.ok(baseLightRule.includes('--ag-sb-focus-shadow:'), 'light base tokens must override focus shadow');
 
   const warmLightRule = rules.find((r) => r.includes('--ag-sb-canvas:#faf8f5'));
   assert.ok(warmLightRule, 'warm/alabaster light token rule must exist');
-  assert.ok(warmLightRule.includes('[data-ag-cs-theme="light"]'), 'warm/alabaster rule must match data-ag-cs-theme="light"');
+  assert.ok(warmLightRule.includes('html[data-ag-cs-theme="light"]'), 'warm/alabaster rule must match html[data-ag-cs-theme="light"]');
   assert.ok(warmLightRule.includes('[data-ag-cs-palette="obsidian"][data-ag-cs-light-preset="alabaster"]'), 'warm/alabaster rule must cover obsidian + alabaster lightPreset');
-  assert.ok(warmLightRule.includes('body:is(.theme-light,.light-theme,.light)'), 'warm/alabaster rule must also cover body.theme-light');
+  assert.equal(warmLightRule.includes('body:is(.theme-light'), false, 'warm/alabaster rule must not use body OR tear selector');
 
   const lightOnlyFragments = [
     '.ag-prism-chat-aura[data-kind="knowledge"] .ag-prism-orb-a',
@@ -4015,10 +4014,10 @@ test('Issue #78 + PR #77: sidebar-client matches data-ag-cs-theme=light, body.th
     '.ag-prism-switch[data-checked="1"]::after',
   ];
   for (const frag of lightOnlyFragments) {
-    const line = rules.find((r) => r.includes(frag) && (r.includes('html.light') || r.includes('[data-ag-cs-theme="light"]')));
+    const line = rules.find((r) => r.includes(frag) && r.includes('html[data-ag-cs-theme="light"]'));
     assert.ok(line, `light override rule for ${frag} must exist`);
     assert.ok(line.includes('html[data-ag-cs-theme="light"]'), `${frag} light rule must match html[data-ag-cs-theme="light"]`);
-    assert.ok(line.includes('body:is(.theme-light,.light-theme,.light)'), `${frag} light rule must match body.theme-light`);
+    assert.equal(line.includes('body:is(.theme-light'), false, `${frag} light rule must not use body OR tear selector`);
   }
 
   const focusRule = rules.find((r) => r.includes('.surface-composer-card:focus-within'));
