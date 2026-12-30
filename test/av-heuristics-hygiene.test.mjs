@@ -43,7 +43,16 @@ test('av-hygiene 1: main.mjs, src/daemon/*.mjs & track-3 daemon modules have zer
     .sort()
     .map((f) => [`src/daemon/${f}`, readUtf8Strict(`src/daemon/${f}`)]);
   const allDaemonEntryFiles = [['sidecars/daemon/main.mjs', mainSrc], ...srcDaemonFiles];
-  const archiveSrc = readUtf8Strict('sidecars/daemon/conversation-archive.mjs');
+  const archiveDirAbs = path.join(ROOT_DIR, 'src', 'daemon', 'archive');
+  const archiveSubFiles = fs.existsSync(archiveDirAbs)
+    ? fs
+        .readdirSync(archiveDirAbs)
+        .filter((f) => f.endsWith('.mjs'))
+        .sort()
+        .map((f) => [`src/daemon/archive/${f}`, readUtf8Strict(`src/daemon/archive/${f}`)])
+    : [];
+  const allArchiveFiles = [['sidecars/daemon/conversation-archive.mjs', readUtf8Strict('sidecars/daemon/conversation-archive.mjs')], ...archiveSubFiles];
+  const archiveSrc = allArchiveFiles.map(([, content]) => content).join('\n');
   const redactSrc = readUtf8Strict('sidecars/daemon/redact.mjs');
   const rulesSrc = readUtf8Strict('sidecars/daemon/sensitive-path-rules.json');
   readUtf8Strict('test/av-heuristics-hygiene.test.mjs');
@@ -99,6 +108,14 @@ test('av-hygiene 1: main.mjs, src/daemon/*.mjs & track-3 daemon modules have zer
         `${rel} must not inline token prefix "${prefix}"`
       );
     }
+  }
+  const archiveTokenPrefixRe = new RegExp('(?:^|[^A-Za-z0-9_])(?:' + ['sk' + '-', 'AI' + 'za', 'ghp' + '_', 'github_' + 'pat_'].join('|') + ')');
+  for (const [rel, content] of allArchiveFiles) {
+    const lowerContent = content.toLowerCase();
+    for (const lit of inlineCredentialLiterals) {
+      assert.equal(lowerContent.includes(lit), false, `${rel} must not inline credential literal "${lit}"`);
+    }
+    assert.equal(archiveTokenPrefixRe.test(content), false, `${rel} must not inline secret token prefix`);
   }
 
   const track3OtherFiles = [
@@ -333,7 +350,14 @@ test('av-hygiene 5: full-repo runtime scripts have zero -EncodedCommand, -Window
     .readdirSync(daemonDir)
     .filter((f) => f.endsWith('.mjs'))
     .map((f) => `sidecars/daemon/${f}`);
-  const targets = ['cdp.js', 'src/platform/process-probe.cjs', 'tools/install-plugin.cjs', ...daemonFiles];
+  const archiveDir = path.join(ROOT_DIR, 'src/daemon/archive');
+  const archiveSubFiles = fs.existsSync(archiveDir)
+    ? fs
+        .readdirSync(archiveDir)
+        .filter((f) => f.endsWith('.mjs'))
+        .map((f) => `src/daemon/archive/${f}`)
+    : [];
+  const targets = ['cdp.js', 'src/platform/process-probe.cjs', 'tools/install-plugin.cjs', ...daemonFiles, ...archiveSubFiles];
   const forbidden = [
     ['-Encoded' + 'Command', new RegExp('-Encoded' + 'Command\\b', 'i')],
     ['-WindowStyle Hidden', new RegExp('-WindowStyle\\s+Hidden', 'i')],

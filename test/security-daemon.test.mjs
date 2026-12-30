@@ -265,7 +265,16 @@ test('security-daemon 2: parseCliArgs rejects invalid numeric flags (fail-closed
 });
 
 test('security-daemon 3: conversation-archive POSIX helper scripts tighten permissions to 0o700', () => {
-  const src = fs.readFileSync(path.join(ROOT_DIR, 'sidecars', 'daemon', 'conversation-archive.mjs'), 'utf8');
+  const archiveDir = path.join(ROOT_DIR, 'src', 'daemon', 'archive');
+  const archiveModules = fs
+    .readdirSync(archiveDir)
+    .filter((f) => f.endsWith('.mjs'))
+    .sort()
+    .map((f) => fs.readFileSync(path.join(archiveDir, f), 'utf8'));
+  const src = [
+    fs.readFileSync(path.join(ROOT_DIR, 'sidecars', 'daemon', 'conversation-archive.mjs'), 'utf8'),
+    ...archiveModules,
+  ].join('\n');
   assert.equal(src.includes('0o755'), false, 'POSIX 辅助脚本不得保留 0o755 权限');
   assert.ok(src.includes('atomicWriteTextExclusiveSync(archiveShPath, archiveSh, 0o700)'));
   assert.ok(src.includes('atomicWriteTextExclusiveSync(restoreShPath, restoreSh, 0o700)'));
