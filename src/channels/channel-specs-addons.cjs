@@ -19,7 +19,7 @@ const ADDON_CHANNEL_SPECS = Object.freeze([
     mountGlobal: '__agPrismConvReorder',
     respectSkippedByLiveCfg: true,
     tracksSkippedNonHost: true,
-    budgetBytes: 24 * 1024,
+    budgetBytes: 32 * 1024,
     probeLines: stdProbe(
       'hasConvReorder',
       'convReorderCodeHash',

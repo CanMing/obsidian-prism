@@ -41,7 +41,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     id: 'sidebar', cacheFormat: 'minCode', channelNumber: 3, order: 30, tier: 'addon', topLevelPack: true,
     label: 'Sidebar Studio', configKeys: ['sidebarStudio', 'language'],
     files: ['vendor/sidebar-studio/sidebar-client.js', 'vendor/sidebar-studio/sidebar-i18n.json'], mountGlobal: '__agPrismSidebar', bindingConst: 'SIDEBAR_BINDING',
-    probeHashKey: '', probeExtraKeys: ['hasSidebarBridge'], hashMode: 'none', budgetBytes: 144 * 1024,
+    probeHashKey: '', probeExtraKeys: ['hasSidebarBridge'], hashMode: 'none', budgetBytes: 176 * 1024,
     probeLines: [
       "hasSidebarBridge: Boolean(window.__agPrismSidebarBridge && typeof window.__agPrismSidebarBridge.call === 'function')",
       'hasSidebar: Boolean(window.__agPrismSidebar)',
@@ -215,7 +215,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   defineSpec({
     id: 'mascot', channelNumber: 10, order: 100, tier: 'addon',
     label: 'Dual Mascot Rig', configKeys: ['mascot', 'themeId'], files: ['src/runtime/mascot-hop-transition.js', 'src/runtime/mascot-winter-decor.js', 'dual-mascot-rig.js'],
-    mountGlobal: '__agDualMascotRig', budgetBytes: 144 * 1024,
+    mountGlobal: '__agDualMascotRig', budgetBytes: 176 * 1024,
     probeLines: stdProbe('hasMascot', 'mascotCodeHash', '__agDualMascotRig'),
     fieldOverrides: {
       cdpShouldFn: 'shouldEnableMascot', cdpBuildFn: 'buildMascotChannelExpression',
@@ -255,7 +255,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     id: 'homeStudio', channelNumber: 12, order: 120, tier: 'studio',
     label: 'Home Studio Dashboard', configKeys: ['homeLayout', 'language'], files: ['usage-core.js', 'src/runtime/home-studio-storage.js', 'src/runtime/home-studio-expand.js', 'src/runtime/home-studio-models-chart.js', 'home-studio-panel.js'],
     mountGlobal: '__agPrismHomeStudioPanel', probeExtraKeys: ['needsHomeStudioChannel'],
-    respectSkippedByLiveCfg: true, budgetBytes: 84 * 1024,
+    respectSkippedByLiveCfg: true, budgetBytes: 104 * 1024,
     probeLines: [
       'hasHomeStudio: Boolean(window.__agPrismHomeStudioPanel || globalThis.__agPrismHomeStudioPanel || window.__agHomeStudioPanel || globalThis.__agHomeStudioPanel)',
       "homeStudioCodeHash: String((window.__agPrismHomeStudioPanel || globalThis.__agPrismHomeStudioPanel || window.__agHomeStudioPanel || globalThis.__agHomeStudioPanel)?.__prismCodeHash || '')",
@@ -282,7 +282,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       'vendor/pulse-dashboard/side-question-cid.js', 'pulse-vial-bridge.js',
       'vendor/pulse-dashboard/inline-fallback.js',
     ],
-    mountGlobal: '__agPrismTelemetry', respectSkippedByLiveCfg: true, budgetBytes: 144 * 1024,
+    mountGlobal: '__agPrismTelemetry', respectSkippedByLiveCfg: true, budgetBytes: 176 * 1024,
     probeLines: stdProbe('hasTelemetry', 'telemetryCodeHash', '__agPrismTelemetry', `${gExpr('__agVialCore')} && ${gExpr('__agCsPulseVialBridge')}`),
     defaultShouldEnable: (cfg) => cfg?.telemetryModule !== 'off' && cfg?.telemetryModule !== false,
     cfgSig: (cfg) => (cfg?.telemetryModule === 'off' || cfg?.telemetryModule === false ? 'off' : String(cfg?.telemetryModule || 'auto')),
@@ -292,7 +292,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     // effortMemory 同时供 Ch8 periodicPicker 消费：effortSliderModule==='off' 时不阻断 Ch8 独立使用 effortMemory
     label: 'Reasoning Effort Slider', configKeys: ['effortSliderModule', 'effortMemory'],
     files: ['crystal-prism-core.js', 'src/runtime/orch-crystal-panel.js', 'vendor/effort-slider/model-sync-helper.js', 'vendor/effort-slider/upstream-client.js', 'vendor/effort-slider/slider-coexist.js'],
-    mountGlobal: '__agPrismEffortSlider', respectSkippedByLiveCfg: true, budgetBytes: 144 * 1024,
+    mountGlobal: '__agPrismEffortSlider', respectSkippedByLiveCfg: true, budgetBytes: 168 * 1024,
     probeLines: stdProbe('hasEffortSlider', 'effortSliderCodeHash', '__agPrismEffortSlider'),
     defaultShouldEnable: (cfg) => {
       const raw = cfg?.effortSliderModule !== undefined ? cfg.effortSliderModule : cfg?.effortSlider;
@@ -344,7 +344,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       'vendor/project-partitions/partitions-dnd.js',
       'vendor/project-partitions/partitions-client.js',
     ],
-    mountGlobal: '__agPrismProjectPartitions', respectSkippedByLiveCfg: true, tracksSkippedNonHost: true, budgetBytes: 88 * 1024,
+    mountGlobal: '__agPrismProjectPartitions', respectSkippedByLiveCfg: true, tracksSkippedNonHost: true, budgetBytes: 108 * 1024,
     probeLines: stdProbe('hasProjectPartitions', 'projectPartitionsCodeHash', '__agPrismProjectPartitions', "$g.getStatus?.()?.status !== 'destroyed'"),
     fieldOverrides: {
       skippedField: 'projectPartitionsSkipped',

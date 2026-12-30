@@ -128,8 +128,11 @@ function acquireLock() {
 const createFastConfigRefreshBroadcaster = createFastConfigRefreshBroadcasterFactory(cdpMod, PERIODIC_PICKER_CACHE_OPTS);
 const injectOnce = createInjectOnceFactory({ cdpMod, periodicCacheOpts: PERIODIC_PICKER_CACHE_OPTS, log, shortTitle });
 
-async function watch() {
-  const { startWatchLoop } = await import('./src/daemon/cli-watch-loop.mjs');
+async function watch(opts) {
+  const { startWatchLoop } =
+    opts && typeof opts.loadWatchLoop === 'function'
+      ? await opts.loadWatchLoop()
+      : await import('./src/daemon/cli-watch-loop.mjs');
   return startWatchLoop({
     rootDir: __dirname,
     cdpMod,
@@ -144,6 +147,12 @@ async function watch() {
     updateConfigBatch,
     updateConfigSetting,
     createFastConfigRefreshBroadcaster,
+    fsImpl: fs,
+    processObj: process,
+    setIntervalFn: setInterval,
+    setTimeoutFn: setTimeout,
+    clearTimeoutFn: clearTimeout,
+    cdpRequire: require,
   });
 }
 

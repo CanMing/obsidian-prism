@@ -1055,6 +1055,7 @@ test('security-sidecar 5: inject.js isolates injectOnce errors (preserving Chann
     const moduleObj = { exports: {} };
     const allowedInjectHelpers = new Set([
       path.resolve(ROOT, 'src', 'cdp', 'inject-broadcast-helpers.cjs'),
+      path.resolve(ROOT, 'src', 'cdp', 'cli-fast-refresh.cjs'),
       path.resolve(ROOT, 'src', 'channels', 'channel-runtime-runner.cjs'),
     ]);
     const reqFn = (spec) => {
@@ -1193,7 +1194,7 @@ test('security-sidecar 5: inject.js isolates injectOnce errors (preserving Chann
       connectHandler: async (wsUrl) => sessionsByUrl.get(wsUrl),
     });
 
-    await harness.exports.watch();
+    await harness.exports.watch({ loadWatchLoop: () => importRel('src/daemon/cli-watch-loop.mjs') });
 
     const sidebarBindingsBefore = s1.sent.filter(
       (c) => c.method === 'Runtime.addBinding' && c.params?.name === '__agPrismSidebarCall'

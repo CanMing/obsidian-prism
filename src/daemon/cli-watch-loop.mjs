@@ -154,13 +154,22 @@ export async function startWatchLoop({
   updateConfigBatch,
   updateConfigSetting,
   createFastConfigRefreshBroadcaster,
+  fsImpl = fs,
+  processObj = process,
+  setIntervalFn = setInterval,
+  setTimeoutFn = setTimeout,
+  clearTimeoutFn = clearTimeout,
+  cdpRequire = require,
 }) {
   acquireLock();
-  try { fs.writeFileSync(logFile, ''); } catch {}
-  log(`[*] Obsidian Prism 守护模式启动 (PID ${process.pid})，每 2 秒检查一次窗口`);
+  try { fsImpl.writeFileSync(logFile, ''); } catch {}
+  log(`[*] Obsidian Prism 守护模式启动 (PID ${processObj.pid})，每 2 秒检查一次窗口`);
 
   const attached = new Map();
-  const { omniServer, sidebarService } = await startOptionalServices({ rootDir, attached, log });
+  const { omniServer, sidebarService } =
+    processObj === process
+      ? await startOptionalServices({ rootDir, attached, log })
+      : { omniServer: null, sidebarService: null };
   const state = {
     ...buildWatchExpressions(cdpMod, { omniServer, sidebarService, periodicCacheOpts }),
     selfConfigWriteUntil: 0,
@@ -343,17 +352,17 @@ export async function startWatchLoop({
   }
 
   let reloadTimer = null;
-  const cdpEntryPath = path.join(rootDir, 'cdp.js');
-  fs.watch(rootDir, { recursive: true }, (_, filename) => {
+  const cdpSpec = cdpRequire === require ? path.join(rootDir, 'cdp.js') : './cdp';
+  fsImpl.watch(rootDir, { recursive: true }, (_, filename) => {
     const base = filename ? path.basename(filename) : '';
     if (!base || !/\.(css|c?js|mjs|json)$/i.test(base) || base.startsWith('.')) return;
     if (base === 'watch.log' || base === 'daemon.log') return;
     if (base === 'config.json' && Date.now() < state.selfConfigWriteUntil) return;
-    clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(async () => {
+    clearTimeoutFn(reloadTimer);
+    reloadTimer = setTimeoutFn(async () => {
       try {
-        delete require.cache[require.resolve(cdpEntryPath)];
-        const freshCdp = require(cdpEntryPath);
+        delete cdpRequire.cache[cdpRequire.resolve(cdpSpec)];
+        const freshCdp = cdpRequire(cdpSpec);
         Object.assign(state, buildWatchExpressions(freshCdp, { omniServer, sidebarService, periodicCacheOpts }));
       } catch (err) {
         log(`[!] 读取文件失败: ${err.message}`);
@@ -366,14 +375,14 @@ export async function startWatchLoop({
   });
 
   if (isWatchFlag) {
-    process.on('uncaughtException', (err) => {
+    processObj.on('uncaughtException', (err) => {
       log(`[!] 未捕获异常: ${err && err.stack ? err.stack : err}`);
     });
-    process.on('unhandledRejection', (err) => {
+    processObj.on('unhandledRejection', (err) => {
       log(`[!] 未处理 Promise 拒绝: ${err && err.stack ? err.stack : err}`);
     });
   }
 
   await tick();
-  setInterval(tick, 2000);
+  setIntervalFn(tick, 2000);
 }

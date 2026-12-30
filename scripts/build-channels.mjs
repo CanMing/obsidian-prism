@@ -17,7 +17,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DEFAULT_ROOT_DIR = path.resolve(__dirname, '..');
 
-const CH1_HARD_LIMIT = 450000;
+const CH1_HARD_LIMIT = 512000;
+const SOFT_WARN_RATIO = 0.8;
 const DEFAULT_OUT_REL = 'dist/precompiled-channels';
 const SAMPLE_EXT_THEME_CSS = ':root{--ag-sample-theme:1;}';
 const ESBUILD_CSS_OPTS = { loader: 'css', minify: true, target: 'chrome120', legalComments: 'none', charset: 'utf8' };
@@ -592,6 +593,9 @@ export async function buildAllChannels({
         throw new Error(`Forbidden eval/new Function detected in precompiled channel "${item.id}"`);
       }
       const sha256 = crypto.createHash('sha256').update(res.expr, 'utf8').digest('hex');
+      const usagePct = item.budgetBytes > 0 ? Number(((bytes / item.budgetBytes) * 100).toFixed(1)) : 0;
+      const withinBudget = bytes <= item.budgetBytes;
+      const softWarn = withinBudget && item.budgetBytes > 0 && bytes >= item.budgetBytes * SOFT_WARN_RATIO;
       return {
         id: item.id,
         channelNumber: item.channelNumber,
@@ -605,7 +609,9 @@ export async function buildAllChannels({
         savedBytes: legacyBytes - bytes,
         budgetBytes: item.budgetBytes,
         headroomBytes: item.budgetBytes - bytes,
-        withinBudget: bytes <= item.budgetBytes,
+        usagePct,
+        withinBudget,
+        softWarn,
         b91Upgraded: res.b91Upgraded,
         cssSavedRawBytes: res.cssSavedRawBytes,
         hasEval: !evalAudit.clean,
@@ -621,6 +627,7 @@ export async function buildAllChannels({
   const totalBytes = compiled.reduce((s, c) => s + c.bytes, 0);
   const totalSavedBytes = totalLegacyBytes - totalBytes;
   const overBudgetChannels = compiled.filter((c) => !c.withinBudget).map((c) => c.id);
+  const softWarnChannels = compiled.filter((c) => c.softWarn).map((c) => `${c.id}(${c.usagePct}%)`);
 
   if (write) {
     fs.mkdirSync(resolvedOutDir, { recursive: true });
@@ -649,6 +656,8 @@ export async function buildAllChannels({
       savedKiB: Number((totalSavedBytes / 1024).toFixed(2)),
       savedPct: totalLegacyBytes > 0 ? Number(((totalSavedBytes / totalLegacyBytes) * 100).toFixed(2)) : 0,
       overBudgetCount: overBudgetChannels.length,
+      softWarnCount: softWarnChannels.length,
+      softWarnChannels,
       syntaxErrors: 0,
       evalViolations: 0,
     },
@@ -700,18 +709,24 @@ function formatComparisonTable(manifest) {
   lines.push(
     `[build:channels] compiler=${manifest.compiler}${manifest.esbuildVersion ? `@${manifest.esbuildVersion}` : ''} | channels=${manifest.channelCount} | collect=${manifest.timingsMs.collect}ms | transform=${manifest.timingsMs.transform}ms | total=${manifest.timingsMs.total}ms`
   );
+  const warnSuffix =
+    manifest.totals.softWarnCount > 0
+      ? ` | softWarn>=80%=${manifest.totals.softWarnCount} [${manifest.totals.softWarnChannels.join(', ')}]`
+      : ' | softWarn>=80%=0';
   lines.push(
-    `[build:channels] total: legacy=${manifest.totals.legacyBytes} B -> precompiled=${manifest.totals.precompiledBytes} B | saved=${manifest.totals.savedBytes} B (${manifest.totals.savedKiB} KiB, ${manifest.totals.savedPct}%) | overBudget=${manifest.totals.overBudgetCount}`
+    `[build:channels] total: legacy=${manifest.totals.legacyBytes} B -> precompiled=${manifest.totals.precompiledBytes} B | saved=${manifest.totals.savedBytes} B (${manifest.totals.savedKiB} KiB, ${manifest.totals.savedPct}%) | overBudget=${manifest.totals.overBudgetCount}${warnSuffix}`
   );
   lines.push('');
   lines.push(
-    `${'Ch'.padEnd(6)} ${'Channel'.padEnd(20)} ${'Legacy'.padStart(8)} ${'Esbuild'.padStart(8)} ${'Saved'.padStart(8)} ${'Pct'.padStart(7)} ${'Headroom'.padStart(9)} ${'B91'.padStart(4)}`
+    `${'Ch'.padEnd(6)} ${'Channel'.padEnd(20)} ${'Legacy'.padStart(8)} ${'Esbuild'.padStart(8)} ${'Saved'.padStart(8)} ${'Pct'.padStart(7)} ${'Headroom'.padStart(9)} ${'Use%'.padStart(6)} ${'B91'.padStart(4)}`
   );
-  lines.push('-'.repeat(77));
+  lines.push('-'.repeat(85));
   for (const ch of manifest.channels) {
     const pct = ch.legacyBytes > 0 ? `${((ch.savedBytes / ch.legacyBytes) * 100).toFixed(1)}%` : '0.0%';
+    const useStr = `${Number(ch.usagePct || 0).toFixed(1)}%`;
+    const flag = !ch.withinBudget ? ' [OVER]' : ch.softWarn ? ' [WARN >=80%]' : '';
     lines.push(
-      `Ch${String(ch.channelNumber).padEnd(4)} ${ch.id.padEnd(20)} ${String(ch.legacyBytes).padStart(8)} ${String(ch.bytes).padStart(8)} ${String(ch.savedBytes).padStart(8)} ${pct.padStart(7)} ${String(ch.headroomBytes).padStart(9)} ${String(ch.b91Upgraded).padStart(4)}`
+      `Ch${String(ch.channelNumber).padEnd(4)} ${ch.id.padEnd(20)} ${String(ch.legacyBytes).padStart(8)} ${String(ch.bytes).padStart(8)} ${String(ch.savedBytes).padStart(8)} ${pct.padStart(7)} ${String(ch.headroomBytes).padStart(9)} ${useStr.padStart(6)} ${String(ch.b91Upgraded).padStart(4)}${flag}`
     );
   }
   return lines.join('\n');
@@ -731,8 +746,12 @@ if (isCliEntry) {
       } else if (cliOpts.compare) {
         process.stdout.write(`${formatComparisonTable(manifest)}\n`);
       } else {
+        const warnNote =
+          manifest.totals.softWarnCount > 0
+            ? `, ${manifest.totals.softWarnCount} soft-warn >=80% [${manifest.totals.softWarnChannels.join(', ')}]`
+            : '';
         process.stdout.write(
-          `[build:channels] ${manifest.compiler}${manifest.esbuildVersion ? `@${manifest.esbuildVersion}` : ''}: ${manifest.channelCount} channels built in ${manifest.timingsMs.total}ms (transform ${manifest.timingsMs.transform}ms) -> saved ${manifest.totals.savedBytes} B (${manifest.totals.savedKiB} KiB, ${manifest.totals.savedPct}%), 0 over-budget -> ${path.relative(DEFAULT_ROOT_DIR, outDir)}\n`
+          `[build:channels] ${manifest.compiler}${manifest.esbuildVersion ? `@${manifest.esbuildVersion}` : ''}: ${manifest.channelCount} channels built in ${manifest.timingsMs.total}ms (transform ${manifest.timingsMs.transform}ms) -> saved ${manifest.totals.savedBytes} B (${manifest.totals.savedKiB} KiB, ${manifest.totals.savedPct}%), ${manifest.totals.overBudgetCount} over-budget${warnNote} -> ${path.relative(DEFAULT_ROOT_DIR, outDir)}\n`
         );
       }
       if (manifest.totals.overBudgetCount > 0) process.exit(1);

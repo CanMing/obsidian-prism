@@ -123,7 +123,10 @@ function createCh1Compiler({
         const compatPath = path.join(rootDir, 'src', 'compat', 'third-party-compat.cjs');
         if (fs.existsSync(compatPath)) sig += '|' + getFileSig(compatPath);
       } else if (partName === 'ui-runtime.js') {
-        for (const corePart of UI_CORE_PARTS) sig += '|' + getFileSig(path.join(rootDir, corePart));
+        for (const corePart of UI_CORE_PARTS) {
+          const corePath = path.join(rootDir, corePart);
+          if (fs.existsSync(corePath)) sig += '|' + getFileSig(corePath);
+        }
       }
       sigParts.push(`${partName}:${sig}`);
       partMeta.push({ partName, fullPath, sig });

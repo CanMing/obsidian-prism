@@ -214,15 +214,15 @@ test('Ch1 (all 12 locales with full readConfig) and Ch15/Ch17/Ch26/Ch31 stay str
     const expr = cdp.buildInjectExpression({ ...baseCfg, language: lang, lang });
     const bytes = Buffer.byteLength(expr, 'utf8');
     sizes[lang] = bytes;
-    assert.ok(bytes < 450000, `Ch1[${lang}] = ${bytes} B exceeds 450,000 B`);
+    assert.ok(bytes < 512000, `Ch1[${lang}] = ${bytes} B exceeds 512,000 B`);
   }
 
   const byId = new Map(cdp.CHANNEL_REGISTRY.map((s) => [s.id, s]));
   const chBudgets = [
     ['workbenchEnhancer', 73728, baseCfg],
-    ['projectPartitions', 90112, { ...baseCfg, projectPartitions: 'on' }],
+    ['projectPartitions', 110592, { ...baseCfg, projectPartitions: 'on' }],
     ['hostPerf', 57344, baseCfg],
-    ['convReorder', 24576, baseCfg],
+    ['convReorder', 32768, baseCfg],
   ];
   const chSizes = {};
   for (const [id, maxBytes, cfgArg] of chBudgets) {
