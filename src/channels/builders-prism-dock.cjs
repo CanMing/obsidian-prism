@@ -99,7 +99,7 @@ function buildAuxDockBundle(spec, opts = null) {
     const raw = fs.readFileSync(f.fullPath, 'utf8');
     if (f.jsonGlobal) {
       const j = JSON.stringify(JSON.parse(raw)).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-      parts.push(`globalThis.${f.jsonGlobal}=Object.freeze(${j});if(typeof window!=='undefined'&&window)window.${f.jsonGlobal}=globalThis.${f.jsonGlobal}`);
+      parts.push(`globalThis.${f.jsonGlobal}=(v=>{const z=o=>{if(o&&typeof o==='object'){Object.freeze(o);for(const k in o)z(o[k])}return o};return z(v)})(${j});if(typeof window!=='undefined'&&window)window.${f.jsonGlobal}=globalThis.${f.jsonGlobal}`);
     } else if (f.raw) parts.push(raw.trim());
     else parts.push(minifySingleSource(f.glsl ? minifyEmbeddedGlslTemplates(raw) : raw, { allowMemberProps: false }));
   }

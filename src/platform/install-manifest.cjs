@@ -35,7 +35,7 @@ const THEME_PACK_DLC_PREFIXES = Object.freeze(['vendor/borealis/']);
 const THEME_PACK_BRIDGE_KEEP = new Set(['vendor/borealis/borealis-asset-bridge.js', 'src/runtime/theme-asset-bridge.js']);
 
 function isPeriodic3dSourcePath(relPath) {
-  const clean = String(relPath || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase();
+  const clean = String(relPath || '').replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/^\/+|\/+$/g, '').toLowerCase().replace(/^native-plugin\//, '').replace(/^(?:\.\/)+/, '');
   if (!clean) return false;
   return (
     PERIODIC_3D_ONLY_PATHS.includes(clean) ||
@@ -119,6 +119,7 @@ const DEFAULT_OBSOLETE_PATHS = Object.freeze([
   'src/daemon/wallpaper-scene-tex.mjs',
   'src/daemon/wallpaper-scene-util.mjs',
   ...PERIODIC_3D_ONLY_PATHS,
+  'vendor/clawd-mascot/tavern-atlas-data.js',
   // 已迁出至独立私有仓/签名 DLC 的 Borealis 主题旧源码（安全清理老插件目录残留）
   'vendor/borealis/assets/google-sans-flex-latin-full-normal.woff2',
   'vendor/borealis/assets/sticker_banana.png',
