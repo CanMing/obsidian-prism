@@ -1523,6 +1523,7 @@ test('deep scroll stability: mountPartitionsRoot/dnd.m keeps virtual-after-proje
 
   const dnd = dndMod.attach(win, doc, () => 'zh-CN', () => ({ partitions: [{ id: 'p1', name: 'Work' }], expandedProjects: {} }), () => [], (x) => x, () => {}, () => {}, () => {}, () => {});
   try {
+    assert.match(dndMod.DND_CSS, /\[data-ag-pp-virtual-host="1"\][^}]*overflow-anchor:none/, 'virtual host canvas must disable CSS scroll anchoring so shifted virtual rows never snap scrollTop to 0');
     dnd.m(listEl, rootEl);
     assert.equal(rootEl.getAttribute('data-ag-part-anchor'), 'virtual-after-projects');
     assert.equal(rootEl.parentNode, canvas);
